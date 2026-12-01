@@ -46,6 +46,8 @@
 - The rolling fruit, sliding socket and parked cable that crossed the road are gone. Cars drove through them and were shoved sideways on a fixed timer with no warning.
 
 ### Fixed
+- Leaving a strip's road and rejoining beyond a gate no longer leaves WRONG WAY on for the rest of the race, blocks the finish, or stops the chaser from sharing your section; the checkpoint catches up with the car.
+- Strip traffic looks prepare in under a second instead of spending tens of seconds on wheel poses before the race.
 - Abandoning a run presents reachable confirmation choices; KEEP DRIVING restores focus to ABANDON RUN.
 - Six-car race results keep the save status and points above CONTINUE without overlapping or repeating the action.
 - Parts vans expose tow and nitro purchases and save the inventory change.
