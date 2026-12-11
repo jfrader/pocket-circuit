@@ -9,9 +9,10 @@ const MINIMUM_MARK_SIZE := Vector2i(24, MINIMUM_MARK_HEIGHT)
 const SMALL_DUST_LIGHT := Color(0.98, 0.95, 0.82, 0.55)
 const SMALL_DUST_DARK := Color(0.07, 0.05, 0.025, 0.55)
 const SMALL_RUST := Color(0.72, 0.33, 0.09, 0.85)
-const SMALL_RUST_RIM := Color(0.12, 0.05, 0.02, 0.85)
+const SMALL_RUST_RIM := Color(0.04, 0.025, 0.015, 0.85)
 const SMALL_RUST_LIGHT_RIM := Color(1.0, 0.94, 0.72, 0.85)
-const SMALL_RUST_LIGHT_PAINT_LIMIT := 0.3
+# Light/dark mark selection uses linear-sRGB relative luminance, not encoded RGB.
+const SMALL_LIGHT_PAINT_LIMIT := 0.16
 const SMALL_CRACK := Color(1.0, 0.97, 0.86, 1.0)
 const SMALL_CRACK_OUTLINE := Color(0.025, 0.035, 0.04, 1.0)
 const SMALL_DUST_DESATURATION := 0.18
@@ -108,14 +109,15 @@ static func _minimum_overlay(payload: Dictionary, wear_level: String, mask: Imag
 				for fleck: Rect2 in SMALL_DUST_FLECKS:
 					if ((point - fleck.get_center()) / (fleck.size * 0.5)).length() < 1.05:
 						var paint := _sample_paint(body, mask, Vector2i(x, y), Color(payload["palette"]["body_mid"]))
-						color = SMALL_DUST_LIGHT if paint.get_luminance() < 0.5 else SMALL_DUST_DARK
+						color = SMALL_DUST_LIGHT if paint.srgb_to_linear().get_luminance() < SMALL_LIGHT_PAINT_LIMIT else SMALL_DUST_DARK
 			elif wear_level == "rusty":
 				for patch: Rect2 in SMALL_RUST_PATCHES:
 					var distance := ((point - patch.get_center()) / (patch.size * 0.5)).length()
-					if distance < 1.0:
+					if distance < 0.68:
+						color = SMALL_RUST
+					elif distance < 1.0:
 						var paint := _sample_paint(body, mask, Vector2i(x, y), Color(payload["palette"]["body_mid"]))
-						var rim := SMALL_RUST_LIGHT_RIM if paint.srgb_to_linear().get_luminance() < SMALL_RUST_LIGHT_PAINT_LIMIT else SMALL_RUST_RIM
-						color = SMALL_RUST if distance < 0.68 else rim
+						color = SMALL_RUST_LIGHT_RIM if paint.srgb_to_linear().get_luminance() < SMALL_LIGHT_PAINT_LIMIT else SMALL_RUST_RIM
 			elif wear_level == "dented" and (point.y < 12.0 or point.y >= 24.5):
 				var distance := _crease_distance(point, Vector2.ZERO, SMALL_CRACKS)
 				if distance < 2.0:

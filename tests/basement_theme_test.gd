@@ -89,12 +89,19 @@ func _run() -> void:
 	if not _expect(floor.texture.resource_path == identity["floor"]["texture"] and track.get_meta("surface_identity")["theme"] == String(THEME), "built track uses basement, not a fallback theme"): return
 	track.queue_free()
 	await process_frame
-	print("BASEMENT_THEME_TEST PASS registration surface_schema composition_assets track_surface pipe_edge_contrast>=4 pipe_edge_L<=0.08")
+	print("BASEMENT_THEME_TEST PASS registration surface_schema composition_assets track_surface pipe_edge_contrast>=4 pipe_edge_L<=0.08 pipe_alpha_bounds=authored pipe_collision_boundary=unchanged")
 	quit(0)
 
 
 func _test_pipe_edge() -> bool:
 	var image := (load("res://assets/textures/giant_props/basement_pipes.png") as Texture2D).get_image()
+	var authored_bounds := Rect2(161, 163, 190, 185)
+	var outline := CORE.compute_alpha_outline(image, image.get_width(), image.get_height())
+	if not _expect(outline["used"] == authored_bounds, "pipe alpha bounds preserve the authored collision footprint across PNG regeneration"):
+		return false
+	# Baseline collision boundary, not a golden image: paint may change freely.
+	if not _expect(str(outline["boundary"]).sha256_text() == "fe640c3b18f9bb0c6e6364dbac46233e23a2f74db81621eb9a1db3c42f858c29", "pipe alpha-derived collision silhouette remains unchanged"):
+		return false
 	var floor_color := Color("b9bcb4")
 	var floor_light := floor_color.srgb_to_linear().get_luminance()
 	var edge_pixels := 0

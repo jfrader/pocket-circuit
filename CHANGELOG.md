@@ -18,7 +18,7 @@
 - Quick Strip: a one-off strip battle from the title screen. Sweepers and chicanes run north along a four-lane printed fabric runner between two household rooms. Civilian toy cars share the northbound lanes; sparser oncoming cars and delivery trucks approach on the left, with headlights and amber truck markers. Traffic yields before merging and recovers after bumps. One rival chases from behind, with a capture arc when it closes in. Reach the finish to win; get caught or run past the time limit and the attempt ends. Results do not save.
 
 ### Changed
-- Small red and dark cars show brighter chipped rust edges. The basement pipe coil keeps a dark copper outline on light floors, with missing highlight pixels restored.
+- Small red, dark and mid-tone cars show clearer chipped rust edges. The basement pipe coil keeps a dark copper outline on light floors, with missing highlight pixels restored.
 - Races spend their frame budget on driving: the HUD redraws 30 times a second, background car-art uploads pause until the next menu or loading screen, and a drained engine voice refills in short chunks instead of one long frame.
 - PLAY now starts or resumes the Run. Championship is a secondary title action beside Quick Race and Quick Strip.
 - Run races resolve once, with no retry. Quitting after countdown counts as a last-place DNF. Optional rival losses cost points and can add wear; losing a mandatory act rival ends the night.
