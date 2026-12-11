@@ -14,12 +14,15 @@ const MASTERY := preload("res://scripts/progression/mastery_run.gd")
 const PERSONAL_GHOST := preload("res://scripts/race/personal_ghost.gd")
 const CIRCUIT_LIBRARY := preload("res://scripts/persistence/circuit_library.gd")
 const RUN_SESSION := preload("res://scripts/progression/run_session.gd")
+const RECEIPT := preload("res://scripts/persistence/run_outcome_receipt.gd")
 
 var save_path: String
 var last_load_error: String = ""
 var last_save_error: String = ""
 var is_read_only := false
 var recovery_message: String = ""
+## Injectable deterministic crash barriers; never installed by gameplay.
+var write_barrier: Callable
 
 
 func _init(injected_path: String = DEFAULT_PATH) -> void:
@@ -57,6 +60,7 @@ func default_data() -> Dictionary:
 		"first_run": true,
 		"run_intro_seen": false,
 		"current_run": {},
+		"pending_outcome": {},
 		"garage_cars": [],
 		"steam_cars": [],
 	}
@@ -67,6 +71,13 @@ func load_data() -> Dictionary:
 	is_read_only = false
 	recovery_message = ""
 	var primary := _read_candidate(save_path)
+	var recovered := _newest_candidate()
+	if String(primary["status"]) != "future" and not recovered.is_empty():
+		if recovered["path"] != save_path:
+			last_load_error = "Recovered validated backup or interrupted save"
+			recovery_message = "Save recovered from backup"
+		_report_run_recovery(recovered)
+		return recovered["data"] as Dictionary
 	if String(primary["status"]) == "ok":
 		_report_run_recovery(primary)
 		return primary["data"] as Dictionary
@@ -100,6 +111,13 @@ func save_data(data: Dictionary) -> bool:
 	if normalized.is_empty():
 		last_save_error = "Temporary save failed validation"
 		return false
+	var newest := _newest_candidate()
+	var generation := int(newest.get("generation", 0)) + 1
+	# Preserve a recovered temporary before opening the staging path again.
+	if not newest.is_empty() and newest["path"] == save_path + ".tmp":
+		if DirAccess.rename_absolute(_absolute_path(save_path + ".tmp"), _absolute_path(save_path)) != OK:
+			last_save_error = "Could not promote recovered temporary save"
+			return false
 	var base_dir := save_path.get_base_dir()
 	if not base_dir.is_empty():
 		var directory_error := DirAccess.make_dir_recursive_absolute(_absolute_path(base_dir))
@@ -113,7 +131,9 @@ func save_data(data: Dictionary) -> bool:
 	if file == null:
 		last_save_error = "Could not open temporary save: %s" % error_string(FileAccess.get_open_error())
 		return false
-	file.store_string(JSON.stringify(normalized, "\t"))
+	var envelope := normalized.duplicate(true)
+	envelope["_generation"] = generation
+	file.store_string(JSON.stringify(envelope, "\t"))
 	file.flush()
 	file.close()
 	var temp_candidate := _read_candidate(temp_path)
@@ -121,6 +141,7 @@ func save_data(data: Dictionary) -> bool:
 		last_save_error = "Temporary save failed validation"
 		_remove_if_present(temp_path)
 		return false
+	_barrier("temp_validated")
 
 	var temp_absolute := _absolute_path(temp_path)
 	var save_absolute := _absolute_path(save_path)
@@ -140,21 +161,20 @@ func save_data(data: Dictionary) -> bool:
 			_remove_if_present(backup_temp_path)
 			_remove_if_present(temp_path)
 			return false
-		_remove_if_present(backup_path)
 		var backup_error := DirAccess.rename_absolute(_absolute_path(backup_temp_path), backup_absolute)
 		if backup_error != OK:
 			last_save_error = "Could not finalize save backup: %s" % error_string(backup_error)
 			_remove_if_present(backup_temp_path)
 			_remove_if_present(temp_path)
 			return false
+	_barrier("backup")
 
-	_remove_if_present(save_path)
+	_barrier("promotion")
 	var replace_error := DirAccess.rename_absolute(temp_absolute, save_absolute)
 	if replace_error != OK:
-		_restore_backup(backup_path)
 		last_save_error = "Could not finalize save: %s" % error_string(replace_error)
-		_remove_if_present(temp_path)
 		return false
+	_barrier("promoted")
 	var saved_candidate := _read_candidate(save_path)
 	if String(saved_candidate["status"]) != "ok" or saved_candidate["data"] != normalized:
 		_remove_if_present(save_path)
@@ -174,7 +194,7 @@ func remove_save() -> void:
 
 
 func _canonicalize_for_disk(raw: Dictionary) -> Dictionary:
-	if _invalid_run(raw.get("current_run", {})):
+	if _invalid_run(raw.get("current_run", {})) or not RECEIPT.valid(raw.get("pending_outcome", {}), raw.get("current_run", {})):
 		return {}
 	var normalized := _normalize(raw)
 	var parsed: Variant = JSON.parse_string(JSON.stringify(normalized))
@@ -225,6 +245,8 @@ func _normalize(raw: Dictionary) -> Dictionary:
 
 	var stored_run: Variant = raw.get("current_run")
 	normalized["current_run"] = (stored_run as Dictionary).duplicate(true) if stored_run is Dictionary else {}
+	var receipt: Variant = raw.get("pending_outcome", {})
+	normalized["pending_outcome"] = receipt.duplicate(true) if receipt is Dictionary else {}
 
 	var difficulty: Variant = raw.get("difficulty", "club_circuit")
 	if difficulty is String and difficulty in VALID_DIFFICULTIES:
@@ -301,6 +323,14 @@ func _read_candidate(path: String) -> Dictionary:
 		if version > CURRENT_VERSION:
 			return {"status": "future", "version": version, "diagnostic": "Unsupported save version %d" % version}
 	var normalized := _normalize(raw)
+	if not RECEIPT.valid(raw.get("pending_outcome", {}), raw.get("current_run", {})):
+		return {"status": "invalid", "diagnostic": "Invalid outcome receipt at %s" % path}
+	if path == save_path + ".tmp":
+		var staged := raw.duplicate(true)
+		staged.erase("_generation")
+		var canonical: Variant = JSON.parse_string(JSON.stringify(normalized))
+		if staged != canonical or _invalid_run(raw.get("current_run", {})):
+			return {"status": "invalid", "diagnostic": "Invalid staged save at %s" % path}
 	var stored_run: Variant = raw.get("current_run", {})
 	if _invalid_run(stored_run):
 		var cars: Array = normalized["garage_cars"]
@@ -309,7 +339,26 @@ func _read_candidate(path: String) -> Dictionary:
 		normalized["garage_cars"] = _normalize_cars(cars, [RUN_SESSION.CAR_ORIGIN_RIVAL, RUN_SESSION.CAR_ORIGIN_LOCKUP])
 		normalized["current_run"] = {}
 		return {"status": "ok", "data": normalized, "run_recovered": true, "diagnostic": "Unreadable active run at %s; remaining save data preserved" % path}
-	return {"status": "ok", "data": normalized}
+	return {"status": "ok", "data": normalized, "generation": int(raw.get("_generation", 0))}
+
+
+func _newest_candidate() -> Dictionary:
+	var newest := {}
+	for suffix: String in ["", ".tmp", ".bak", ".bak.tmp"]:
+		if suffix.begins_with(".bak") and not newest.is_empty() and newest["path"] in [save_path, save_path + ".tmp"]:
+			continue
+		var candidate := _read_candidate(save_path + suffix)
+		if candidate["status"] != "ok":
+			continue
+		if newest.is_empty() or int(candidate.get("generation", 0)) > int(newest.get("generation", 0)):
+			newest = candidate
+			newest["path"] = save_path + suffix
+	return newest
+
+
+func _barrier(point: String) -> void:
+	if write_barrier.is_valid():
+		write_barrier.call(point)
 
 
 func _invalid_run(value: Variant) -> bool:

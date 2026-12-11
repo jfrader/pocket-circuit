@@ -182,10 +182,41 @@ func _run_test() -> void:
 		return
 	if not _test_current_run_migration(store):
 		return
+	if not _test_interrupted_staging(store):
+		return
 
 	store.remove_save()
 	print("SAVE_STORE_TEST PASS")
 	quit(0)
+
+
+func _test_interrupted_staging(store: SaveStore) -> bool:
+	store.remove_save()
+	var original := store.default_data()
+	if not _expect(store.save_data(original), "staging recovery fixture"):
+		return false
+	var staged := _read_json(TEST_PATH)
+	staged["_generation"] = int(staged["_generation"]) + 1
+	staged["difficulty"] = "clockwork"
+	_write_raw(TEST_PATH + ".tmp", JSON.stringify(staged))
+	if not _expect(store.load_data()["difficulty"] == "clockwork", "newest validated temporary wins over intact older primary"):
+		return false
+	var replacement := store.load_data()
+	replacement["difficulty"] = "sunday_drive"
+	if not _expect(store.save_data(replacement) and store.load_data()["difficulty"] == "sunday_drive", "a recovered temporary survives the next staging write"):
+		return false
+	staged = _read_json(TEST_PATH)
+	staged["_generation"] = int(staged["_generation"]) + 1
+	staged["garage_cars"] = [{"id": "broken"}]
+	_write_raw(TEST_PATH + ".tmp", JSON.stringify(staged))
+	if not _expect(store.load_data()["difficulty"] == "sunday_drive", "schema-invalid temporary cannot supersede a valid primary"):
+		return false
+	staged = _read_json(TEST_PATH)
+	staged["pending_outcome"] = {"id": "invalid"}
+	_write_raw(TEST_PATH + ".tmp", JSON.stringify(staged))
+	if not _expect(store.load_data()["pending_outcome"].is_empty(), "invalid receipt staging is rejected"):
+		return false
+	return _expect(not store.save_data(staged), "invalid receipts cannot be recorded")
 
 
 func _test_legacy_vehicle_selections(store: SaveStore) -> bool:

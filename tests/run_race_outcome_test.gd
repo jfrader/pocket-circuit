@@ -13,11 +13,18 @@ const RACE_SCENE_FRAME_LIMIT := 3000
 
 var _failed := false
 
+class ReceiptFailingSaveStore extends SaveStore:
+	func save_data(_data: Dictionary) -> bool:
+		last_save_error = "Injected receipt save failure"
+		return false
+
 class FailingSaveStore extends SaveStore:
 	func _init(path: String) -> void:
 		super(path)
 
 	func save_data(_data: Dictionary) -> bool:
+		if not (_data.get("pending_outcome", {}) as Dictionary).is_empty():
+			return super(_data)
 		last_save_error = "Injected run result save failure"
 		return false
 
@@ -99,6 +106,17 @@ func _run_test() -> void:
 	var saved: Dictionary = SAVE_STORE.new(path).load_data()
 	var saved_run: Dictionary = saved.get("current_run", {}) as Dictionary
 	if not _expect(int(saved_run.get("run_points", -1)) == sess.run_points, "the save must carry the awarded points"):
+		return
+
+	var unrecorded: RunSession = app.call("start_run", 94948)
+	app.call("start_run_race", unrecorded.current_node_id)
+	app.call("race_started")
+	var before_receipt := RunSession.serialize(unrecorded)
+	app.set("_save_store", ReceiptFailingSaveStore.new(path))
+	if not _expect(not app.call("report_race_result", 1, 2.0, [], false, {}) and RunSession.serialize(unrecorded) == before_receipt, "a failed receipt write must not mutate the live run"):
+		return
+	app.set("_save_store", live_store)
+	if not _expect(app.call("report_race_result", 6, 2.0, [], true, {}) and unrecorded.run_points == int(RunSession.RUN_POINTS_BY_FINISH[1]), "receipt retry keeps the first accepted result"):
 		return
 
 	# A failed result save is not a committed result; retry saves the same outcome.

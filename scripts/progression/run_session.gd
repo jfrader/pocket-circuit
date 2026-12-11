@@ -521,7 +521,7 @@ static func normalize_car(value: Variant, origins: Array) -> Dictionary:
 	var car_type: Variant = car.get("type")
 	var origin: Variant = car.get("won_from")
 	var roll: Variant = car.get("roll")
-	if car_id is not String or String(car_id).is_empty() or car_type not in ProceduralCarGenerator.SUPPORTED_TYPES:
+	if car_id is not String or String(car_id).is_empty() or car_type is not String or car_type not in ProceduralCarGenerator.SUPPORTED_TYPES:
 		return {}
 	if origin not in origins or roll is not Dictionary:
 		return {}
