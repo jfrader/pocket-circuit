@@ -100,7 +100,7 @@ static func draw_portrait_card(item: CanvasItem, center: Vector2, width: float, 
 	item.draw_texture_rect(texture, photo, false)
 	item.draw_rect(photo, SKIN.INK, false, 2.0)
 	if captioned:
-		var caption_size := clampi(roundi(width * 0.1), 11, 20)
+		var caption_size := clampi(roundi(width * 0.1), SKIN.TYPE_CAPTION, SKIN.TYPE_SUBHEAD)
 		var caption_y := photo.end.y + (card.end.y - photo.end.y) * 0.5 + caption_size * 0.36
 		SKIN.draw_text(item, Vector2(card.position.x, caption_y), _first_name(id), caption_size, SKIN.INK, width, HORIZONTAL_ALIGNMENT_CENTER)
 	SKIN.draw_tape(item, Vector2(0.0, card.position.y + 2.0), Vector2(width * 0.42, maxf(12.0, width * 0.12)))

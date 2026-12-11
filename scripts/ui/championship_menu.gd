@@ -273,7 +273,7 @@ static func car_tile(id: String, available: bool = true) -> Button:
 		mark.text = String(RUN_UI.SHELF_MARKS.get(String(vehicle["won_from"]), ""))
 		mark.position = Vector2(-4.0, -10.0)
 		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		SKIN.style_tape(mark, SKIN.ORANGE, 11)
+		SKIN.style_tape(mark, SKIN.ORANGE, SKIN.TYPE_CAPTION)
 		button.add_child(mark)
 	return button
 
