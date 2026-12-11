@@ -68,6 +68,7 @@ const PLATE_MARGIN := 13.0
 const PLANK_HEIGHT := 60.0
 const BENCH_LIP := 30.0
 const RULER_TICK := 16.0
+const FLAG_STRIP := 12.0
 const BUTTON_STATES: Array[String] = ["normal", "hover", "pressed", "hover_pressed", "disabled"]
 const TOGGLE_ICONS := {
 	"checked": [true, false],
@@ -86,6 +87,7 @@ const MAX_SKIN_CACHE_ENTRIES := 384
 static var _svg_order: Array[String] = []
 static var _flat_order: Array[String] = []
 static var _display_font: FontVariation
+static var _figures_font: FontVariation
 static var _lamp_pool: GradientTexture2D
 static var _column_shade: GradientTexture2D
 
@@ -97,6 +99,14 @@ static func display_font() -> Font:
 		_display_font.variation_embolden = 0.9
 		_display_font.spacing_glyph = 1
 	return _display_font
+
+
+## The display face with tabular figures, so columns of times line up.
+static func figures_font() -> Font:
+	if _figures_font == null:
+		_figures_font = display_font().duplicate() as FontVariation
+		_figures_font.opentype_features = {TextServerManager.get_primary_interface().name_to_tag("tnum"): 1}
+	return _figures_font
 
 
 ## The next size down the type scale; labels and captions keep their size.
@@ -330,6 +340,15 @@ static func workbench_backdrop() -> Control:
 	backdrop.draw.connect(func() -> void: draw_workbench(backdrop, Rect2(Vector2.ZERO, backdrop.size)))
 	backdrop.resized.connect(backdrop.queue_redraw)
 	return backdrop
+
+
+## A chequered strip across a card's top edge.
+static func flag_strip(height: float = FLAG_STRIP) -> Control:
+	var strip := Control.new()
+	strip.custom_minimum_size = Vector2(0.0, height)
+	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	strip.draw.connect(func() -> void: draw_flag(strip, Rect2(Vector2.ZERO, strip.size), height * 0.5))
+	return strip
 
 
 static func draw_workbench(item: CanvasItem, rect: Rect2) -> void:
