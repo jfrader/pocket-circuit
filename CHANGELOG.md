@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Fixed
+- The Run's FITTED part summary slides into place after fitting; reduced motion shows it immediately without travel or fading.
 - Quick Strip regenerates older cached tracks whose spills lack tyre-coating data, instead of leaving their grip patches incomplete.
 
 ### Added

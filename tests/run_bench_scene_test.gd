@@ -1,9 +1,11 @@
 extends SceneTree
 
+const FIXED_FPS := 60
 const RUN_WALK := preload("res://tests/support/run_walk.gd")
 const IDENTITIES := preload("res://scripts/presentation/procedural_identity_library.gd")
 const BENCH := preload("res://scripts/ui/run_bench_scene.gd")
 const MATERIALS := preload("res://scripts/ui/run_scene_materials.gd")
+const UI := preload("res://scripts/ui/run_ui.gd")
 
 
 func _initialize() -> void:
@@ -11,6 +13,8 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	if not await _fitted_summary_motion():
+		return
 	var boot := (preload("res://scenes/boot/boot.tscn") as PackedScene).instantiate()
 	root.add_child(boot)
 	current_scene = boot
@@ -79,8 +83,68 @@ func _run() -> void:
 			var acknowledgement := shell.find_child("BenchRepairAcknowledgement", true, false) as Label
 			if not _expect(acknowledgement != null and acknowledgement.text == "REPAIRED - RUSTY -> CLEAN", "repair names the exact wear transition on the board in both motion modes"):
 				return
-	print("RUN_BENCH_SCENE_TEST PASS mat=present car=identity repair=stamp fit=slide reduced_motion=fade_only")
+		else:
+			await create_timer(0.25).timeout
+			var fitted := _fitted_line(shell)
+			if not _expect(fitted != null and fitted.is_visible_in_tree() and fitted.modulate.a == 1.0, "completed fit leaves its summary readable on the board"):
+				return
+	print("RUN_BENCH_SCENE_TEST PASS mat=present car=identity repair=stamp fit=slide fitted_summary=slide reduced_summary=instant")
 	quit(0)
+
+
+func _fitted_summary_motion() -> bool:
+	var session := RunSession.create(2426100)
+	var parts := RunParts.deal(session.run_seed, session.car_stats(session.current_car_id))
+	session.installed_parts[session.current_car_id] = parts
+	var names := parts.map(func(part: Dictionary) -> String: return RunParts.part_name(part))
+	var expected_text := "FITTED · " + ", ".join(PackedStringArray(names)).to_upper()
+	var resting_position := Vector2.ZERO
+	for reduced: bool in [false, true]:
+		var host := VBoxContainer.new()
+		host.size = Vector2(236, 500)
+		root.add_child(host)
+		UI.stats(host, session, {}, reduced)
+		var fitted := _fitted_line(host)
+		if not _expect(fitted != null, "fitted summary exists"):
+			return false
+		if not _expect(fitted.modulate.a == (1.0 if reduced else 0.0), "summary is immediately readable with reduced motion and never flashes before its normal slide"):
+			return false
+		if reduced and not _expect(get_processed_tweens().is_empty(), "reduced-motion summary schedules no tween"):
+			return false
+		for frame in 4:
+			await process_frame
+		var tweens := get_processed_tweens()
+		if reduced:
+			if not _expect(tweens.is_empty() and fitted.position.is_equal_approx(resting_position) and fitted.modulate.a == 1.0, "reduced-motion summary has zero duration and is immediately at rest"):
+				return false
+		else:
+			if not _expect(tweens.size() == 1 and fitted.modulate.a < 1.0, "normal fitted summary starts one positive-duration entrance tween"):
+				return false
+			var tween := tweens[0]
+			tween.pause()
+			var start := fitted.position
+			var unfinished := tween.custom_step(0.04)
+			if not _expect(unfinished and fitted.position.x > start.x and fitted.modulate.a < 1.0, "summary slides toward rest over a positive duration"):
+				return false
+			tween.custom_step(1.0)
+			resting_position = fitted.position
+			if not _expect(resting_position.x > start.x and fitted.modulate.a == 1.0, "normal entrance reaches its readable resting position"):
+				return false
+		if not _expect(fitted.is_visible_in_tree() and fitted.size.x > 0.0 and fitted.size.y > fitted.get_theme_font_size("font_size") * 2 and fitted.text == expected_text, "wrapped fitted part names remain visible at rest in both motion modes"):
+			return false
+		host.free()
+		await process_frame
+	return true
+
+
+func _fitted_line(node: Node) -> Label:
+	if node is Label and (node as Label).text.begins_with("FITTED · "):
+		return node as Label
+	for child: Node in node.get_children():
+		var found := _fitted_line(child)
+		if found != null:
+			return found
+	return null
 
 
 func _find_bench(app: Node) -> RunSession:
