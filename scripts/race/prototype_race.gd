@@ -156,7 +156,7 @@ const HUD_REFRESH_SECONDS := 1.0 / 30.0
 ## roughly that long so the finish reads as an outro rather than a cut.
 const RESULTS_OUTRO_SECONDS := 7.0
 ## Strip and sprint outcomes that are wins, so their headline goes on tape.
-const WINNING_OUTCOMES: Array[String] = ["STRIP WON", "ARRIVED"]
+const WINNING_OUTCOMES: Array[String] = [STRIP_CONTROLLER.WIN_OUTCOME, CHASE_SPRINT_CONTROLLER.WIN_OUTCOME]
 const FALLBACK_OPPONENTS: Array[String] = ["juniper", "milo", "tess"]
 const GRID_TRANSFORMS: Array[Transform2D] = [
 	Transform2D(PI * 0.5, Vector2(-600.0, 315.0)),
@@ -780,7 +780,7 @@ func _on_strip_outcome(headline: String, elapsed: float) -> void:
 	_race_hud.visible = false
 	_pause_overlay.enabled = false
 	_present_results_panel()
-	_present_outcome(headline, _format_time(elapsed) if headline == "STRIP WON" else "")
+	_present_outcome(headline, _format_time(elapsed) if headline == STRIP_CONTROLLER.WIN_OUTCOME else "")
 	_retry_button.text = "RETRY"
 	_retry_button.disabled = false
 	_continue_button.disabled = false
