@@ -1261,10 +1261,17 @@ func _on_bench_repair_pressed() -> void:
 		return
 	var new_wear := sess.run_state.get_car_wear(sess.current_car_id)
 	if await _finish_bench_confirmation(&"repair", "BenchRepair") and is_instance_valid(_run_stop_card):
-		var acknowledgement := SKIN.style_tape(RUN_UI.label("REPAIRED - %s -> %s" % [old_wear.to_upper(), new_wear.to_upper()]), SKIN.CREAM, SKIN.TYPE_CAPTION)
-		acknowledgement.name = "BenchRepairAcknowledgement"
-		_run_stop_card.add_child(acknowledgement)
-		_run_stop_card.move_child(acknowledgement, 0)
+		_add_run_acknowledgement("BenchRepairAcknowledgement", "REPAIRED - %s -> %s" % [old_wear.to_upper(), new_wear.to_upper()])
+
+
+## What a finished stop did, as a tape heading the board's stop card until the
+## card is redrawn.
+func _add_run_acknowledgement(node_name: String, text: String) -> Label:
+	var acknowledgement := SKIN.style_tape(RUN_UI.label(text), SKIN.CREAM, SKIN.TYPE_CAPTION)
+	acknowledgement.name = node_name
+	_run_stop_card.add_child(acknowledgement)
+	_run_stop_card.move_child(acknowledgement, 0)
+	return acknowledgement
 
 
 func _on_bench_bank_pressed() -> void:
@@ -1388,11 +1395,10 @@ func _show_errand_acknowledgement(choice: int) -> void:
 		RunSession.ErrandChoice.TUNE_UP: "TUNE-UP",
 		RunSession.ErrandChoice.TOW: "TOW",
 	}
-	if not is_instance_valid(_run_board):
+	if not is_instance_valid(_run_stop_card):
 		return
-	var acknowledgement := _add_run_state_tape("ErrandAcknowledgement", "ERRAND DONE - " + String(resolutions[choice]), SKIN.CREAM)
+	var acknowledgement := _add_run_acknowledgement("ErrandAcknowledgement", "ERRAND DONE - " + String(resolutions[choice]))
 	var dismiss := acknowledgement.queue_free
-	_run_board.stop_selected.connect(dismiss.unbind(1), CONNECT_ONE_SHOT)
 	for action: Node in _content.find_children("*", "Button", true, false):
 		(action as Button).pressed.connect(dismiss, CONNECT_ONE_SHOT)
 
