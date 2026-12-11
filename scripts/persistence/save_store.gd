@@ -373,7 +373,7 @@ func _promote_staged(source: String, destination: String) -> Error:
 ## candidate is already committed: report success so RAM adopts it as well.
 ## This rule is identical for receipts, settings and all other save types.
 func _fail_staged_write(path: String, message: String) -> bool:
-	if not _discard_staged_save(path) and _read_candidate(path)["status"] == "ok":
+	if not _discard_staged_save(path):
 		last_save_error = ""
 		recovery_message = "Save committed to recovery file"
 		return true
@@ -384,15 +384,25 @@ func _fail_staged_write(path: String, message: String) -> bool:
 
 
 func _discard_staged_save(path: String) -> bool:
-	_remove_if_present(path)
-	if not FileAccess.file_exists(path):
+	if _remove_staged(path) == OK:
 		return true
 	# A read-only directory may prevent unlink while its file remains writable.
-	var file := FileAccess.open(path, FileAccess.WRITE)
-	if file != null:
-		file.flush()
-		file.close()
-	return _read_candidate(path)["status"] != "ok"
+	var file := _open_staged_for_discard(path)
+	if file == null:
+		return false
+	file.flush()
+	file.close()
+	# A failed read is not proof of invalidation (e.g. a Windows sharing lock).
+	# WRITE truncates on successful open; no read probe is needed or trusted.
+	return true
+
+
+func _remove_staged(path: String) -> Error:
+	return DirAccess.remove_absolute(_absolute_path(path))
+
+
+func _open_staged_for_discard(path: String) -> FileAccess:
+	return FileAccess.open(path, FileAccess.WRITE)
 
 
 func _invalid_run(value: Variant) -> bool:

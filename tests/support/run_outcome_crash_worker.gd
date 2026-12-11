@@ -15,9 +15,8 @@ class PromotionFailureStore extends SaveStore:
 		return ERR_CANT_CREATE
 
 class UnlinkDeniedStore extends PromotionFailureStore:
-	func _remove_if_present(path: String) -> void:
-		if path != save_path + ".tmp":
-			super(path)
+	func _remove_staged(_path: String) -> Error:
+		return ERR_UNAUTHORIZED
 
 class ResetShell extends CanvasLayer:
 	func show_map() -> void:
@@ -83,7 +82,9 @@ func _run() -> void:
 				"championship": candidate["championship_started"] = true
 				"receipt": candidate["pending_outcome"] = preload("res://scripts/persistence/run_outcome_receipt.gd").create(app.get("_current_run_session"), String(data["current_run"]["current_node_id"]), 1, false, 6)
 			_check(not failing.save_data(candidate), "promotion failure is reported to caller")
-			_check(not failing.last_save_error.is_empty(), "promotion failure has a diagnostic")
+			_check(failing.last_save_error.begins_with("Could not finalize save:"), "the injected promotion fault, not validation, caused failure")
+			if args[2] == "unlink_denied":
+				_check(FileAccess.file_exists(store.save_path + ".tmp") and store.call("_read_candidate", store.save_path + ".tmp")["status"] != "ok", "denied unlink invalidates the staged file before reporting failure")
 		elif args[0] == "failure_reader":
 			var expected: Dictionary = store.call("_normalize", _read("before.json"))
 			_check(data == expected, "reported failure never becomes live after restart")

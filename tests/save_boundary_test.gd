@@ -5,11 +5,24 @@ const CATALOG := preload("res://data/championship/catalog.gd")
 const TEST_PATH := "user://tests/save_boundary_test.json"
 
 class UndiscardableStore extends SaveStore:
+	var locked := false
+	var read_denials := 0
+
 	func _promote_staged(_source: String, _destination: String) -> Error:
+		locked = true
 		return ERR_CANT_CREATE
 
-	func _discard_staged_save(_path: String) -> bool:
-		return false
+	func _remove_staged(_path: String) -> Error:
+		return ERR_UNAUTHORIZED
+
+	func _open_staged_for_discard(_path: String) -> FileAccess:
+		return null
+
+	func _read_candidate(path: String) -> Dictionary:
+		if locked and path == save_path + ".tmp":
+			read_denials += 1
+			return {"status": "invalid", "diagnostic": "Injected sharing lock denies reads"}
+		return super(path)
 
 class RecordingStore extends SaveStore:
 	var candidate := {}
@@ -108,6 +121,8 @@ func _undiscardable_write() -> bool:
 			"receipt": data["pending_outcome"] = RECEIPT.create(session, session.current_node_id, 1, false, 6)
 		var failing := UndiscardableStore.new(TEST_PATH)
 		if not _expect(failing.save_data(data) and failing.last_save_error.is_empty(), "an unabortable validated write reports committed success, never false failure"):
+			return false
+		if not _expect(failing.read_denials == 0, "an unreadable locked staging file is not mistaken for an aborted write"):
 			return false
 		if not _expect(_wire(SaveStore.new(TEST_PATH).load_data()) == _wire(data), "committed recovery candidate agrees with the caller after reopening"):
 			return false
