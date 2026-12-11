@@ -61,7 +61,7 @@ func show_browser() -> void:
 	_add_library_section("RECENT", library.get("history", []), 2)
 	var back := _button("BACK TO TITLE", _request_back, false, "DiscoveryBack")
 	_add_card()
-	var saved: Array = (library.get("history", []) as Array) + (library.get("favorites", []) as Array)
+	var saved: Array = (library.get("favorites", []) as Array) + (library.get("history", []) as Array)
 	if not saved.is_empty():
 		_preview_entry(saved[0])
 	elif not _sample.is_empty():
@@ -149,12 +149,12 @@ func _refresh_preview(generation: int) -> void:
 	var preview: Dictionary = await _app.call("prepare_circuit_preview", _identity)
 	if generation != _generation or _mode != "confirmation" or not is_instance_valid(_card):
 		return
+	_card.land_route(String(_identity.get("fingerprint", "")), preview)
 	if preview.is_empty() or String(preview.get("identity_fingerprint", "")) != String(_identity.get("fingerprint", "")):
-		_launch_button.text = "PREVIEW FAILED"
+		_launch_button.text = CIRCUIT_CARD.FAILED
 		_launch_button.disabled = true
 		return
 	_preview = preview.duplicate(true)
-	_card.set_preview(preview)
 	_launch_button.text = "RACE THIS CIRCUIT"
 	_launch_button.disabled = false
 	if not _launch_button.pressed.is_connected(_launch):
@@ -382,12 +382,9 @@ func _add_card() -> void:
 func _preview_entry(identity: Dictionary) -> void:
 	if not _mode in ["browser", "library"] or not is_instance_valid(_card):
 		return
-	var card := _card
 	var code := String((_app.call("circuit_share_code", identity) as Dictionary).get("code", ""))
-	card.show_identity(identity, String(identity.get("display_name", "")), [["CODE", code]] if not code.is_empty() else [], _vehicle_id())
-	var preview: Dictionary = await _app.call("prepare_circuit_preview", identity)
-	if is_instance_valid(card):
-		card.set_preview(preview)
+	_card.show_identity(identity, String(identity.get("display_name", "")), [["CODE", code]] if not code.is_empty() else [], _vehicle_id())
+	_card.load_route(_app)
 
 
 func _clear() -> void:

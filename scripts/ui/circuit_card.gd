@@ -9,9 +9,14 @@ const RUN_BOARD_SCENE := preload("res://scripts/ui/run_board_scene.gd")
 const PREVIEW_CONTROL := preload("res://scripts/ui/circuit_preview_control.gd")
 const RULES := preload("res://scripts/race/generated_circuit_rules.gd")
 const PREPARING := "PREPARING ROUTE PREVIEW…"
+const FAILED := "PREVIEW FAILED"
+## How long the card must keep one circuit before it queues that route's job,
+## so stepping through entries or seeds does not queue a job per step.
+const ROUTE_SETTLE_SEC := 0.25
 
 ## The fingerprint of the circuit on the card; a preview for another is stale.
 var fingerprint := ""
+var _identity: Dictionary = {}
 var _preview: CircuitPreviewControl
 var _facts_card: PanelContainer
 var _facts: VBoxContainer
@@ -38,11 +43,12 @@ func _init() -> void:
 	_facts_card.add_child(_facts)
 
 
-## Shows a circuit's facts at once; its route follows in set_preview. A title
-## names the circuit when nothing beside the card does; `extra_facts` rows
-## follow the circuit's own. `vehicle_id` parks that car on the start line.
+## Shows a circuit's facts at once; its route follows in load_route or
+## land_route. A title names the circuit when nothing beside the card does;
+## `extra_facts` rows follow the circuit's own. `vehicle_id` parks that car on the start line.
 func show_identity(identity: Dictionary, title: String = "", extra_facts: Array = [], vehicle_id: String = "") -> void:
 	fingerprint = String(identity.get("fingerprint", ""))
+	_identity = identity.duplicate(true)
 	_preview.waiting_text = PREPARING
 	_preview.rooms = rooms_of(identity)
 	_preview.vehicle_id = vehicle_id
@@ -62,14 +68,34 @@ func show_identity(identity: Dictionary, title: String = "", extra_facts: Array 
 	_facts_card.show()
 
 
-func set_preview(preview: Dictionary) -> void:
+## Fetches the shown circuit's route once the card has kept it for a moment.
+func load_route(app: Node) -> void:
+	var requested := fingerprint
+	await get_tree().create_timer(ROUTE_SETTLE_SEC).timeout
+	if not is_inside_tree() or requested != fingerprint:
+		return
+	var preview: Dictionary = await app.call("prepare_circuit_preview", _identity)
+	if is_instance_valid(self):
+		land_route(requested, preview)
+
+
+## Lands the preview requested for `requested`: drawn when it belongs to the
+## circuit still on the card, a failure line when that circuit's job failed,
+## ignored once the card shows another circuit.
+func land_route(requested: String, preview: Dictionary) -> void:
+	if requested != fingerprint:
+		return
 	if String(preview.get("identity_fingerprint", "")) == fingerprint:
 		_preview.set_preview(preview)
+	else:
+		_preview.waiting_text = FAILED
+		_preview.set_preview({})
 
 
 ## No circuit yet: the graph paper with one line saying how to get one.
 func show_empty(text: String) -> void:
 	fingerprint = ""
+	_identity = {}
 	_preview.waiting_text = text
 	_preview.rooms = []
 	_preview.vehicle_id = ""

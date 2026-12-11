@@ -272,11 +272,8 @@ func _show_quick_screen(strip: bool) -> void:
 
 ## The quick route's facts now, its drawn route once the preview is ready.
 func _show_quick_card(identity: Dictionary) -> void:
-	var card := _quick_card
-	card.show_identity(identity, "", [], _quick_strip_vehicle_id if _quick_strip else _quick_race_vehicle_id)
-	var preview: Dictionary = await _app.call("prepare_circuit_preview", identity)
-	if is_instance_valid(card):
-		card.set_preview(preview)
+	_quick_card.show_identity(identity, "", [], _quick_strip_vehicle_id if _quick_strip else _quick_race_vehicle_id)
+	_quick_card.load_route(_app)
 
 
 func show_discovery() -> void:
@@ -1570,11 +1567,16 @@ func _render_driver() -> void:
 	_focus_first()
 
 
+## Series points out of the most the championship pays, as "n / max".
+func _series_score(progress: Dictionary) -> String:
+	var points := 0
+	for act: Dictionary in CATALOG.ACTS:
+		points += CATALOG.act_points(progress, int(act["number"]))
+	return "%d / %d" % [points, CATALOG.EVENTS.size() * CATALOG.score_for_finish(1)]
+
+
 ## The player's career as the save records it, for the driver card.
 func _driver_records(progress: Dictionary) -> Array:
-	var series_points := 0
-	for act: Dictionary in CATALOG.ACTS:
-		series_points += CATALOG.act_points(progress, int(act["number"]))
 	var best_finish := 0
 	for finish: Variant in (progress.get("best_event_finishes", {}) as Dictionary).values():
 		if int(finish) > 0 and (best_finish == 0 or int(finish) < best_finish):
@@ -1584,7 +1586,7 @@ func _driver_records(progress: Dictionary) -> Array:
 		if String(record.get("medal", "none")) != "none":
 			medals += 1
 	return [
-		["SERIES POINTS", "%d / %d" % [series_points, CATALOG.EVENTS.size() * CATALOG.score_for_finish(1)]],
+		["SERIES POINTS", _series_score(progress)],
 		["EVENTS RACED", "%d / %d" % [(progress.get("completed_events", []) as Array).size(), CATALOG.EVENTS.size()]],
 		["ACTS WON", "%d / %d" % [(progress.get("completed_acts", []) as Array).size(), CATALOG.ACTS.size()]],
 		["BEST FINISH", SKIN.ordinal(best_finish) if best_finish > 0 else "none yet"],
@@ -1709,10 +1711,7 @@ func show_ending() -> void:
 	_add_kicker("CHAMPIONSHIP COMPLETE")
 	_add_heading("Champion.")
 	_add_copy("Grand Household Circuit complete.", SKIN.YELLOW)
-	var series_points := 0
-	for act: Dictionary in CATALOG.ACTS:
-		series_points += CATALOG.act_points(progress, int(act["number"]))
-	_add_section("FINAL STANDINGS", "%d / %d SERIES POINTS" % [series_points, CATALOG.EVENTS.size() * CATALOG.score_for_finish(1)])
+	_add_section("FINAL STANDINGS", _series_score(progress) + " SERIES POINTS")
 	var standings := RESULTS_TABLE.new(STANDINGS_COLUMNS, SKIN.TYPE_LABEL)
 	standings.name = "EndingStandings"
 	_add_card_block("EndingStandingsCard").add_child(standings)
@@ -1758,7 +1757,9 @@ func go_back() -> void:
 		"run_driving_intro":
 			_driving_intro.call("cancel")
 		"title":
-			return
+			var keep := _root.find_child("ActionKeepDriving", true, false) as Button
+			if keep != null:
+				keep.pressed.emit()
 		"map", "settings", "credits", "reset_confirmation", "quick_race", "quick_strip":
 			show_title()
 		"driver":
