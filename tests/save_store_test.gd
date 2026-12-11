@@ -182,10 +182,50 @@ func _run_test() -> void:
 		return
 	if not _test_current_run_migration(store):
 		return
+	if not _test_interrupted_staging(store):
+		return
 
 	store.remove_save()
 	print("SAVE_STORE_TEST PASS")
 	quit(0)
+
+
+func _test_interrupted_staging(store: SaveStore) -> bool:
+	store.remove_save()
+	var original := store.default_data()
+	if not _expect(store.save_data(original), "staging recovery fixture"):
+		return false
+	var staged := _read_json(TEST_PATH)
+	staged["_generation"] = int(staged["_generation"]) + 1
+	staged["difficulty"] = "clockwork"
+	_write_raw(TEST_PATH + ".tmp", JSON.stringify(staged))
+	if not _expect(store.load_data()["difficulty"] == "clockwork", "newest validated temporary wins over intact older primary"):
+		return false
+	var replacement := store.load_data()
+	replacement["difficulty"] = "sunday_drive"
+	if not _expect(store.save_data(replacement) and store.load_data()["difficulty"] == "sunday_drive", "a recovered temporary survives the next staging write"):
+		return false
+	staged = _read_json(TEST_PATH)
+	staged["_generation"] = int(staged["_generation"]) + 1
+	staged["garage_cars"] = [{"id": "broken"}]
+	_write_raw(TEST_PATH + ".tmp", JSON.stringify(staged))
+	if not _expect(store.load_data()["difficulty"] == "sunday_drive", "schema-invalid temporary cannot supersede a valid primary"):
+		return false
+	staged = _read_json(TEST_PATH)
+	staged["pending_outcome"] = {"id": "invalid"}
+	_write_raw(TEST_PATH + ".tmp", JSON.stringify(staged))
+	if not _expect(store.load_data()["pending_outcome"].is_empty(), "invalid receipt staging is rejected"):
+		return false
+	if not _expect(not store.save_data(staged), "invalid receipts cannot be recorded"):
+		return false
+	staged = _read_json(TEST_PATH)
+	staged["current_run"] = {"schema_version": -1}
+	staged["pending_outcome"] = {"id": "old-schema-receipt"}
+	staged["difficulty"] = "clockwork"
+	staged["garage_cars"] = [{"id": "pinbolt", "seed": 92002, "type": "coupe", "roll": {}, "won_from": "rival", "act": 1}]
+	_write_raw(TEST_PATH, JSON.stringify(staged))
+	var salvaged := store.load_data()
+	return _expect(salvaged["current_run"].is_empty() and salvaged["pending_outcome"].is_empty() and salvaged["difficulty"] == "clockwork" and salvaged["garage_cars"].size() == 1, "an unreadable run with a receipt still preserves unrelated settings and garage")
 
 
 func _test_legacy_vehicle_selections(store: SaveStore) -> bool:

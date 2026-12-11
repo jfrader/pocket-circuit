@@ -7,6 +7,7 @@ const BOOT_SCENE := "res://scenes/boot/boot.tscn"
 const RACE_SCENE := "res://scenes/race/prototype_race.tscn"
 const CATALOG := preload("res://data/championship/catalog.gd")
 const SAVE_STORE_SCRIPT := preload("res://scripts/persistence/save_store.gd")
+const OUTCOME_RECEIPT := preload("res://scripts/persistence/run_outcome_receipt.gd")
 const CIRCUIT_IDENTITIES := preload("res://scripts/progression/championship_circuit_identity.gd")
 const MASTERY := preload("res://scripts/progression/mastery_run.gd")
 const PERSONAL_GHOST := preload("res://scripts/race/personal_ghost.gd")
@@ -126,6 +127,9 @@ var reduced_motion := false
 var audio_director: Node
 
 var _save_store: SaveStore
+var _pending_outcome_applied := false
+var _run_drop_pending := false
+var outcome_barrier: Callable
 var _save_data: Dictionary
 var _shell: CanvasLayer
 var _shell_script: Script
@@ -344,29 +348,13 @@ func request_new_championship() -> void:
 
 
 func confirm_new_championship() -> bool:
-	var preserved_settings := {
-		"difficulty": _save_data["difficulty"],
-		"master_volume": _save_data["master_volume"],
-		"music_volume": _save_data["music_volume"],
-		"sfx_volume": _save_data["sfx_volume"],
-		"engine_volume": _save_data["engine_volume"],
-		"tyre_volume": _save_data["tyre_volume"],
-		"fullscreen": _save_data["fullscreen"],
-		"reduced_camera_shake": _save_data["reduced_camera_shake"],
-		"reduced_motion": _save_data["reduced_motion"],
-		"player_avatar_seed": get_player_avatar_seed(),
-		"first_run": false,
-		"run_intro_seen": bool(_save_data.get("run_intro_seen", true)),
-		"mastery_records": _save_data.get("mastery_records", []).duplicate(true),
-		"personal_ghosts": _save_data.get("personal_ghosts", []).duplicate(true),
-		"circuit_history": _save_data.get("circuit_history", []).duplicate(true),
-		"favorite_circuits": _save_data.get("favorite_circuits", []).duplicate(true),
-		"garage_cars": _save_data.get("garage_cars", []).duplicate(true),
-		"current_run": _save_data.get("current_run", {}).duplicate(true),
-	}
-	var candidate := _save_store.default_data()
-	for key: String in preserved_settings:
-		candidate[key] = preserved_settings[key]
+	# Reset championship state only. Other modes own their complete state,
+	# including an outstanding run outcome and its pre-result snapshot.
+	var candidate := _save_data.duplicate(true)
+	var defaults := _save_store.default_data()
+	for key: String in ["best_event_finishes", "best_event_points", "completed_events", "completed_acts", "unlocked_vehicles", "selected_vehicle", "mastery_circuit_metrics", "ending_seen"]:
+		candidate[key] = defaults[key]
+	candidate["first_run"] = false
 	candidate["championship_started"] = true
 	candidate["championship_circuit"] = CIRCUIT_IDENTITIES.create_championship(_random_seed(CIRCUIT_IDENTITIES.MAX_SEED))
 	candidate["driver_roster"] = DRIVER_ROSTER.create(
@@ -1251,10 +1239,21 @@ func report_race_result(player_position: int, total_time: float, results: Array,
 		# An act advance clears resolved_nodes; retain the pending result's
 		# application state until its save lands, including terminal results.
 		if not bool(current_race_session.get("run_result_applied", false)):
+			if not _record_run_outcome(node_id, pos, dnf_flag, racer_count):
+				current_race_session["save_error"] = last_run_error
+				return false
+			var receipt: Dictionary = _save_data["pending_outcome"]
+			pos = int(receipt["position"])
+			dnf_flag = bool(receipt["dnf"])
+			racer_count = int(receipt["field"])
+			res["position"] = pos
+			res["dnf"] = dnf_flag
 			if not _commit_run_result(node_id, pos, dnf_flag, racer_count):
 				current_race_session["save_error"] = last_run_error
 				return false
 			current_race_session["run_result_applied"] = true
+			_pending_outcome_applied = true
+			_outcome_barrier("mutation")
 		current_race_session["result_summary"] = {
 			"run": true,
 			"position": pos,
@@ -1266,6 +1265,8 @@ func report_race_result(player_position: int, total_time: float, results: Array,
 			current_race_session["save_error"] = run_save_error
 			return false
 		current_race_session["result_committed"] = true
+		_outcome_barrier("acknowledgement")
+		_deliver_run_drop()
 		current_race_session.erase("save_error")
 		return true
 
@@ -1499,6 +1500,8 @@ func persist_current_run() -> void:
 	last_run_error = ""
 	var ended := _current_run_session != null and (_current_run_session.is_complete() or _current_run_session.is_failed())
 	var candidate := _save_data.duplicate(true)
+	if _pending_outcome_applied:
+		candidate["pending_outcome"] = {}
 	if ended:
 		candidate["garage_cars"] = _garage_with(_current_run_session.collection_safe_cars())
 		candidate["current_run"] = {}
@@ -1511,6 +1514,7 @@ func persist_current_run() -> void:
 			last_run_error = "save failed"
 		else:
 			_save_data = candidate
+			_pending_outcome_applied = false
 	run_save_error = last_run_error
 	if ended and last_run_error.is_empty():
 		_ended_run_board = _current_run_session
@@ -1815,6 +1819,8 @@ func race_started() -> bool:
 ## closed mid-race) ends as a did-not-finish in last place. A mark that no longer
 ## matches the run is dropped rather than retried on every boot.
 func _settle_race_in_flight() -> void:
+	if not _replay_run_outcome():
+		return
 	if _current_run_session == null or _current_run_session.race_in_flight.is_empty():
 		return
 	var flight: Dictionary = _current_run_session.race_in_flight
@@ -1838,7 +1844,7 @@ func _commit_run_result(node_id: String, position: int, dnf: bool, field_size: i
 			last_run_error = String(duel["error"])
 			return false
 		if not (duel.get("car", {}) as Dictionary).is_empty():
-			steam.trigger_car_drop()
+			_run_drop_pending = true
 	else:
 		var outcome: Dictionary = _current_run_session.resolve_race(node_id, position, field_size)
 		if outcome.has("error"):
@@ -1847,6 +1853,55 @@ func _commit_run_result(node_id: String, position: int, dnf: bool, field_size: i
 		if dnf or position >= RUN_CRASH_FINISH_POSITION:
 			_current_run_session.register_crash(RUN_CRASH_SEVERITY)
 	return true
+
+
+func _record_run_outcome(node: String, position: int, dnf: bool, field: int) -> bool:
+	if _current_run_session == null:
+		last_run_error = "no active run race"
+		return false
+	var pending: Dictionary = _save_data.get("pending_outcome", {})
+	if not pending.is_empty():
+		if pending["node"] == node and OUTCOME_RECEIPT.valid(pending, RUN_SESSION.serialize(_current_run_session)):
+			return true
+		last_run_error = "another outcome is pending"
+		return false
+	var candidate := _save_data.duplicate(true)
+	candidate["current_run"] = RUN_SESSION.serialize(_current_run_session)
+	candidate["pending_outcome"] = OUTCOME_RECEIPT.create(_current_run_session, node, position, dnf, field)
+	if not _save_candidate(candidate):
+		last_run_error = "outcome receipt save failed"
+		return false
+	_save_data = candidate
+	_outcome_barrier("receipt")
+	return true
+
+
+func _replay_run_outcome() -> bool:
+	var receipt: Dictionary = _save_data.get("pending_outcome", {})
+	if receipt.is_empty():
+		return true
+	if not _pending_outcome_applied:
+		if not _commit_run_result(String(receipt["node"]), int(receipt["position"]), bool(receipt["dnf"]), int(receipt["field"])):
+			return false
+		_pending_outcome_applied = true
+	persist_current_run()
+	if not run_save_error.is_empty():
+		return false
+	_deliver_run_drop()
+	return true
+
+
+func _deliver_run_drop() -> void:
+	# At most once after local commit, not an external delivery outbox. A crash
+	# between committing and this call can miss a Steam drop; replay cannot retry it.
+	if _run_drop_pending:
+		_run_drop_pending = false
+		steam.trigger_car_drop()
+
+
+func _outcome_barrier(point: String) -> void:
+	if outcome_barrier.is_valid():
+		outcome_barrier.call(point)
 
 
 ## Run node outcome seams (non-race). Each validates the node, applies the
