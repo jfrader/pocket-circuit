@@ -70,6 +70,14 @@ var _route_window_hi := -INF
 var _route_window_start := 0
 var _route_window_span := 0
 const ROUTE_SECTION_MARGIN := 200.0
+## Strip progress recovery: a racer that leaves the road and re-enters beyond a
+## gate never triggered its Area2D. Once the route arc is this far past the
+## expected gate, treat the gate as passed so the section window, wrong-way
+## tangent and chaser section match follow the car again.
+const STRIP_GATE_ADVANCE_MARGIN := 60.0
+## Past the finish sensor by this much without touching it: finish at the line
+## rather than softlocking the sprint behind a stale expected gate.
+const STRIP_FINISH_ADVANCE_MARGIN := 40.0
 # Beyond this distance from the car the nearest route tangent stops being a
 # reliable "forward" reference: an off-corridor car can be closest to a folded
 # return leg and be judged backward. Corridor half-width (125) plus the maximum
@@ -264,10 +272,18 @@ func advance_race_time(delta: float) -> void:
 		if not is_instance_valid(vehicle):
 			continue
 		var state: Dictionary = _racers[vehicle]
-		if not bool(state["finished"]):
-			state["elapsed"] = float(state["elapsed"]) + delta
-			_update_spatial_progress(vehicle, state, delta)
+		if bool(state["finished"]):
+			continue
+		state["elapsed"] = float(state["elapsed"]) + delta
+		if _strip_first >= 0:
+			_advance_strip_progress(vehicle, state)
 			_racers[vehicle] = state
+			if not is_running:
+				_refresh_positions()
+				_sync_player_compatibility()
+				return
+		_update_spatial_progress(vehicle, state, delta)
+		_racers[vehicle] = state
 	_refresh_positions()
 	_sync_player_compatibility()
 	if _strip_first < 0 and _finish_grace_remaining >= 0.0:
@@ -753,6 +769,49 @@ func _update_spatial_progress(vehicle: Node2D, state: Dictionary, delta: float) 
 			fraction = clampf((vehicle.global_position - previous_checkpoint.global_position).dot(segment) / segment.length_squared(), 0.0, 0.99)
 			_update_wrong_way_from_motion(vehicle, state, previous_checkpoint, expected_checkpoint, delta)
 	state["progress"] = float(int(state["lap"]) * checkpoint_count + previous_order) + fraction
+
+
+func _advance_strip_progress(vehicle: Node2D, state: Dictionary) -> void:
+	## Strips are a line, not a loop: a car that leaves the road and re-enters
+	## beyond a gate never triggered that gate's sensor. Without recovery the
+	## expected checkpoint stays behind it, the wrong-way tangent points
+	## backwards, the finish refuses the crossing and the chaser can never share
+	## the player's section. The route arc is the truth here.
+	if _strip_first < 0 or not _route_open or checkpoints.is_empty():
+		return
+	if bool(state["finished"]) or vehicle == null:
+		return
+	var arc := _nearest_route_arc(vehicle.global_position)
+	if arc < 0.0:
+		return
+	var expected := int(state["expected_checkpoint"])
+	while expected != _strip_finish:
+		var gate_arc := float(_route_checkpoint_arc.get(expected, -1.0))
+		if gate_arc < 0.0 or arc < gate_arc + STRIP_GATE_ADVANCE_MARGIN:
+			break
+		var next := get_checkpoint_after_index(expected)
+		if next == expected:
+			break
+		state["last_checkpoint_order"] = int(_checkpoint_order.get(expected, 0))
+		state["expected_checkpoint"] = next
+		state["wrong_way_time"] = 0.0
+		_set_wrong_way(vehicle, state, false)
+		expected = next
+	if expected != _strip_finish or vehicle != _player_vehicle:
+		return
+	var finish_node := _checkpoint_by_index.get(_strip_finish) as Node2D
+	if finish_node == null or _route_points.size() < 2:
+		return
+	var finish_forward := (_route_points[_route_points.size() - 1] - _route_points[_route_points.size() - 2]).normalized()
+	if is_reverse_direction():
+		finish_forward = -finish_forward
+	if (vehicle.global_position - finish_node.global_position).dot(finish_forward) < STRIP_FINISH_ADVANCE_MARGIN:
+		return
+	if _strip_finish_guard.is_valid() and not bool(_strip_finish_guard.call()):
+		return
+	state["wrong_way_time"] = 0.0
+	_set_wrong_way(vehicle, state, false)
+	_finish_strip_player(vehicle, state)
 
 
 func _update_wrong_way_from_motion(vehicle: Node2D, state: Dictionary, previous_checkpoint: Node2D, expected_checkpoint: Node2D, delta: float) -> void:
