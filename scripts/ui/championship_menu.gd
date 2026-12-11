@@ -191,34 +191,14 @@ func _grid_cards(display_ids: Array[String], unlocked: Array) -> void:
 			_grid_sections.append(tape)
 			y = section_y + GRID_HEADER_HEIGHT
 		var available := id in unlocked
-		var button := _make_button("", &"")
-		button.name = "Vehicle_" + id
+		var button := _adopt_button(car_tile(id, available), &"")
 		button.position = Vector2(GRID_BLEED + row.size() * (GRID_CARD.x + GRID_GAP), y)
-		button.size = GRID_CARD
 		if y == section_y + GRID_HEADER_HEIGHT:
 			button.set_meta("section_header_y", section_y)
-		button.text = String(vehicle.get("name", id)).to_upper() + ("" if available else "\n" + String(vehicle.get("unlock", "")).to_upper())
-		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		button.add_theme_font_size_override("font_size", 13)
-		button.icon = IDENTITIES.car_icon_placeholder()
-		button.set_meta("pending_icon", id)
-		button.expand_icon = true
-		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		button.add_theme_constant_override("icon_max_width", CAR_ICON_WIDTH)
-		button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		button.disabled = not available
 		if available:
 			button.focus_entered.connect(_focus_vehicle.bind(id))
 			button.pressed.connect(_choose_vehicle.bind(id))
 		content.add_child(button)
-		if vehicle.has("won_from"):
-			var mark := Label.new()
-			mark.text = String(RUN_UI.SHELF_MARKS.get(String(vehicle["won_from"]), ""))
-			mark.position = Vector2(-4.0, -10.0)
-			mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			SKIN.style_tape(mark, SKIN.ORANGE, 11)
-			button.add_child(mark)
 		_vehicle_buttons[id] = button
 		row.append(button)
 		if row.size() == GRID_COLUMNS:
@@ -254,6 +234,43 @@ func _grid_cards(display_ids: Array[String], unlocked: Array) -> void:
 	scroll.get_v_scroll_bar().value_changed.connect(func(_value: float): _queue_grid_scroll())
 	_refresh_grid_visibility(scroll)
 	_queue_grid_scroll()
+
+
+## A car's garage tile: its art over its name, taped when it was won. Its art
+## waits until `resolve_car_tile_icon`, so a long collection draws only what
+## is in view.
+static func car_tile(id: String, available: bool = true) -> Button:
+	var vehicle: Dictionary = CATALOG.get_vehicle(id)
+	var button := BUTTON_SCRIPT.new() as Button
+	button.name = "Vehicle_" + id
+	button.custom_minimum_size = GRID_CARD
+	button.size = GRID_CARD
+	button.text = String(vehicle.get("name", id)).to_upper() + ("" if available else "\n" + String(vehicle.get("unlock", "")).to_upper())
+	button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	SKIN.apply_button(button, false)
+	button.add_theme_font_size_override("font_size", 13)
+	button.icon = IDENTITIES.car_icon_placeholder()
+	button.set_meta("pending_icon", id)
+	button.expand_icon = true
+	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	button.add_theme_constant_override("icon_max_width", CAR_ICON_WIDTH)
+	button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	button.disabled = not available
+	if vehicle.has("won_from"):
+		var mark := Label.new()
+		mark.text = String(RUN_UI.SHELF_MARKS.get(String(vehicle["won_from"]), ""))
+		mark.position = Vector2(-4.0, -10.0)
+		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		SKIN.style_tape(mark, SKIN.ORANGE, 11)
+		button.add_child(mark)
+	return button
+
+
+static func resolve_car_tile_icon(button: Button) -> void:
+	if button.has_meta("pending_icon"):
+		button.icon = IDENTITIES.car_texture(String(button.get_meta("pending_icon")))
+		button.remove_meta("pending_icon")
 
 
 func _focus_vehicle(id: String) -> void:
@@ -308,12 +325,6 @@ func _settle_grid_scroll(generation: int) -> void:
 	_grid_scroll_queued = false
 
 
-func _resolve_grid_icon(button: Button) -> void:
-	if button.has_meta("pending_icon"):
-		button.icon = IDENTITIES.car_texture(String(button.get_meta("pending_icon")))
-		button.remove_meta("pending_icon")
-
-
 func _refresh_grid_visibility(scroll: ScrollContainer) -> void:
 	var usable_height := scroll.size.y - GRID_FADE_HEIGHT
 	var has_after := false
@@ -324,7 +335,7 @@ func _refresh_grid_visibility(scroll: ScrollContainer) -> void:
 		var complete := top >= 0.0 and bottom <= usable_height
 		for button: Button in row:
 			if complete:
-				_resolve_grid_icon(button)
+				resolve_car_tile_icon(button)
 			button.modulate.a = 1.0 if complete else 0.0
 			button.mouse_filter = Control.MOUSE_FILTER_STOP if complete else Control.MOUSE_FILTER_IGNORE
 		has_after = has_after or bottom > usable_height
@@ -375,7 +386,7 @@ func page_collection(direction: int) -> bool:
 func _choose_vehicle(id: String) -> void:
 	if not id in _unlocked:
 		return
-	_resolve_grid_icon(_vehicle_buttons[id] as Button)
+	resolve_car_tile_icon(_vehicle_buttons[id] as Button)
 	if _vehicle_buttons.has(selected_vehicle_id):
 		(_vehicle_buttons[selected_vehicle_id] as Button).set("selected", false)
 	selected_vehicle_id = id
@@ -512,11 +523,16 @@ func _button_row(actions: Array, rect: Rect2, font_size: int) -> Array[Button]:
 
 func _make_button(text: String, action: StringName, primary: bool = false) -> Button:
 	var button := BUTTON_SCRIPT.new() as Button
-	button.set("reduced_motion", reduced_motion)
 	button.text = text
-	button.focus_mode = Control.FOCUS_ALL
 	button.add_theme_font_size_override("font_size", 32 if primary else 20)
 	SKIN.apply_button(button, primary)
+	return _adopt_button(button, action)
+
+
+## Makes a plate one of this screen's controls: its motion, focus and action.
+func _adopt_button(button: Button, action: StringName) -> Button:
+	button.set("reduced_motion", reduced_motion)
+	button.focus_mode = Control.FOCUS_ALL
 	button.focus_entered.connect(func(): focus_moved.emit())
 	if not action.is_empty():
 		button.pressed.connect(func(): action_requested.emit(action))

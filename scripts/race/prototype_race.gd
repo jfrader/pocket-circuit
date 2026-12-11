@@ -127,6 +127,7 @@ const CATALOG := preload("res://data/championship/catalog.gd")
 const TRACK_BUILDER := preload("res://scripts/race/track_builder_core.gd")
 const MENU_BUTTON_SCRIPT := preload("res://scripts/ui/motorsport_button.gd")
 const MENU_SKIN := preload("res://scripts/ui/motorsport_skin.gd")
+const RESULTS_CARD := preload("res://scripts/ui/race_results_card.gd")
 const PREPARATION_SCRIPT := preload("res://scripts/race/race_preparation.gd")
 const GENERATED_CIRCUITS := preload("res://scripts/race/generated_circuit_identity.gd")
 const CIRCUIT_PREVIEW := preload("res://scripts/race/circuit_route_preview.gd")
@@ -147,7 +148,6 @@ const TOW_RIDE_SECONDS := 2.6
 const REDUCED_BEAT_SECONDS := 0.25
 const GRID_ROW_SPACING := 120.0
 const COUNTDOWN_STEP_SECONDS := 0.65
-const PAUSE_STRIP_HEIGHT := 12.0
 ## The HUD is a readout, not an animation: redrawing its plates and text every
 ## rendered frame costs several milliseconds on the main thread. 30 Hz is
 ## visually indistinguishable at speed and leaves the frame budget to the race.
@@ -155,6 +155,8 @@ const HUD_REFRESH_SECONDS := 1.0 / 30.0
 ## The victory/defeat outro is a four-bar phrase. Hold the menu phase off it for
 ## roughly that long so the finish reads as an outro rather than a cut.
 const RESULTS_OUTRO_SECONDS := 7.0
+## Strip and sprint outcomes that are wins, so their headline goes on tape.
+const WINNING_OUTCOMES: Array[String] = [STRIP_CONTROLLER.WIN_OUTCOME, CHASE_SPRINT_CONTROLLER.WIN_OUTCOME]
 const FALLBACK_OPPONENTS: Array[String] = ["juniper", "milo", "tess"]
 const GRID_TRANSFORMS: Array[Transform2D] = [
 	Transform2D(PI * 0.5, Vector2(-600.0, 315.0)),
@@ -199,9 +201,8 @@ var _race_flash_label: Label
 var _race_hud: RaceHUD
 var _hud_refresh_remaining := 0.0
 var _position_label: Label
-var _results_panel: PanelContainer
+var _results_panel: RESULTS_CARD
 var _results_entrance: Tween
-var _results_label: Label
 var _retry_button: Button
 var _mastery_button: Button
 var _continue_button: Button
@@ -756,7 +757,7 @@ func _on_sprint_outcome(value: String, data: Dictionary) -> void:
 	if bool(data.get("terminal", false)):
 		_on_strip_outcome(value, float(data["elapsed"]))
 		_retry_button.visible = false
-		_results_label.text = "%s\n\n%s" % [value, _format_time(float(data["elapsed"]))]
+		_present_outcome(value, _format_time(float(data["elapsed"])))
 		_continue_button.grab_focus()
 	sprint_resolved.emit(value, data)
 
@@ -779,12 +780,23 @@ func _on_strip_outcome(headline: String, elapsed: float) -> void:
 	_race_hud.visible = false
 	_pause_overlay.enabled = false
 	_present_results_panel()
-	_results_label.text = "%s\n\n%s" % [headline, _format_time(elapsed) if headline == "STRIP WON" else ""]
+	_present_outcome(headline, _format_time(elapsed) if headline == STRIP_CONTROLLER.WIN_OUTCOME else "")
 	_retry_button.text = "RETRY"
 	_retry_button.disabled = false
 	_continue_button.disabled = false
 	_mastery_button.visible = false
 	_retry_button.grab_focus()
+
+
+## A strip or sprint result: the outcome as the headline, its time beside it,
+## and RESULT NOT SAVED for a Quick Strip.
+func _present_outcome(headline: String, time: String) -> void:
+	_results_panel.present({
+		"headline": headline,
+		"won": headline in WINNING_OUTCOMES,
+		"title": time,
+		"status": "RESULT NOT SAVED" if String(_session.get("mode", "")) == "strip" else "",
+	})
 
 
 func _configure_vehicle(
@@ -1217,43 +1229,59 @@ func _present_results_panel() -> void:
 
 
 func _update_results(results: Array) -> void:
-	var lines: Array[String] = ["RACE RESULTS", ""]
-	var explanation := _player_dnf_explanation(results)
-	if not explanation.is_empty():
-		lines.append(explanation)
-		lines.append("")
+	_results_panel.present(_results_view(results))
+
+
+## What the results card shows for `results`: the player's place, the field,
+## the night's consequences or mastery record, and whether it is saved.
+func _results_view(results: Array) -> Dictionary:
+	var place := ""
+	var won := false
+	var rows: Array[Dictionary] = []
 	for result: Dictionary in results:
-		var status := "DNF" if bool(result.get("dnf", false)) else (_format_time(float(result["time"])) if bool(result["finished"]) else "RACING")
-		lines.append("%d. %s  ·  %s  ·  %s" % [
-			int(result["position"]),
-			String(result["driver_name"]),
-			String(result["vehicle_name"]),
-			status,
-		])
-	lines.append("")
+		var dnf := bool(result.get("dnf", false))
+		var player: bool = result.has("vehicle") and result["vehicle"] == _player_vehicle
+		if player:
+			place = "DNF" if dnf else MENU_SKIN.ordinal(int(result["position"]))
+			won = not dnf and int(result["position"]) == 1
+		rows.append({
+			"position": int(result["position"]),
+			"driver": String(result["driver_name"]),
+			"car": String(result["vehicle_name"]),
+			"time": "DNF" if dnf else (_format_time(float(result["time"])) if bool(result["finished"]) else "RACING"),
+			"player": player,
+		})
+	var notes: Array[String] = []
 	var mode := String(_session.get("mode", "quick"))
 	var final_prompt := "" if mode in ["quick", "discovery"] else "RESULT SAVED"
 	var app := get_node_or_null("/root/App")
 	var live_session: Dictionary = app.call("get_current_race_session") if app and app.has_method("get_current_race_session") else {}
 	var summary: Dictionary = live_session.get("result_summary", {})
 	if mode == "run":
-		lines.append(_night_consequences)
-		_results_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		notes.append(_night_consequences)
 	if bool(summary.get("mastery", false)):
 		var record: Dictionary = summary.get("mastery_record", {})
 		var targets: Dictionary = summary.get("mastery_targets", {})
 		if not record.is_empty():
-			lines.append("MASTERY · %s MEDAL" % String(record.get("medal", "none")).to_upper())
-			lines.append("BEST LAP %s · RACE %s" % [_format_time(float(record["best_lap"])), _format_time(float(record["best_race"]))])
+			notes.append("MASTERY · %s MEDAL" % String(record.get("medal", "none")).to_upper())
+			notes.append("BEST LAP %s · RACE %s" % [_format_time(float(record["best_lap"])), _format_time(float(record["best_race"]))])
 		if not targets.is_empty():
-			lines.append("TARGETS  G %s · S %s · B %s" % [_format_time(float(targets["gold"])), _format_time(float(targets["silver"])), _format_time(float(targets["bronze"]))])
+			notes.append("TARGETS  G %s · S %s · B %s" % [_format_time(float(targets["gold"])), _format_time(float(targets["silver"])), _format_time(float(targets["bronze"]))])
 		if bool(summary.get("ghost_saved", false)):
-			lines.append("PERSONAL BEST GHOST SAVED")
+			notes.append("PERSONAL BEST GHOST SAVED")
 		final_prompt = "NO TIME SAVED" if bool(summary.get("mastery_dnf", false)) else "TIME TRIAL SAVED"
 	if not _save_error.is_empty():
 		final_prompt = "NOT SAVED · RETRY SAVE"
-	lines.append("FINALIZING..." if not _results_finalized else final_prompt)
-	_results_label.text = "\n".join(lines)
+	return {
+		"headline": place,
+		"won": won,
+		"title": "RACE RESULTS",
+		"explanation": _player_dnf_explanation(results),
+		"rows": rows,
+		"notes": notes,
+		"status": "FINALIZING..." if not _results_finalized else final_prompt,
+		"unsaved": not _save_error.is_empty(),
+	}
 
 
 func _race_deadline() -> float:
@@ -1523,30 +1551,11 @@ func _create_phase_one_ui() -> void:
 	results_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	results_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(results_center)
-	_results_panel = PanelContainer.new()
+	_results_panel = RESULTS_CARD.new()
 	_results_panel.name = "ResultsPanel"
-	_results_panel.custom_minimum_size.x = 620.0
 	_results_panel.visible = false
-	_results_panel.add_theme_stylebox_override("panel", _pause_panel_style(Color("0c121c"), Color("f4c65a")))
 	results_center.add_child(_results_panel)
-	var results_margin := MarginContainer.new()
-	for edge: String in ["left", "right", "top", "bottom"]:
-		results_margin.add_theme_constant_override("margin_" + edge, 24)
-	_results_panel.add_child(results_margin)
-	var results_column := VBoxContainer.new()
-	results_column.add_theme_constant_override("separation", 20)
-	results_margin.add_child(results_column)
-	_results_label = Label.new()
-	_results_label.custom_minimum_size.x = 564.0
-	_results_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_results_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_results_label.add_theme_font_size_override("font_size", 20)
-	_results_label.add_theme_color_override("font_color", Color(0.96, 0.94, 0.89))
-	results_column.add_child(_results_label)
-	var results_actions := HBoxContainer.new()
-	results_actions.alignment = BoxContainer.ALIGNMENT_CENTER
-	results_actions.add_theme_constant_override("separation", 24)
-	results_column.add_child(results_actions)
+	var results_actions := _results_panel.actions
 
 	_retry_button = MENU_BUTTON_SCRIPT.new() as Button
 	_retry_button.text = "RETRY"
@@ -1607,7 +1616,7 @@ func _create_pause_overlay() -> void:
 	var menu_column := VBoxContainer.new()
 	menu_column.add_theme_constant_override("separation", 18)
 	menu_margin.add_child(menu_column)
-	menu_column.add_child(_pause_checker_strip())
+	menu_column.add_child(MENU_SKIN.flag_strip())
 	var menu_heading := MENU_SKIN.style_label(Label.new(), 34, MENU_SKIN.INK, true)
 	menu_heading.text = "RACE PAUSED"
 	menu_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1644,7 +1653,7 @@ func _create_pause_overlay() -> void:
 	var settings_column := VBoxContainer.new()
 	settings_column.add_theme_constant_override("separation", 12)
 	settings_margin.add_child(settings_column)
-	settings_column.add_child(_pause_checker_strip())
+	settings_column.add_child(MENU_SKIN.flag_strip())
 	var settings_heading := MENU_SKIN.style_label(Label.new(), 30, MENU_SKIN.INK, true)
 	settings_heading.text = "RACE SETTINGS"
 	settings_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1738,25 +1747,8 @@ func _update_pause_setting(setting_key: String, value: Variant) -> void:
 		_pause_settings_status.text = "Saved."
 
 
-func _pause_panel_style(fill: Color, border: Color) -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = fill
-	box.border_color = border
-	box.set_border_width_all(3)
-	box.set_corner_radius_all(10)
-	return box
-
-
 func _apply_menu_button_art(button: Button, primary: bool = false) -> void:
 	MENU_SKIN.apply_button(button, primary)
-
-
-func _pause_checker_strip() -> Control:
-	var strip := Control.new()
-	strip.custom_minimum_size = Vector2(0.0, PAUSE_STRIP_HEIGHT)
-	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	strip.draw.connect(func() -> void: MENU_SKIN.draw_flag(strip, Rect2(Vector2.ZERO, strip.size), PAUSE_STRIP_HEIGHT * 0.5))
-	return strip
 
 
 func _add_pause_button(parent: Control, text: String, callback: Callable, primary: bool = false) -> Button:
@@ -1975,15 +1967,3 @@ func _night_result_consequences(before: Dictionary, run: RunSession, result: Dic
 
 func _format_time(total_seconds: float) -> String:
 	return "%02d:%04.1f" % [int(total_seconds / 60.0), fmod(total_seconds, 60.0)]
-
-
-func _ordinal(value: int) -> String:
-	match value:
-		1:
-			return "1ST"
-		2:
-			return "2ND"
-		3:
-			return "3RD"
-		_:
-			return "%dTH" % value

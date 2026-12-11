@@ -94,7 +94,8 @@ func _run_test() -> void:
 	shell.call("show_run_board")
 	await process_frame
 	var recap := shell.find_child("HaulRecap_" + won, true, false) as Label
-	if not _expect(recap != null and ": " in recap.text and "VS STARTER" in recap.text, "banked recap names its stat comparison"):
+	var comparison := shell.find_child("HaulComparison", true, false) as Label
+	if not _expect(recap != null and recap.text.begins_with("BANKED\n") and comparison != null and comparison.text == "VS STARTER", "banked recap names its stat comparison"):
 		return
 	for difference: float in [largest, smallest]:
 		var delta := roundi(difference * 100.0)

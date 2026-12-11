@@ -3,6 +3,8 @@ extends Node2D
 signal outcome_resolved(headline: String, elapsed: float)
 
 const CAPTURE := preload("res://scripts/race/strip_capture.gd")
+## The outcome a strip resolves to when the player reaches the end first.
+const WIN_OUTCOME := "STRIP WON"
 const PURSUIT_PULSE_SECONDS := 0.18
 const LIMIT_SECONDS := 75.0
 const ARC_RADIUS := 43.0
@@ -53,7 +55,7 @@ func may_finish() -> bool:
 
 func win(elapsed: float) -> void:
 	if outcome.is_empty():
-		_resolve("STRIP WON", elapsed)
+		_resolve(WIN_OUTCOME, elapsed)
 
 
 func _sample_capture(delta: float) -> void:
@@ -111,7 +113,7 @@ func _play_stinger_for_outcome(value: String) -> void:
 		return
 	if value == "CAPTURED":
 		aud.call("play_sfx", &"strip_captured", 0.9, 0.95)
-	elif value == "STRIP WON":
+	elif value == WIN_OUTCOME:
 		aud.call("play_sfx", &"strip_won", 0.95, 1.05)
 
 func _find_audio() -> Node:

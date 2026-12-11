@@ -115,7 +115,9 @@ func _run() -> void:
 	_app.call("abandon_run")
 	_expect(won not in _app.call("garage_car_ids"), "night-end excludes unbanked boot car")
 	_shell.call("show_run_board")
-	_expect(_has_copy("LOST · " + str(preload("res://scripts/ui/run_ui.gd").car_name(won)).to_upper()), "terminal recap itemizes lost car")
+	var lost_recap := _shell.find_child("HaulRecap_" + won, true, false) as Label
+	var lost_tile := lost_recap.get_parent().get_child(0) as Button if lost_recap != null else null
+	_expect(lost_recap != null and lost_recap.text == "LOST" and lost_tile != null and lost_tile.text == str(preload("res://scripts/ui/run_ui.gd").car_name(won)).to_upper(), "terminal recap itemizes lost car")
 	var boss := SESSION.create(33333)
 	_move_to(boss, "act_rival")
 	var boss_result := boss.resolve_race(boss.current_node_id, 1, 4)

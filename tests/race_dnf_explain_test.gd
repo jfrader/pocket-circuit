@@ -16,9 +16,6 @@ func _run() -> void:
 	race.set_physics_process(false)
 	root.add_child(race)
 	var manager := race.get_node("RaceManager") as RaceManager
-	var label := Label.new()
-	race.add_child(label)
-	race.set("_results_label", label)
 	race.set("_session", {"mode": "run"})
 	var player := VehicleController.new()
 	race.set("_player_vehicle", player)
@@ -29,26 +26,27 @@ func _run() -> void:
 	]
 	manager.finish_grace_seconds = 8.0
 	manager.race_time = 70.0
-	race.call("_update_results", results)
-	if not _expect(label.text.contains("TIME UP (LIMIT 1:10)") and label.text.contains("2. Rae  ·  Owned car  ·  DNF"), "expired first-finisher grace explains DNF without changing standings"):
+	var view: Dictionary = race.call("_results_view", results)
+	var player_row: Dictionary = (view["rows"] as Array)[1]
+	if not _expect(view["explanation"] == "TIME UP (LIMIT 1:10)" and view["headline"] == "DNF" and int(player_row["position"]) == 2 and player_row["driver"] == "Rae" and player_row["car"] == "Owned car" and player_row["time"] == "DNF" and bool(player_row["player"]), "expired first-finisher grace explains DNF without changing standings"):
 		return
 	manager.race_time = 65.0
-	race.call("_update_results", results)
-	if not _expect(label.text.contains("DID NOT FINISH · LIMIT 1:10") and not label.text.contains("TIME UP"), "an unexpired real deadline is shown without inventing a timeout"):
+	view = race.call("_results_view", results)
+	if not _expect(view["explanation"] == "DID NOT FINISH · LIMIT 1:10", "an unexpired real deadline is shown without inventing a timeout"):
 		return
 	results[0]["dnf"] = true
-	race.call("_update_results", results)
-	if not _expect(label.text.contains("DID NOT FINISH") and not label.text.contains("LIMIT"), "DNF without a finisher has no invented deadline"):
+	view = race.call("_results_view", results)
+	if not _expect(view["explanation"] == "DID NOT FINISH", "DNF without a finisher has no invented deadline"):
 		return
 	results[0]["dnf"] = false
 	manager.race_time = 70.0
 	player.free()
-	race.call("_update_results", results)
-	if not _expect(label.text.contains("CAR WRECKED · LIMIT 1:10") and not label.text.contains("TIME UP"), "race-side destruction takes priority over timeout and retains the deadline"):
+	view = race.call("_results_view", results)
+	if not _expect(view["explanation"] == "CAR WRECKED · LIMIT 1:10", "race-side destruction takes priority over timeout and retains the deadline"):
 		return
 	results[1]["dnf"] = false
-	race.call("_update_results", results)
-	if not _expect(not label.text.contains("CAR WRECKED") and not label.text.contains("DID NOT FINISH"), "a finish does not show a DNF explanation"):
+	view = race.call("_results_view", results)
+	if not _expect(String(view["explanation"]).is_empty(), "a finish does not show a DNF explanation"):
 		return
 	opponent.free()
 	race.free()

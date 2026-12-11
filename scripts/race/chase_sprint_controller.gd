@@ -3,6 +3,8 @@ extends Node2D
 ## RESCUED breaks pursuit, not the drive. ARRIVED/CAUGHT are terminal.
 signal sprint_resolved(outcome: String, data: Dictionary)
 
+## The outcome a sprint resolves to when the player reaches the destination.
+const WIN_OUTCOME := "ARRIVED"
 const SPRITES := preload("res://scripts/vendor/procedural_2d/procedural_car_sprites.gd")
 const CAPTURE_RANGE := SPRITES.IMAGE_WIDTH * 2.0
 const CAPTURE_SECONDS := 1.5
@@ -75,7 +77,7 @@ func may_finish() -> bool:
 
 
 func win(elapsed: float) -> void:
-	_resolve("ARRIVED", elapsed)
+	_resolve(WIN_OUTCOME, elapsed)
 
 
 func result() -> Dictionary:

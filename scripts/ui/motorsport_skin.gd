@@ -24,8 +24,12 @@ const SURFACE_CHALK := Color("27332f")
 const SURFACE_PAPER := Color("e3d8b6")
 const ACTION := YELLOW
 const FOCUS := ORANGE
-const DISABLED := WOOD_EDGE
-const DISABLED_INK := Color(INK, 0.55)
+## A disabled control is a paper plate in wood ink: quieter than a live
+## plate, and still at least 4.5:1 so its label reads.
+const DISABLED := SURFACE_PAPER
+const DISABLED_INK := WOOD
+## Something that is no longer the player's, faded into the card it sits on.
+const FADED := Color(1.0, 1.0, 1.0, 0.45)
 const INFO := BLUE
 const ACCENT_ON_CARD := Color("a33f20")
 const UP_ON_CARD := Color("245342")
@@ -68,6 +72,7 @@ const PLATE_MARGIN := 13.0
 const PLANK_HEIGHT := 60.0
 const BENCH_LIP := 30.0
 const RULER_TICK := 16.0
+const FLAG_STRIP := 12.0
 const BUTTON_STATES: Array[String] = ["normal", "hover", "pressed", "hover_pressed", "disabled"]
 const TOGGLE_ICONS := {
 	"checked": [true, false],
@@ -86,6 +91,7 @@ const MAX_SKIN_CACHE_ENTRIES := 384
 static var _svg_order: Array[String] = []
 static var _flat_order: Array[String] = []
 static var _display_font: FontVariation
+static var _figures_font: FontVariation
 static var _lamp_pool: GradientTexture2D
 static var _column_shade: GradientTexture2D
 
@@ -97,6 +103,27 @@ static func display_font() -> Font:
 		_display_font.variation_embolden = 0.9
 		_display_font.spacing_glyph = 1
 	return _display_font
+
+
+## The display face with tabular figures, so columns of times line up.
+static func figures_font() -> Font:
+	if _figures_font == null:
+		_figures_font = display_font().duplicate() as FontVariation
+		_figures_font.opentype_features = {TextServerManager.get_primary_interface().name_to_tag("tnum"): 1}
+	return _figures_font
+
+
+## A finishing place as the race card and the map say it: 1ST, 2ND, 3RD, 4TH.
+static func ordinal(place: int) -> String:
+	match place:
+		1:
+			return "1ST"
+		2:
+			return "2ND"
+		3:
+			return "3RD"
+		_:
+			return "%dTH" % place
 
 
 ## The next size down the type scale; labels and captions keep their size.
@@ -330,6 +357,15 @@ static func workbench_backdrop() -> Control:
 	backdrop.draw.connect(func() -> void: draw_workbench(backdrop, Rect2(Vector2.ZERO, backdrop.size)))
 	backdrop.resized.connect(backdrop.queue_redraw)
 	return backdrop
+
+
+## A chequered strip across a card's top edge.
+static func flag_strip(height: float = FLAG_STRIP) -> Control:
+	var strip := Control.new()
+	strip.custom_minimum_size = Vector2(0.0, height)
+	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	strip.draw.connect(func() -> void: draw_flag(strip, Rect2(Vector2.ZERO, strip.size), height * 0.5))
+	return strip
 
 
 static func draw_workbench(item: CanvasItem, rect: Rect2) -> void:

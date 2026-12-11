@@ -66,7 +66,8 @@ func _run() -> void:
 		if not _expect(presenter.surface_zones.size() == 2, theme + ": visible grip surfaces are not active"): return
 		var save_before: Dictionary = root.get_node("App").get("_save_data").duplicate(true)
 		race.call("_attempt_result_commit", [{"position": 4, "driver_name": "Pilot tester", "time": 1.0, "dnf": true, "finished": false}])
-		if not _expect("DNF" in String(race.get("_results_label").text), theme + ": unfinished racers must not receive a finish time"): return
+		var shown := (race.get("_results_panel") as Node).find_child("ResultsRow4", true, false)
+		if not _expect(shown != null and shown.find_children("*", "Label", true, false).any(func(cell: Label) -> bool: return cell.text == "DNF"), theme + ": unfinished racers must not receive a finish time"): return
 		if not _expect(save_before == root.get_node("App").get("_save_data"), theme + ": pilot results must not alter campaign progress"): return
 		print("RACE_PILOT_CHECK theme=%s placements=%d primary=%s frame_gap=%.1f phase=%s" % [theme, int(track.get_meta("pilot_placement_count")), primary_keys.keys(), float(race.get("pilot_frame_gap_ms")), race.get("pilot_slowest_phase")])
 		fixture.free()
