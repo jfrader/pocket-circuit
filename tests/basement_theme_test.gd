@@ -15,6 +15,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	await process_frame
+	if not _test_pipe_edge(): return
 	if not _expect(MATERIALS.catalog()["themes"].has(String(THEME)), "material theme registration"): return
 	if not _expect(STRIP_THEMES.second_theme(&"kitchen", String(THEME)) == THEME, "strip theme registration"): return
 	if not _expect(STRIP_THEMES.second_theme(&"office") == &"kitchen", "hand-built room must not replace procedural strip story rosters"): return
@@ -88,8 +89,28 @@ func _run() -> void:
 	if not _expect(floor.texture.resource_path == identity["floor"]["texture"] and track.get_meta("surface_identity")["theme"] == String(THEME), "built track uses basement, not a fallback theme"): return
 	track.queue_free()
 	await process_frame
-	print("BASEMENT_THEME_TEST PASS registration surface_schema composition_assets track_surface")
+	print("BASEMENT_THEME_TEST PASS registration surface_schema composition_assets track_surface pipe_edge_contrast>=4 pipe_edge_L<=0.08")
 	quit(0)
+
+
+func _test_pipe_edge() -> bool:
+	var image := (load("res://assets/textures/giant_props/basement_pipes.png") as Texture2D).get_image()
+	var floor_color := Color("b9bcb4")
+	var floor_light := floor_color.srgb_to_linear().get_luminance()
+	var edge_pixels := 0
+	for y in range(2, image.get_height() - 2):
+		for x in range(2, image.get_width() - 2):
+			var pixel := image.get_pixel(x, y)
+			if pixel.a < 0.95: continue
+			var edge := false
+			for offset: Vector2i in [Vector2i(-2, 0), Vector2i(2, 0), Vector2i(0, -2), Vector2i(0, 2)]:
+				if image.get_pixelv(Vector2i(x, y) + offset).a < 0.5: edge = true
+			if not edge: continue
+			edge_pixels += 1
+			var luminance := floor_color.blend(pixel).srgb_to_linear().get_luminance()
+			if not _expect(luminance <= 0.08 and (floor_light + 0.05) / (luminance + 0.05) >= 4.0, "pipe perimeter retains dark copper against light concrete, not keyed bright flecks"):
+				return false
+	return _expect(edge_pixels >= 100, "pipe edge contrast samples a nonempty silhouette")
 
 
 func _expect(condition: bool, message: String) -> bool:
