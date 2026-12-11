@@ -2,6 +2,8 @@ extends SceneTree
 
 const PRESENTER := preload("res://scripts/race/prototype_race.gd")
 const CATALOG := preload("res://data/championship/catalog.gd")
+const MENU := preload("res://scripts/ui/championship_menu.gd")
+const SKIN := preload("res://scripts/ui/motorsport_skin.gd")
 
 var _failed := false
 var _presenter: Node2D
@@ -87,6 +89,18 @@ func _run_test() -> void:
 	_expect(banked_tile != null and banked_tile.text == String(CATALOG.get_vehicle(banked).get("name", "")).to_upper() and banked_tile.icon != null, "banked recap sits under the car's garage tile")
 	_expect(_label(shell, "HaulRecap_" + impounded).split("\n")[0] == "IMPOUNDED", "impounded car is not mislabeled lost")
 	_expect(_label(shell, "HaulRecap_" + dropped).split("\n")[0] == "LOST", "unbanked car is lost")
+	_expect(banked_tile.modulate == Color.WHITE and not _taped_fate(shell, banked), "a banked tile is shown at full strength")
+	for gone: String in [impounded, dropped]:
+		var gone_tile := shell.find_child("HaulRecap_" + gone, true, false).get_parent().get_child(0) as Button
+		_expect(gone_tile.modulate == SKIN.FADED and _taped_fate(shell, gone), "a car that did not get home is faded with its fate on tape")
+	var reference := MENU.car_tile(banked)
+	_expect(_tile_signature(banked_tile) == _tile_signature(reference), "the haul builds its tile from the garage's car_tile helper")
+	shell.call("show_vehicle_select", "", true)
+	for frame in 4:
+		await process_frame
+	var shelf: Dictionary = (shell.get("_art_menu") as Control).get("_vehicle_buttons")
+	_expect(shelf.has(banked) and _tile_signature(shelf[banked] as Button) == _tile_signature(reference), "the garage grid builds the banked car from the same car_tile helper")
+	reference.free()
 
 	var complete: RunSession = app.call("start_run", 33333)
 	complete._advance_to_act(RunSession.FINAL_ACT)
@@ -127,6 +141,23 @@ func _move_to(sess: RunSession, kind: String) -> void:
 			sess.run_state.row = int(node["row"])
 			return
 	_expect(false, "fixture stop exists: " + kind)
+
+
+## What car_tile decides about a tile; a tile built any other way differs.
+func _tile_signature(tile: Button) -> Array:
+	var plate := tile.get_theme_stylebox("normal") as StyleBoxTexture
+	return [
+		tile.get_script(), tile.name, tile.text, tile.custom_minimum_size,
+		tile.get_theme_font_size("font_size"), tile.get_theme_constant("icon_max_width"),
+		tile.expand_icon, tile.vertical_icon_alignment, plate.texture if plate else null,
+		plate.modulate_color if plate else Color.TRANSPARENT, tile.disabled,
+	]
+
+
+func _taped_fate(shell: Node, id: String) -> bool:
+	var recap := shell.find_child("HaulRecap_" + id, true, false) as Label
+	var tape := recap.get_theme_stylebox("normal") as StyleBoxFlat if recap.has_theme_stylebox_override("normal") else null
+	return tape != null and tape.bg_color == SKIN.DISABLED
 
 
 func _label(shell: Node, name: String) -> String:
