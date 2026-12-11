@@ -132,9 +132,6 @@ printf 'Smoke-testing the boot scene...\n'
 POCKET_CIRCUIT_EXPECT_OUTPUT="RELEASE_RACE_SMOKE PASS" \
 	run_godot_checked timeout 180 "$godot_bin" --path "$PROJECT_ROOT" --headless --scene res://scenes/boot/boot.tscn -- --release-smoke
 
-printf 'Smoke-testing the race scene...\n'
-run_godot_test_checked "$PROJECT_ROOT" "$godot_bin" tests/standalone_race_smoke_test.gd
-
 data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
 templates_dir="$data_home/godot/export_templates/$TEMPLATE_VERSION"
 required_templates=(

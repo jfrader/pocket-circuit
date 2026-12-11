@@ -82,14 +82,15 @@ run_godot_rendered() (
 run_godot_test_checked() (
 	local project_root="$1" godot_bin="$2" test_relative="$3"
 	local test_path="$project_root/$test_relative"
-	local expected_marker fixed_fps
+	local expected_marker fixed_fps requires_rendering
 	expected_marker="$(python3 "$project_root/tools/test_success_marker.py" "$test_path")" || return 1
 	fixed_fps="$(python3 "$project_root/tools/test_success_marker.py" --fixed-fps "$test_path")" || return 1
+	requires_rendering="$(python3 "$project_root/tools/test_success_marker.py" --requires-rendering "$test_path")" || return 1
 	local clock_args=() context_args=(--headless) launcher=()
 	if [[ -n "$fixed_fps" ]]; then
 		clock_args=(--fixed-fps "$fixed_fps")
 	fi
-	if [[ "${PC_RELEASE_GATE:-0}" == 1 ]] && grep -Eq '^const REQUIRES_RENDERING := true$' "$test_path"; then
+	if [[ "${PC_RELEASE_GATE:-0}" == 1 && "$requires_rendering" == true ]]; then
 		context_args=(--rendering-method gl_compatibility)
 		# An isolated X server avoids opening windows on the operator's display.
 		if ! command -v Xvfb >/dev/null 2>&1; then

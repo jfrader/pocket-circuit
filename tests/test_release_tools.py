@@ -14,7 +14,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
-from test_success_marker import fixed_fps_for, marker_for
+from test_success_marker import fixed_fps_for, marker_for, requires_rendering_for
 from validate_release_config import missing_uid_sidecars, stray_uid_sidecars, test_source_violations, validate_gamestruments_readme
 
 
@@ -64,6 +64,43 @@ class FixedClockTests(unittest.TestCase):
                     path.write_text(declaration)
                     with self.assertRaises(ValueError):
                         fixed_fps_for(path)
+
+
+class RenderingContextTests(unittest.TestCase):
+    def test_supported_declarations_and_development_default(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "fixture.gd"
+            for declaration, expected in (
+                ("# const REQUIRES_RENDERING := true", False),
+                ("const REQUIRES_RENDERING := false", False),
+                ("const REQUIRES_RENDERING:=true", True),
+                ("const REQUIRES_RENDERING : bool = true # framebuffer", True),
+            ):
+                with self.subTest(declaration=declaration):
+                    path.write_text(declaration + "\n")
+                    self.assertEqual(requires_rendering_for(path), expected)
+
+    def test_invalid_or_duplicate_rendering_metadata_fails_closed(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "fixture.gd"
+            for declaration in (
+                "const REQUIRES_RENDERING := 1",
+                "const REQUIRES_RENDERING := OS.has_feature(\"rendering\")",
+                "const REQUIRES_RENDERING := true\nconst REQUIRES_RENDERING := false",
+            ):
+                with self.subTest(declaration=declaration):
+                    path.write_text(declaration + "\n")
+                    with self.assertRaises(ValueError):
+                        requires_rendering_for(path)
+
+    def test_rendering_sensitive_release_suites_opt_into_native_context(self):
+        for name in (
+            "painted_course_render_test.gd", "environment_grounding_test.gd",
+            "kitchen_presentation_test.gd", "world_material_mapping_test.gd",
+            "progressive_freeze_native_harness.gd",
+        ):
+            with self.subTest(test=name):
+                self.assertTrue(requires_rendering_for(ROOT / "tests" / name))
 
 
 class PillowRequirementTests(unittest.TestCase):
@@ -135,7 +172,7 @@ class GodotGateTests(unittest.TestCase):
         self.assertNotIn("FIXTURE_TEST PASS", result.stdout)
 
     def test_rendering_suite_is_native_only_in_release_gate(self):
-        declaration = "const REQUIRES_RENDERING := true"
+        declaration = "const REQUIRES_RENDERING : bool = true # framebuffer"
         development = self.run_source_worker(declaration)
         self.assertEqual(development.returncode, 0, development.stderr)
         self.assertIn("--headless", json.loads(development.stdout.splitlines()[0]))
@@ -148,6 +185,12 @@ class GodotGateTests(unittest.TestCase):
             args = json.loads(release.stdout.splitlines()[0])
             self.assertNotIn("--headless", args)
             self.assertIn("gl_compatibility", args)
+
+    def test_source_worker_rejects_invalid_rendering_metadata_before_launch(self):
+        result = self.run_source_worker("const REQUIRES_RENDERING := 1", release=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("REQUIRES_RENDERING must be one boolean literal", result.stderr)
+        self.assertNotIn("FIXTURE_TEST PASS", result.stdout)
 
     def test_rendering_server_is_reaped_before_worker_returns(self):
         if shutil.which("Xvfb") is None:
