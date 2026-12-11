@@ -115,7 +115,7 @@ class GodotGateTests(unittest.TestCase):
             )
             fake_godot.chmod(0o755)
             return subprocess.run(
-                ["bash", "-c", 'source "$1"; export -f run_godot_checked run_godot_test_checked; shift; bash -c \'run_godot_test_checked "$@"\' worker "$@"',
+                ["bash", "-c", 'source "$1"; export -f run_godot_checked run_godot_rendered run_godot_test_checked; shift; bash -c \'run_godot_test_checked "$@"\' worker "$@"',
                  "gate-test", str(ROOT / "tools/godot_gate.sh"), str(root), str(fake_godot), "tests/fixture.gd"],
                 env={**os.environ, "PC_RELEASE_GATE": "1" if release else "0"},
                 capture_output=True, text=True, timeout=10,
@@ -140,7 +140,7 @@ class GodotGateTests(unittest.TestCase):
         self.assertEqual(development.returncode, 0, development.stderr)
         self.assertIn("--headless", json.loads(development.stdout.splitlines()[0]))
         release = self.run_source_worker(declaration, release=True)
-        if shutil.which("xvfb-run") is None:
+        if shutil.which("Xvfb") is None:
             self.assertNotEqual(release.returncode, 0)
             self.assertIn("headless evidence is not accepted", release.stderr)
         else:
@@ -148,6 +148,20 @@ class GodotGateTests(unittest.TestCase):
             args = json.loads(release.stdout.splitlines()[0])
             self.assertNotIn("--headless", args)
             self.assertIn("gl_compatibility", args)
+
+    def test_rendering_server_is_reaped_before_worker_returns(self):
+        if shutil.which("Xvfb") is None:
+            self.skipTest("Xvfb is absent; release rendering routing must fail closed")
+        for child_command, expected in (("exit 0", 0), ("exit 7", 7), ("timeout 0.05 sleep 1", 124)):
+            with self.subTest(command=child_command):
+                result = subprocess.run(
+                    [sys.executable, str(ROOT / "tools/gate_owner.py"), "bash", "-c",
+                     'source "$1"; run_godot_rendered bash -c "$2"', "render-test",
+                     str(ROOT / "tools/godot_gate.sh"), child_command],
+                    capture_output=True, text=True, timeout=10,
+                )
+                self.assertEqual(result.returncode, expected, result.stderr)
+                self.assertNotIn("left running", result.stderr)
 
     def run_worker(self, code, release=False):
         return subprocess.run(
@@ -172,8 +186,13 @@ class GodotGateTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
 
     def test_objectdb_leak_after_success_marker_fails(self):
-        result = self.run_worker('print("FIXTURE PASS"); print("WARNING: ObjectDB instances leaked at exit (run with --verbose for details).")')
-        self.assertEqual(result.returncode, 1, result.stderr)
+        for warning in (
+            "WARNING: ObjectDB instances leaked at exit (run with --verbose for details).",
+            "WARNING: 3 ObjectDB instances were leaked at exit (run with --verbose for details).",
+        ):
+            with self.subTest(warning=warning):
+                result = self.run_worker(f'print("FIXTURE PASS"); print({warning!r})')
+                self.assertEqual(result.returncode, 1, result.stderr)
 
     def test_skip_is_development_only_not_release_evidence(self):
         code = 'print("SKIP FIXTURE_TEST framebuffer=headless"); print("FIXTURE PASS")'

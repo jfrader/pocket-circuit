@@ -12,7 +12,7 @@ run_godot_checked() (
 		rm -f -- "$command_log"
 		return 1
 	fi
-	if grep -Eq '(^|[[:space:]])(SCRIPT ERROR|ERROR|FAIL):|Assertion failed|WARNING: ObjectDB instances leaked at exit' "$command_log"; then
+	if grep -Eq '(^|[[:space:]])(SCRIPT ERROR|ERROR|FAIL):|Assertion failed|WARNING: ([0-9]+ )?ObjectDB instances (were )?leaked at exit' "$command_log"; then
 		printf 'Godot reported a script error, failed assertion or ObjectDB leak despite returning success.\n' >&2
 		rm -f -- "$command_log"
 		return 1
@@ -42,6 +42,43 @@ run_godot_checked() (
 	rm -f -- "$command_log"
 )
 
+# Own and reap the X server before returning, including cancellation. xvfb-run
+# sends TERM without waiting, which correctly trips the gate's leftover guard.
+run_godot_rendered() (
+	local server_pid= test_pid= native_dir display result=0
+	native_dir="$(mktemp -d "${TMPDIR:-/tmp}/pocket-circuit-render.XXXXXX")" || return 1
+	cleanup_rendering() {
+		trap '' HUP INT TERM
+		if [[ -n "$test_pid" ]]; then
+			kill -TERM "$test_pid" 2>/dev/null || true
+			wait "$test_pid" 2>/dev/null || true
+		fi
+		if [[ -n "$server_pid" ]]; then
+			kill -TERM "$server_pid" 2>/dev/null || true
+			wait "$server_pid" 2>/dev/null || true
+		fi
+		rm -rf -- "$native_dir"
+	}
+	trap cleanup_rendering EXIT
+	trap 'exit 129' HUP
+	trap 'exit 130' INT
+	trap 'exit 143' TERM
+	mkfifo "$native_dir/display" || return 1
+	Xvfb -displayfd 3 -screen 0 1280x1024x24 -nolisten tcp \
+		3> "$native_dir/display" > "$native_dir/server.log" 2>&1 &
+	server_pid=$!
+	if ! read -r -t 30 display < "$native_dir/display" || [[ ! "$display" =~ ^[0-9]+$ ]]; then
+		cat "$native_dir/server.log" >&2
+		printf 'Release rendering X server did not become ready.\n' >&2
+		return 1
+	fi
+	DISPLAY=":$display" "$@" &
+	test_pid=$!
+	wait "$test_pid" || result=$?
+	test_pid=
+	return "$result"
+)
+
 run_godot_test_checked() (
 	local project_root="$1" godot_bin="$2" test_relative="$3"
 	local test_path="$project_root/$test_relative"
@@ -55,16 +92,16 @@ run_godot_test_checked() (
 	if [[ "${PC_RELEASE_GATE:-0}" == 1 ]] && grep -Eq '^const REQUIRES_RENDERING := true$' "$test_path"; then
 		context_args=(--rendering-method gl_compatibility)
 		# An isolated X server avoids opening windows on the operator's display.
-		if ! command -v xvfb-run >/dev/null 2>&1; then
-			printf 'Release rendering test %s requires xvfb-run; headless evidence is not accepted.\n' "$test_relative" >&2
+		if ! command -v Xvfb >/dev/null 2>&1; then
+			printf 'Release rendering test %s requires Xvfb; headless evidence is not accepted.\n' "$test_relative" >&2
 			return 1
 		fi
-		launcher=(xvfb-run -a)
+		launcher=(run_godot_rendered)
 	fi
 	# PC_TEST_TIMEOUT (default 1800s) gives headroom on loaded/shared hosts;
 	# a real hang is still killed. Serial tests now share this budget.
 	local test_timeout="${PC_TEST_TIMEOUT:-1800}"
-	POCKET_CIRCUIT_EXPECT_OUTPUT="$expected_marker" run_godot_checked timeout "$test_timeout" "${launcher[@]}" "$godot_bin" \
+	POCKET_CIRCUIT_EXPECT_OUTPUT="$expected_marker" run_godot_checked "${launcher[@]}" timeout "$test_timeout" "$godot_bin" \
 		--path "$project_root" "${context_args[@]}" "${clock_args[@]}" --script "res://$test_relative"
 )
 
@@ -222,7 +259,7 @@ run_gate_tests_worker() {
 	trap 'stop_gate_owner 143' TERM
 	results_file="$scratch/results"
 	: > "$results_file" || return 1
-	export -f run_godot_checked run_godot_test_checked run_test_isolated
+	export -f run_godot_checked run_godot_rendered run_godot_test_checked run_test_isolated
 
 	# Serial tests run alone, outside xargs, but isolated like the others.
 	# Status 1 is a failure the test recorded; anything else means its worker

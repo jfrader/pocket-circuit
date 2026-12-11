@@ -43,7 +43,7 @@ These relative native limits catch accumulation and severe progressive slowdown;
 they do not certify target-hardware frame pacing.
 
 The release gate requires Pillow and runs rendering-sensitive tests in an isolated
-X server (`xvfb-run`, compatibility renderer), including the native freeze harness.
+X server (`Xvfb`, compatibility renderer), including the native freeze harness.
 A `SKIP <TEST_NAME>` record fails release verification, even alongside a PASS
 marker. Plain headless development runs retain non-rendering checks and identify
 omitted framebuffer assertions with SKIP records. The standalone race smoke must
