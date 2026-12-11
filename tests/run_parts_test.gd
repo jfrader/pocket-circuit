@@ -164,6 +164,10 @@ func _check_screens() -> void:
 			return
 	if not _expect(_fits(shell, "VanParts"), "the van keeps its parts above its footer, without a legend"):
 		return
+	if not _expect(shell.find_child("RunStopFooter", true, false).get_child_count() >= 3 and _footer_on_screen(shell), "the van's BACK and every buy plate sit inside the screen"):
+		return
+	if not _expect(_title_size(shell) == 40, "the van's stop title is 40 px"):
+		return
 	if not _expect(root.gui_get_focus_owner() == shell.find_child("VanBuy_" + String(stock[0]["part"]), true, false), "the van opens on its first part"):
 		return
 	(shell.find_child("VanBuy_" + String(stock[0]["part"]), true, false) as Button).pressed.emit()
@@ -200,6 +204,10 @@ func _check_screens() -> void:
 		return
 	if not _expect(_fits(shell, "BenchParts"), "the bench keeps its parts above its footer, without a legend"):
 		return
+	if not _expect(_footer_on_screen(shell), "the bench's footer plates sit inside the screen"):
+		return
+	if not _expect(_title_size(shell) == 40, "the bench's stop title is 40 px"):
+		return
 	fit.pressed.emit()
 	await process_frame
 	if not _expect(sess.fitted_parts(car) == [stock[0]] and sess.parts_held == [stock[1]] and sess.bench_action_done, "fitting uses the bench visit and puts the part on the car"):
@@ -229,6 +237,21 @@ func _fits(shell: Node, card_name: String) -> bool:
 		return false
 	var top := footer.get_global_rect().position.y
 	return back.get_parent() == footer and back.get_global_rect().end.y <= root.get_visible_rect().end.y and card.get_global_rect().end.y < top
+
+
+func _footer_on_screen(shell: Node) -> bool:
+	var footer := shell.find_child("RunStopFooter", true, false) as Control
+	if footer == null or footer.get_child_count() == 0:
+		return false
+	for plate: Node in footer.get_children():
+		if not root.get_visible_rect().encloses((plate as Control).get_global_rect()):
+			return false
+	return true
+
+
+func _title_size(shell: Node) -> int:
+	var title := shell.find_child("RunStopTitle", true, false) as Label
+	return title.get_theme_font_size("font_size") if title != null else 0
 
 
 func _has_label(node: Node, text: String) -> bool:

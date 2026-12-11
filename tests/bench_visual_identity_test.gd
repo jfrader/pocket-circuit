@@ -49,8 +49,13 @@ func _run() -> void:
 			return
 		for action_name: String in ["BenchBankHaul", "BenchSwap", "ActionBack"]:
 			var action := shell.find_child(action_name, true, false) as Button
-			if not _expect(action != null and not action.disabled and action.size.y >= RUN_UI.FOOTER_HEIGHT and action.get_parent() == repair.get_parent() and action.get_global_rect().get_area() < repair.get_global_rect().get_area() and action.get_global_rect().end.y <= root.get_visible_rect().end.y, "bank, swap and BACK share repair's footer slot, smaller than repair and within the viewport"):
+			if not _expect(action != null and not action.disabled and action.size.y >= RUN_UI.FOOTER_HEIGHT and action.get_parent() == repair.get_parent() and action.get_global_rect().get_area() < repair.get_global_rect().get_area() and root.get_visible_rect().encloses(action.get_global_rect()), "bank, swap and BACK share repair's footer slot, smaller than repair and within the viewport"):
 				return
+		if not _expect(root.get_visible_rect().encloses(repair.get_global_rect()) and repair.get_parent().get_child_count() == 4, "REPAIR, BANK, SWAP and BACK all sit inside the 1280 px screen"):
+			return
+		var title := shell.find_child("RunStopTitle", true, false) as Label
+		if not _expect(title != null and title.get_theme_font_size("font_size") == 40, "the bench's stop title is 40 px"):
+			return
 		(shell.find_child("BenchSwap", true, false) as Button).pressed.emit()
 		await process_frame
 		if not _expect(not sheet.visible and (shell.find_child("ActionBack", true, false) as Button).is_visible_in_tree(), "swap choices do not hide the bench navigation"):
