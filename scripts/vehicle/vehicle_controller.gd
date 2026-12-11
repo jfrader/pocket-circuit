@@ -18,7 +18,6 @@ const TYRE_FULL_SPEED := 120.0
 ## Slip angle where a sliding tyre starts to screech, and where the screech peaks.
 const SCREECH_ONSET_DEG := 12.0
 const SCREECH_FULL_DEG := 35.0
-const RACER_TAG_Y_OFFSETS := [-64.0, -84.0, -84.0, -64.0]
 const MAX_EXTERNAL_POWER_MULTIPLIER := 1.15
 const LEGACY_ANGULAR_DAMP := 2.5
 const LEGACY_ENGINE_CURVE_MIN := 0.1
@@ -58,6 +57,8 @@ var surface_grip_multiplier: float = 1.0
 var surface_speed_multiplier: float = 1.0
 var driver_display_name: String = "Driver"
 var vehicle_display_name: String = "Rustbug"
+## The name tag the race draws over this car (see RacerTagLayer).
+var racer_tag_text := ""
 var controls_locked: bool = false
 
 var _steer_input: float = 0.0
@@ -88,8 +89,6 @@ var _seen_pairs: Dictionary = {}
 var _snapshot_result: Dictionary = {}
 var has_static_contact := false
 var static_contact_normal := Vector2.ZERO
-var _racer_tag: Label
-var _racer_tag_offset := Vector2(-45.0, -64.0)
 var _car_sprite: Sprite2D
 var _visual_key := ""
 var _wheel_travel := 0.0
@@ -140,8 +139,6 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if is_instance_valid(_racer_tag):
-		_racer_tag.global_position = global_position + _racer_tag_offset
 	_read_input()
 	update_surface_carry(delta)
 	if not controls_locked:
@@ -370,7 +367,7 @@ func configure_identity(driver_name: String, racer_vehicle_name: String, vehicle
 	set_meta(&"driver_display_name", driver_name)
 	set_meta(&"vehicle_display_name", racer_vehicle_name)
 	configure_visual_identity(vehicle_id)
-	_configure_racer_tag(driver_name)
+	racer_tag_text = "YOU" if control_mode == ControlMode.PLAYER else driver_name.to_upper()
 
 
 func configure_visual_identity(identity: Variant) -> void:
@@ -421,35 +418,15 @@ func _resolve_car_motion_texture(key: String, travel: float, steer: float) -> Te
 	return IDENTITIES.car_motion_texture_for_key(key, travel, steer)
 
 
-func _configure_racer_tag(driver_name: String) -> void:
-	var visual_root := get_node_or_null("VisualRoot") as Node2D
-	if visual_root == null:
-		return
-	var existing := visual_root.get_node_or_null("RacerTag")
-	if existing:
-		existing.free()
-	var tag := Label.new()
-	tag.name = "RacerTag"
-	tag.text = "YOU" if control_mode == ControlMode.PLAYER else driver_name.to_upper()
-	tag.position = _racer_tag_offset
-	tag.size = Vector2(90.0, 18.0)
-	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	tag.add_theme_font_size_override("font_size", 10)
-	tag.add_theme_color_override("font_color", Color("f5f0e3"))
-	tag.add_theme_color_override("font_outline_color", Color("0e151f"))
-	tag.add_theme_constant_override("outline_size", 4)
-	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tag.top_level = true
-	tag.z_index = 4
-	visual_root.add_child(tag)
-	_racer_tag = tag
-	_racer_tag.global_position = global_position + _racer_tag_offset
+## The car's footprint in viewport pixels, so screen-space UI can keep clear of it.
+func screen_rect() -> Rect2:
+	var sprite := _car_sprite if _car_sprite != null else get_node_or_null("VisualRoot/CarSprite") as Sprite2D
+	if sprite == null:
+		return Rect2(get_global_transform_with_canvas().origin, Vector2.ZERO)
+	return sprite.get_global_transform_with_canvas() * sprite.get_rect()
 
 
-func configure_racer_marker(_marker_color: Color, racer_index: int = 0) -> void:
-	_racer_tag_offset.y = RACER_TAG_Y_OFFSETS[clampi(racer_index, 0, RACER_TAG_Y_OFFSETS.size() - 1)]
-	if is_instance_valid(_racer_tag):
-		_racer_tag.global_position = global_position + _racer_tag_offset
+func configure_racer_marker(_marker_color: Color, _racer_index: int = 0) -> void:
 	var visual_root := get_node_or_null("VisualRoot") as Node2D
 	if visual_root == null:
 		return
