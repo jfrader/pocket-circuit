@@ -117,6 +117,7 @@ serial_tests=(
 	"tests/reset_manager_test.gd"
 	"tests/menu_feedback_test.gd"
 	"tests/track_outer_cut_map_test.gd"
+	"tests/progressive_freeze_native_harness.gd"
 )
 
 # The remaining tests run in parallel; run_gate_tests accounts for every one.
