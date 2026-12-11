@@ -527,10 +527,7 @@ func _show_night_over(sess: RunSession) -> void:
 	_run_action("NEW RUN", Callable(self, "_on_new_run_pressed"), not unsaved, false, "ActionNewRun")
 	_run_action("VIEW GARAGE", Callable(self, "show_vehicle_select").bind("", true), false, false, "ActionViewGarage")
 	_run_action("BACK", Callable(self, "show_title"), false, false, "ActionBack")
-	for index: int in _button_focus_chain.size():
-		var action := _button_focus_chain[index]
-		action.focus_neighbor_left = action.get_path_to(_button_focus_chain[maxi(0, index - 1)])
-		action.focus_neighbor_right = action.get_path_to(_button_focus_chain[mini(_button_focus_chain.size() - 1, index + 1)])
+	_link_focus_row(_button_focus_chain)
 	_queue_content_entrance()
 	_grab_button_focus_after_layout(_button_focus_chain[0], _entrance_generation)
 
@@ -1378,7 +1375,7 @@ func _on_bench_repair_pressed() -> void:
 	if not bool(_app.call("run_bench_repair", sess.current_car_id)):
 		return
 	var new_wear := sess.run_state.get_car_wear(sess.current_car_id)
-	if await _finish_bench_confirmation(&"repair", "BenchRepair"):
+	if await _finish_bench_confirmation(&"repair", "BenchRepair") and is_instance_valid(_run_stop_card):
 		var acknowledgement := SKIN.style_tape(RUN_UI.label("REPAIRED - %s -> %s" % [old_wear.to_upper(), new_wear.to_upper()]), SKIN.CREAM, SKIN.TYPE_CAPTION)
 		acknowledgement.name = "BenchRepairAcknowledgement"
 		_run_stop_card.add_child(acknowledgement)
@@ -1506,6 +1503,8 @@ func _show_errand_acknowledgement(choice: int) -> void:
 		RunSession.ErrandChoice.TUNE_UP: "TUNE-UP",
 		RunSession.ErrandChoice.TOW: "TOW",
 	}
+	if not is_instance_valid(_run_board):
+		return
 	var state_labels := _run_board.get_node_or_null("RunStateLabels") as VBoxContainer
 	if state_labels == null:
 		state_labels = VBoxContainer.new()
@@ -2262,15 +2261,21 @@ func _add_quick_race_seed_controls(seed_status: Label) -> Array[Control]:
 		func() -> void: _commit_quick_race_seed_text(seed_edit.text, seed_edit, seed_status)
 	)
 	_register_button_focus(controls[0] as Button)
-	for index in controls.size():
-		var control := controls[index]
-		if index > 0 and previous_focus:
+	if previous_focus:
+		for control: Control in controls.slice(1):
 			control.focus_neighbor_top = control.get_path_to(previous_focus)
+	_link_focus_row(controls)
+	return controls
+
+
+## Left and right move along a row of controls.
+func _link_focus_row(controls: Array) -> void:
+	for index in controls.size():
+		var control: Control = controls[index]
 		if index > 0:
 			control.focus_neighbor_left = control.get_path_to(controls[index - 1])
 		if index < controls.size() - 1:
 			control.focus_neighbor_right = control.get_path_to(controls[index + 1])
-	return controls
 
 
 func _complete_focus_row(focusable_controls: Array, following_control: Control) -> void:

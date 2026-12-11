@@ -788,8 +788,8 @@ func _on_strip_outcome(headline: String, elapsed: float) -> void:
 	_retry_button.grab_focus()
 
 
-## A strip or sprint result: the outcome as the headline, its time beside it.
-## A Quick Strip keeps nothing, and says so quietly.
+## A strip or sprint result: the outcome as the headline, its time beside it,
+## and RESULT NOT SAVED for a Quick Strip.
 func _present_outcome(headline: String, time: String) -> void:
 	_results_panel.present({
 		"headline": headline,

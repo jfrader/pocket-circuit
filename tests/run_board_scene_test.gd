@@ -380,16 +380,9 @@ func _test_intro(app: Node, shell: CanvasLayer) -> bool:
 
 func _expect_ending(shell: CanvasLayer, mode: StringName, hero_name: String, tint: Color) -> bool:
 	var table := shell.find_child("RunTabletop", true, false) as Control
-	var board := shell.find_child("RunBoard", true, false) as Control
 	if not _expect(table.get("scene_mode") == mode and table.get("lighting_tint") == tint, "ending selects its sunrise or moonlit palette"):
 		return false
-	if not _expect(not bool(board.get("route_visuals_visible")) and board.is_visible_in_tree(), "terminal retains its map node and layout but disables route drawing"):
-		return false
-	for visual: Node in board.get_children():
-		if visual is CanvasItem and not _expect(not (visual as CanvasItem).is_visible_in_tree(), "terminal hides every marker, token and act header"):
-			return false
-	var legend := shell.find_child("RunLegend", true, false) as Control
-	if not _expect(legend != null and not legend.is_visible_in_tree(), "terminal legend is hidden, not faded"):
+	if not _expect(shell.find_child("RunBoard", true, false) == null and shell.find_child("RunLegend", true, false) == null, "terminal stage draws no map, markers or legend over its hero"):
 		return false
 	var hero := table.get_node_or_null(hero_name) as TextureRect
 	if not _expect(hero != null and hero.size.y >= 220, "ending retains its large hero car"):
