@@ -27,6 +27,7 @@ const FOCUS := ORANGE
 const DISABLED := WOOD_EDGE
 const DISABLED_INK := Color(INK, 0.55)
 const INFO := BLUE
+const ACCENT_ON_CARD := Color("a33f20")
 const UP_ON_CARD := Color("245342")
 const DOWN_ON_CARD := Color("8d322a")
 const UP_ON_DARK := Color("5fbf7f")

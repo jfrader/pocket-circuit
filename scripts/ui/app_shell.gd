@@ -596,7 +596,9 @@ func _show_run_stop(stop_id: String, sess: RunSession) -> void:
 	var reachable := _run_board.is_reachable(stop_id)
 	var state := "NEXT STOP" if reachable else "DONE" if sess.resolved_nodes.has(stop_id) else "YOU ARE HERE" if stop_id == sess.current_node_id else "OUT OF REACH"
 	RUN_UI.spacer(_run_stop_card, 6)
-	_run_stop_card.add_child(RUN_UI.caption(state))
+	var state_caption := RUN_UI.caption(state)
+	state_caption.name = "RunStopState"
+	_run_stop_card.add_child(state_caption)
 	var title := HBoxContainer.new()
 	title.add_theme_constant_override("separation", 14)
 	title.add_child(RUN_UI.icon(kind, 34))
@@ -621,6 +623,8 @@ func _show_run_stop(stop_id: String, sess: RunSession) -> void:
 	_run_stop_card.add_child(go)
 	RUN_BOARD_SCENE.ink_labels(_run_stop_card)
 	RUN_BOARD_SCENE.quiet_captions(_run_stop_card, RUN_BOARD_SCENE.PAPER_CAPTION)
+	if reachable:
+		state_caption.add_theme_color_override("font_color", SKIN.ACCENT_ON_CARD)
 	RUN_BOARD_SCENE.compact_labels(_run_stop_card)
 	_link_board_focus(stop_id)
 	RUN_UI.stagger_in(_run_stop_card.get_children(), _reduced_motion_enabled())
