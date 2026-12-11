@@ -534,6 +534,7 @@ func _show_night_over(sess: RunSession) -> void:
 
 ## The night's haul: how many cars were banked, impounded or lost, then each
 ## won car as its garage tile over its fate and its shape against the starter.
+## A car that did not get home is faded, its fate on paper tape.
 func _add_haul(host: VBoxContainer, sess: RunSession) -> void:
 	var safe := {}
 	for car: Dictionary in sess.collection_safe_cars():
@@ -601,6 +602,11 @@ func _add_haul(host: VBoxContainer, sess: RunSession) -> void:
 		recap.name = "HaulRecap_" + id
 		recap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		recap.custom_minimum_size.x = tile.custom_minimum_size.x
+		if not safe.has(id):
+			tile.modulate = SKIN.FADED
+			recap.add_theme_stylebox_override("normal", SKIN.tape_style(SKIN.DISABLED))
+			recap.custom_minimum_size.x = 0.0
+			recap.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		slot.add_child(recap)
 	if compared:
 		var against := RUN_UI.caption("VS STARTER", SKIN.INK_SOFT)

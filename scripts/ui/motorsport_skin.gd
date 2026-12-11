@@ -28,6 +28,8 @@ const FOCUS := ORANGE
 ## (at least 4.5:1 on the plate) and the missing lift says it cannot be pressed.
 const DISABLED := SURFACE_PAPER
 const DISABLED_INK := WOOD
+## Something that is no longer the player's, faded into the card it sits on.
+const FADED := Color(1.0, 1.0, 1.0, 0.45)
 const INFO := BLUE
 const ACCENT_ON_CARD := Color("a33f20")
 const UP_ON_CARD := Color("245342")
