@@ -1524,6 +1524,7 @@ func _create_phase_one_ui() -> void:
 	# Behind the HUD cards, which it also keeps clear of.
 	_racer_tags.show_behind_parent = true
 	_racer_tags.reserved_rects = _racer_tag_reserved_rects
+	_racer_tags.reduced_motion_enabled = _reduced_motion_enabled
 	_race_hud.add_child(_racer_tags)
 
 	_countdown_label = RaceCallout.new().configure("CountdownLabel", MENU_SKIN.TYPE_COUNTDOWN)

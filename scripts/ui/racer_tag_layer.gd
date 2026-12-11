@@ -4,7 +4,8 @@ extends Control
 ## of its car and fades out as its clearance to any car, HUD card, callout or
 ## higher-priority tag closes, so tags never cover each other or a car. The
 ## player's tag goes first, then rivals nearest to the player; near rivals read
-## larger than far ones.
+## larger than far ones. With reduced motion, tags hold one size and appear
+## without a fade-in.
 
 const SKIN := preload("res://scripts/ui/motorsport_skin.gd")
 const RACE_VEHICLES := &"race_vehicle"
@@ -23,6 +24,8 @@ const ABOVE := -1
 
 ## Returns the screen rects tags must keep clear of (HUD cards, callouts).
 var reserved_rects := Callable()
+## Returns whether the player asked for reduced motion.
+var reduced_motion_enabled := Callable()
 var _tags := {}
 
 
@@ -42,6 +45,7 @@ func _process(delta: float) -> void:
 			(_tags[vehicle] as Tag).queue_free()
 			_tags.erase(vehicle)
 	var player := get_tree().get_first_node_in_group(PLAYER_VEHICLE) as Node2D
+	var reduced := reduced_motion_enabled.is_valid() and bool(reduced_motion_enabled.call())
 	var placed: Array[Rect2] = []
 	if reserved_rects.is_valid():
 		placed.assign(reserved_rects.call())
@@ -52,7 +56,8 @@ func _process(delta: float) -> void:
 		for other: VehicleController in cars:
 			if other != vehicle:
 				obstacles.append(cars[other])
-		var rect := tag.place(cars[vehicle], _scale_for(distance), obstacles, get_viewport_rect(), delta)
+		var tag_scale := 1.0 if reduced else _scale_for(distance)
+		var rect := tag.place(cars[vehicle], tag_scale, obstacles, get_viewport_rect(), delta, reduced)
 		if tag.visible:
 			placed.append(rect)
 
@@ -118,7 +123,7 @@ class Tag:
 		visible = false
 
 	## Puts the tag on the clearer side of its car and returns its screen rect.
-	func place(car: Rect2, tag_scale: float, obstacles: Array[Rect2], bounds: Rect2, delta: float) -> Rect2:
+	func place(car: Rect2, tag_scale: float, obstacles: Array[Rect2], bounds: Rect2, delta: float, reduced: bool) -> Rect2:
 		var scaled := size * tag_scale
 		var best := _rect_on(_side, car, scaled)
 		var best_clearance := RacerTagLayer.clearance(best, obstacles, bounds)
@@ -130,7 +135,8 @@ class Tag:
 				best = flipped
 				best_clearance = flipped_clearance
 		# Fading out follows clearance directly so a tag is gone before it touches anything.
-		_alpha = minf(best_clearance / FADE_CLEARANCE, minf(1.0, _alpha + delta / FADE_IN_SECONDS))
+		var fade_in := 1.0 if reduced else minf(1.0, _alpha + delta / FADE_IN_SECONDS)
+		_alpha = minf(best_clearance / FADE_CLEARANCE, fade_in)
 		position = best.position
 		scale = Vector2.ONE * tag_scale
 		modulate.a = _alpha
