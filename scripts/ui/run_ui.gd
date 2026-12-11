@@ -274,7 +274,7 @@ static func facts(rows: Array) -> GridContainer:
 
 
 static func _fitted_entrance(summary: Label, reduced_motion: bool) -> void:
-	if reduced_motion:
+	if reduced_motion or not summary.is_inside_tree():
 		return
 	summary.modulate.a = 0.0
 	var tree := summary.get_tree()

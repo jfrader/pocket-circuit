@@ -94,21 +94,25 @@ func _run() -> void:
 
 func _fitted_summary_motion() -> bool:
 	var session := RunSession.create(2426100)
-	var part: Dictionary = RunParts.deal(session.run_seed, session.car_stats(session.current_car_id))[0]
-	session.installed_parts[session.current_car_id] = [part]
+	var parts := RunParts.deal(session.run_seed, session.car_stats(session.current_car_id))
+	session.installed_parts[session.current_car_id] = parts
+	var names := parts.map(func(part: Dictionary) -> String: return RunParts.part_name(part))
+	var expected_text := "FITTED · " + ", ".join(PackedStringArray(names)).to_upper()
 	var resting_position := Vector2.ZERO
 	for reduced: bool in [false, true]:
 		var host := VBoxContainer.new()
-		host.size = Vector2(600, 500)
+		host.size = Vector2(236, 500)
 		root.add_child(host)
 		UI.stats(host, session, {}, reduced)
-		if reduced and not _expect(_fitted_line(host).modulate.a == 1.0 and get_processed_tweens().is_empty(), "reduced-motion summary is visible immediately without scheduling a tween"):
-			return false
-		for frame in 4:
-			await process_frame
 		var fitted := _fitted_line(host)
 		if not _expect(fitted != null, "fitted summary exists"):
 			return false
+		if not _expect(fitted.modulate.a == (1.0 if reduced else 0.0), "summary is immediately readable with reduced motion and never flashes before its normal slide"):
+			return false
+		if reduced and not _expect(get_processed_tweens().is_empty(), "reduced-motion summary schedules no tween"):
+			return false
+		for frame in 4:
+			await process_frame
 		var tweens := get_processed_tweens()
 		if reduced:
 			if not _expect(tweens.is_empty() and fitted.position.is_equal_approx(resting_position) and fitted.modulate.a == 1.0, "reduced-motion summary has zero duration and is immediately at rest"):
@@ -126,7 +130,7 @@ func _fitted_summary_motion() -> bool:
 			resting_position = fitted.position
 			if not _expect(resting_position.x > start.x and fitted.modulate.a == 1.0, "normal entrance reaches its readable resting position"):
 				return false
-		if not _expect(fitted.is_visible_in_tree() and fitted.size.x > 0.0 and fitted.size.y > 0.0 and fitted.text == "FITTED · " + RunParts.part_name(part).to_upper(), "fitted part name remains visible at rest in both motion modes"):
+		if not _expect(fitted.is_visible_in_tree() and fitted.size.x > 0.0 and fitted.size.y > fitted.get_theme_font_size("font_size") * 2 and fitted.text == expected_text, "wrapped fitted part names remain visible at rest in both motion modes"):
 			return false
 		host.free()
 		await process_frame
