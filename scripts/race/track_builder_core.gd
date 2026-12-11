@@ -298,9 +298,8 @@ static func prepare_route(theme: StringName, room_shape: StringName, seed: int, 
 		spec["palette_id"] = String(generation_options.get("palette_id", ""))
 		var kits: Array = ROOM_COMPOSITIONS.get(theme, ROOM_COMPOSITIONS[&"kitchen"])
 		var kit_index := GENERATED_RULES.story_index(theme, int(spec["dressing_seed"]))
-		spec["story_kit"] = (kits[kit_index] as Dictionary).duplicate(true)
 		spec["story_id"] = GENERATED_RULES.story_id(theme, int(spec["dressing_seed"]))
-		spec["story_kit"]["id"] = spec["story_id"]
+		spec["story_kit"] = TRACK_BUILDER_CATALOG.prepare_story_kit(kits[kit_index], spec["story_id"])
 		WORLD_MATERIALS.apply_to_spec(
 			spec,
 			WORLD_MATERIALS.resolve(

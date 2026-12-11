@@ -911,6 +911,14 @@ static var LAYOUTS := {
 }
 
 
+static func prepare_story_kit(source: Dictionary, story_id: StringName) -> Dictionary:
+	var story := source.duplicate(true)
+	story["id"] = story_id
+	for surface: Dictionary in story.get("surfaces", []):
+		surface["carry"] = (surface.get("carry", CLEAN_CARRY) as Dictionary).duplicate(true)
+	return story
+
+
 static func catalog() -> Dictionary:
 	for filename: String in PROP_SCALE.scenery_lengths:
 		var entry: Dictionary = PROP_SHAPES.get(filename, {}).duplicate()
