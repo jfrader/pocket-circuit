@@ -67,9 +67,11 @@ static func build(root: Node2D, spec: Dictionary, centerline: PackedVector2Array
 	var left: PackedVector2Array = edges["left"]
 	var right: PackedVector2Array = edges["right"]
 
-	# The room is a raised household surface surrounded by a deliberately dark
-	# overscan void. Floor texture is clipped to the room polygon below instead
-	# of continuing across the 760-unit camera safety ring.
+	# The room is a raised household surface over the floor it stands on. That
+	# backdrop covers the 760-unit camera safety ring and is painted with the
+	# room's backdrop material (HouseholdSurfaceMaterials), so a camera clamped to
+	# the room's bounding rect never shows the clear colour through an L-shaped
+	# room's notch. The room's own texture stays clipped to the room polygon.
 	var floor_texture := String(spec.get("floor_texture", ""))
 	var room_bounds := TrackBuilderCore._polygon_bounds_rect(room_polygon)
 	var backdrop := room_bounds.grow(760.0)

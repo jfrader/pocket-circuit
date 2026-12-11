@@ -105,9 +105,10 @@ func _check_generated_track(track: Node2D, theme: StringName, seed: int, seen_st
 	if not _expect(not String(story_id).is_empty(), "%s should retain story id" % theme):
 		return false
 	seen_story_ids[story_id] = true
-	var void_backdrop := track.get_node_or_null("Floor") as Polygon2D
+	var backdrop := track.get_node_or_null("Floor") as Polygon2D
 	var room_surface := track.get_node_or_null("RoomSurface") as Polygon2D
-	if not _expect(void_backdrop != null and void_backdrop.color.is_equal_approx(Color("111316")) and room_surface != null, "%s should present its textured room as an island over a dark void" % theme):
+	var surface_identity: Dictionary = track.get_meta("surface_identity", {})
+	if not _expect(backdrop != null and room_surface != null and backdrop.material != null and String(backdrop.get_meta("material_profile", "")) == String(surface_identity.get("backdrop", {}).get("id", "-")), "%s should stand its textured room on a painted backdrop, never the clear colour" % theme):
 		return false
 	if not _expect(room_surface.texture != null and room_surface.texture_repeat == CanvasItem.TEXTURE_REPEAT_ENABLED and room_surface.uv.size() == room_surface.polygon.size(), "%s room floor should have complete, repeating material coordinates" % theme):
 		return false
