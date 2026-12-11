@@ -325,6 +325,8 @@ def worker_argv_and_pid():
 if behaviour == "fail":
     print("FAIL: deliberate fixture failure")
     sys.exit(1)
+if behaviour == "script-error":
+    print("SCRIPT ERROR: Invalid access to property or key 'carry' on a base object of type 'Dictionary'.")
 if behaviour == "kill-worker":
     os.kill(worker_argv_and_pid()[0], signal.SIGKILL)
     spawn_detached_sleeper()
@@ -386,6 +388,17 @@ def wait_for(predicate, seconds=15):
 
 
 class GateDispatchTests(unittest.TestCase):
+    def test_strip_script_error_blocks_release_despite_completion_marker(self):
+        for behaviour, expected in (("script-error", 1), ("pass", 0)):
+            with self.subTest(behaviour=behaviour), self.fixture({"strip_scene": behaviour}) as (root, godot):
+                result, launches = self.dispatch(root, godot, "1", ["strip_scene"])
+                self.assertEqual(result.returncode, expected, result.stderr)
+                self.assertEqual(launches, ["tests/strip_scene.gd"])
+                self.assertIn("STRIP_SCENE_TEST PASS", result.stdout + result.stderr)
+                self.assertEqual((root / "after-gate").exists(), expected == 0)
+                if expected:
+                    self.assertIn("Godot reported a script error", result.stderr)
+
     @contextmanager
     def fixture(self, behaviours):
         with tempfile.TemporaryDirectory() as temporary:

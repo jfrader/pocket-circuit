@@ -352,6 +352,12 @@ static func prepare_layout(theme: StringName, room_shape: StringName, seed: int,
 		return cached
 	var prepared := _prepare_layout_uncached(theme, room_shape, seed, generation_options)
 	if not prepared.is_empty():
+		var containers: Array[Dictionary] = [prepared]
+		containers.append_array(prepared.get("strip_regions", []))
+		for container: Dictionary in containers:
+			var spec: Dictionary = container["spec"].duplicate(true)
+			TRACK_BUILDER_CATALOG.normalize_surface_lists(spec)
+			container["spec"] = spec
 		CIRCUIT_CACHE.store_layout(identity, prepared)
 	return prepared
 
