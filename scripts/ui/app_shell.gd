@@ -1916,6 +1916,8 @@ func _on_art_action(action: StringName) -> void:
 			_on_new_run_pressed()
 		&"your_run":
 			show_run_board()
+		&"replace_run":
+			_confirm_night_end(get_viewport().gui_get_focus_owner(), _replace_run)
 		&"quick_race":
 			_app.call("open_quick_race")
 		&"quick_strip":
@@ -2481,7 +2483,19 @@ func _on_save_run_again() -> void:
 
 func _on_abandon_run() -> void:
 	var abandon := _content.find_child("ActionAbandon", true, false) as Button
-	if abandon == null or _root.find_child("AbandonConfirm", true, false) != null:
+	if abandon != null:
+		_confirm_night_end(abandon, _confirm_abandon_run)
+
+
+## Ends the active night and starts the next one, the title's NEW RUN.
+func _replace_run() -> void:
+	_app.call("abandon_run")
+	_on_new_run_pressed()
+
+
+## Asks before the active night ends; declining returns focus to `origin`.
+func _confirm_night_end(origin: Control, end_night: Callable) -> void:
+	if _root.find_child("AbandonConfirm", true, false) != null:
 		return
 	var strip := CenterContainer.new()
 	strip.name = "AbandonConfirm"
@@ -2511,7 +2525,7 @@ func _on_abandon_run() -> void:
 	content.add_child(actions)
 	var confirm := RUN_UI.action("ABANDON THE NIGHT")
 	confirm.name = "ActionConfirmAbandon"
-	confirm.pressed.connect(_confirm_abandon_run)
+	confirm.pressed.connect(end_night)
 	_wire_button_audio(confirm)
 	actions.add_child(confirm)
 	var keep := RUN_UI.action("KEEP DRIVING", true)
@@ -2519,7 +2533,8 @@ func _on_abandon_run() -> void:
 	keep.pressed.connect(func() -> void:
 		strip.get_parent().remove_child(strip)
 		strip.queue_free()
-		abandon.grab_focus())
+		if is_instance_valid(origin):
+			origin.grab_focus())
 	_wire_button_audio(keep)
 	actions.add_child(keep)
 	for button: Button in [confirm, keep]:
