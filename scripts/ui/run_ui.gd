@@ -2,6 +2,8 @@ extends RefCounted
 
 const SKIN := preload("res://scripts/ui/motorsport_skin.gd")
 const BUTTON_SCRIPT := preload("res://scripts/ui/motorsport_button.gd")
+const MATERIALS := preload("res://scripts/ui/run_scene_materials.gd")
+const IDENTITIES := preload("res://scripts/presentation/procedural_identity_library.gd")
 const CATALOG := preload("res://data/championship/catalog.gd")
 const ROOMS := {1: "Kitchen Counter", 2: "Workshop Bench", 3: "Office Desk"}
 const TYPES := {
@@ -36,6 +38,19 @@ const ORIGIN_COPY := {"rival": "WON IN A DUEL · ACT {act}", "lockup": "FOUND IN
 ## The right-hand card of a run screen: the map, or a stop's parts.
 const CARD_SIZE := Vector2(520, 516)
 const PART_BUTTON_HEIGHT := 92.0
+## A stop screen: the run ticket pinned in the top-left corner, the stop's
+## heading under it, and its actions in one footer slot along the bottom.
+const TICKET_SIZE := Vector2(360, 120)
+const TICKET_PADDING := 12
+const TICKET_FRAME := 5
+const TICKET_FRAME_COLOR := Color("806446")
+const TICKET_CAR_WIDTH := 56.0
+const STOP_HEADER_WIDTH := 420.0
+const STOP_BODY_HEIGHT := 568.0
+const FOOTER_HEIGHT := 52.0
+const FOOTER_PRIMARY_HEIGHT := 60.0
+const FOOTER_PRIMARY_WIDTH := 300.0
+const FOOTER_WIDTH := 160.0
 const CURRENT_RING := preload("res://assets/ui/run_map/ring_current.svg")
 ## Marks a caption (a key, state or metadata line) so a surface can quiet it.
 const CAPTION := &"run_caption"
@@ -100,36 +115,42 @@ static func stats_snapshot(session: RunSession) -> Dictionary:
 
 ## The run's points, cars, parts and current car. Against `previous` (the last
 ## snapshot shown, same night), changed counts tick to their new value with
-## the difference beside them, and a changed car or wear flashes.
-static func stats(host: VBoxContainer, session: RunSession, previous: Dictionary = {}, reduced_motion: bool = true) -> void:
+## the difference beside them, and a changed car or wear flashes. `compact`
+## sets them on the run ticket's single block, without rules or the car caption.
+static func stats(host: VBoxContainer, session: RunSession, previous: Dictionary = {}, reduced_motion: bool = true, compact: bool = false) -> void:
 	var now := stats_snapshot(session)
 	var animate := not reduced_motion and int(previous.get("seed", -1)) == session.run_seed
 	var parent := VBoxContainer.new()
-	parent.add_theme_constant_override("separation", 4)
+	parent.add_theme_constant_override("separation", 2 if compact else 4)
 	host.add_child(parent)
-	divider(parent)
-	spacer(parent, 4)
+	if not compact:
+		divider(parent)
+		spacer(parent, 4)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 38)
+	row.add_theme_constant_override("separation", SKIN.SPACE_5 if compact else 38)
 	parent.add_child(row)
 	for key: String in ["POINTS", "OWNED", "PARTS"]:
 		var column := VBoxContainer.new()
-		column.add_theme_constant_override("separation", 4)
+		column.add_theme_constant_override("separation", 0 if compact else 4)
 		row.add_child(column)
 		column.add_child(caption(key))
 		var value_row := HBoxContainer.new()
 		value_row.add_theme_constant_override("separation", 8)
 		column.add_child(value_row)
-		var value := label(str(now[key]), SKIN.TYPE_HEADING)
+		var value := label(str(now[key]), SKIN.TYPE_SUBHEAD if compact else SKIN.TYPE_HEADING, SKIN.CREAM, compact)
 		value_row.add_child(value)
 		if animate and int(previous.get(key, now[key])) != int(now[key]):
 			_tick(value, value_row, int(previous[key]), int(now[key]))
-	spacer(parent, 6)
-	parent.add_child(caption("CURRENT CAR"))
+	if not compact:
+		spacer(parent, 6)
+		parent.add_child(caption("CURRENT CAR"))
 	var wear := "?"
 	if session.run_state != null:
 		wear = session.run_state.get_car_wear(session.current_car_id)
-	var car_line := label("%s · %s" % [car_name(session.current_car_id), wear])
+	var car_line := label("%s · %s" % [car_name(session.current_car_id), wear], SKIN.TYPE_LABEL if compact else SKIN.TYPE_BODY)
+	car_line.name = "RunCarLine"
+	if compact:
+		car_line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	parent.add_child(car_line)
 	if animate and (previous.get("wear") != now["wear"] or previous.get("car") != now["car"]):
 		car_line.add_theme_color_override("font_color", SKIN.ACTION)
@@ -139,11 +160,68 @@ static func stats(host: VBoxContainer, session: RunSession, previous: Dictionary
 	var fitted := session.fitted_parts(session.current_car_id).map(func(part: Dictionary) -> String: return RunParts.part_name(part))
 	if not fitted.is_empty():
 		var fitted_line := caption("FITTED · %s" % ", ".join(PackedStringArray(fitted)).to_upper())
-		fitted_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		if compact:
+			fitted_line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		else:
+			fitted_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		parent.add_child(fitted_line)
 		_fitted_entrance(fitted_line, reduced_motion)
-	spacer(parent, 6)
-	divider(parent)
+	if not compact:
+		spacer(parent, 6)
+		divider(parent)
+
+
+## The run's ticket on a stop: its counts, its car and the car's sprite on a
+## chalk card of one fixed size, pinned in the same corner on every stop.
+static func ticket(session: RunSession, previous: Dictionary = {}, reduced_motion: bool = true) -> PanelContainer:
+	var card := PanelContainer.new()
+	card.name = "RunTicket"
+	card.custom_minimum_size = TICKET_SIZE
+	card.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	card.clip_contents = true
+	var style := StyleBoxFlat.new()
+	style.bg_color = SKIN.SURFACE_CHALK
+	style.border_color = TICKET_FRAME_COLOR
+	style.set_border_width_all(TICKET_FRAME)
+	style.set_content_margin_all(TICKET_PADDING)
+	card.add_theme_stylebox_override("panel", style)
+	MATERIALS.finish_panel(card, true)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", SKIN.SPACE_3)
+	card.add_child(row)
+	var column := VBoxContainer.new()
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_child(column)
+	stats(column, session, previous, reduced_motion, true)
+	var car := TextureRect.new()
+	car.name = "RunTicketCar"
+	car.texture = IDENTITIES.car_texture(session.current_car_id)
+	car.custom_minimum_size.x = TICKET_CAR_WIDTH
+	car.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	car.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	car.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	car.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(car)
+	return card
+
+
+## A stop's 40 px heading, in the skin's display face.
+static func stop_title(text: String) -> Label:
+	var title := SKIN.style_label(Label.new(), SKIN.TYPE_TITLE, SKIN.CREAM, true)
+	title.name = "RunStopTitle"
+	title.text = text
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return title
+
+
+## Sizes an action for the stop footer: every plate at least FOOTER_HEIGHT,
+## and the primary one the largest control on the screen.
+static func footer_action(button: Button, primary: bool) -> void:
+	button.custom_minimum_size = Vector2(FOOTER_PRIMARY_WIDTH, FOOTER_PRIMARY_HEIGHT) if primary else Vector2(FOOTER_WIDTH, FOOTER_HEIGHT)
+	button.size_flags_vertical = Control.SIZE_SHRINK_END
+	button.add_theme_font_size_override("font_size", SKIN.TYPE_SUBHEAD if primary else SKIN.TYPE_BODY)
 
 
 ## A card of parts under a header: returns the card and the list to fill. The

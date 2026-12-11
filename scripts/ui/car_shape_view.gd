@@ -17,11 +17,16 @@ const HEADER_FONT_SIZE := 13
 const HEADER_TAPE_HEIGHT := 24.0
 const HEADER_TAPE_WIDTH_RATIO := 0.66
 const HEADER_TAPE_ANGLE := -0.03
-const AXIS_LABEL_GAP := 22.0
-const AXIS_FONT_SIZE := 12
-const DELTA_BASELINE := 18.0
+## Each axis's name sits over its delta in one block, pushed out from the
+## ring along its axis so neither reaches the plot or a neighbour.
+const AXIS_LABEL_GAP := 6.0
+const AXIS_FONT_SIZE := SKIN.TYPE_CAPTION
+const DELTA_GAP := 2.0
+const DELTA_SAMPLE := "+100"
+## Nothing on the card comes closer than this to its edge or its header tape.
+const EDGE_INSET := 8.0
 const DELTA_CAPTION := "SHAPE DELTAS, NOT PERCENTAGES"
-const CAPTION_FONT_SIZE := 10
+const CAPTION_FONT_SIZE := SKIN.TYPE_CAPTION
 const CAPTION_GAP := 4.0
 
 var shape: Dictionary = {}
@@ -91,16 +96,18 @@ static func draw_card(item: CanvasItem, rect: Rect2, shown: Dictionary, target: 
 		var compared := _points(center, radius, compare)
 		for index in compared.size():
 			item.draw_dashed_line(compared[index], compared[(index + 1) % compared.size()], SKIN.BLUE, 2.5, DASH, true)
-	var label_points := _points(center, radius + AXIS_LABEL_GAP, {}, 1.0)
+	var font := ThemeDB.fallback_font
+	var line := font.get_height(AXIS_FONT_SIZE)
 	for index in CarProfile.AXES.size():
 		var axis := CarProfile.AXES[index]
-		var at := label_points[index]
-		SKIN.draw_text(item, at + Vector2(-40.0, 4.0), axis.to_upper(), AXIS_FONT_SIZE, SKIN.INK, 80.0, HORIZONTAL_ALIGNMENT_CENTER, false)
+		var block := axis_block(center, radius, index)
+		var baseline := block.position + Vector2(0.0, font.get_ascent(AXIS_FONT_SIZE))
+		SKIN.draw_text(item, baseline, axis.to_upper(), AXIS_FONT_SIZE, SKIN.INK, block.size.x, HORIZONTAL_ALIGNMENT_CENTER, false)
 		if compare.is_empty():
 			continue
 		var delta := roundi((float(target.get(axis, 0.0)) - float(compare.get(axis, 0.0))) * 100.0)
 		if delta != 0:
-			SKIN.draw_text(item, at + Vector2(-40.0, DELTA_BASELINE), "%+d" % delta, AXIS_FONT_SIZE, SKIN.LIME if delta > 0 else SKIN.RED, 80.0, HORIZONTAL_ALIGNMENT_CENTER, false)
+			SKIN.draw_text(item, baseline + Vector2(0.0, line + DELTA_GAP), "%+d" % delta, AXIS_FONT_SIZE, SKIN.UP_ON_CARD if delta > 0 else SKIN.DOWN_ON_CARD, block.size.x, HORIZONTAL_ALIGNMENT_CENTER, false)
 
 
 static func caption_geometry(rect: Rect2) -> Dictionary:
@@ -115,15 +122,39 @@ static func caption_geometry(rect: Rect2) -> Dictionary:
 	}
 
 
+## The plot sits between the header tape and the bottom padding, as large as
+## RADIUS_RATIO allows while every axis block stays inside the card.
 static func plot_geometry(rect: Rect2, bottom_padding: float = 0.0) -> Dictionary:
-	var center := rect.get_center() + Vector2(0.0, 12.0)
+	var top: float = (header_geometry(rect, "")["tape_bounds"] as Rect2).end.y + EDGE_INSET
+	var bottom := rect.end.y - maxf(bottom_padding, EDGE_INSET)
+	var block := axis_block_size()
 	var radius := minf(rect.size.x, rect.size.y) * RADIUS_RATIO
-	if bottom_padding > 0.0:
-		var lowest := center.y + radius + AXIS_LABEL_GAP + DELTA_BASELINE + ThemeDB.fallback_font.get_descent(AXIS_FONT_SIZE)
-		var inset := minf(radius, maxf(0.0, lowest - (rect.end.y - bottom_padding)) * 0.5)
-		center.y -= inset
-		radius -= inset
-	return {"center": center, "radius": radius}
+	radius = minf(radius, (bottom - top) * 0.5 - AXIS_LABEL_GAP - block.y)
+	var side := _axis_direction(1)
+	var side_reach := AXIS_LABEL_GAP + absf(side.x) * block.x * 0.5 + absf(side.y) * block.y * 0.5
+	radius = minf(radius, (rect.size.x * 0.5 - EDGE_INSET - block.x * 0.5) / absf(side.x) - side_reach)
+	return {"center": Vector2(rect.get_center().x, (top + bottom) * 0.5), "radius": maxf(radius, 0.0)}
+
+
+## The widest axis name or delta, over both lines.
+static func axis_block_size() -> Vector2:
+	var font := ThemeDB.fallback_font
+	var width := font.get_string_size(DELTA_SAMPLE, HORIZONTAL_ALIGNMENT_LEFT, -1, AXIS_FONT_SIZE).x
+	for axis: String in CarProfile.AXES:
+		width = maxf(width, font.get_string_size(axis.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, AXIS_FONT_SIZE).x)
+	return Vector2(ceilf(width), font.get_height(AXIS_FONT_SIZE) * 2.0 + DELTA_GAP)
+
+
+## Where an axis's name and delta are drawn, just outside the ring.
+static func axis_block(center: Vector2, radius: float, index: int) -> Rect2:
+	var block := axis_block_size()
+	var direction := _axis_direction(index)
+	var reach := radius + AXIS_LABEL_GAP + absf(direction.x) * block.x * 0.5 + absf(direction.y) * block.y * 0.5
+	return Rect2(center + direction * reach - block * 0.5, block)
+
+
+static func _axis_direction(index: int) -> Vector2:
+	return Vector2.from_angle(-PI * 0.5 + TAU * float(index) / float(CarProfile.AXES.size()))
 
 
 ## Bounds include clearance around the tape's torn edges.
@@ -152,5 +183,5 @@ static func _points(center: Vector2, radius: float, values: Dictionary, fixed: f
 	var points := PackedVector2Array()
 	for index in CarProfile.AXES.size():
 		var reach := fixed if fixed >= 0.0 else lerpf(FLOOR, 1.0, float(values.get(CarProfile.AXES[index], 0.0)))
-		points.append(center + Vector2.from_angle(-PI * 0.5 + TAU * float(index) / float(CarProfile.AXES.size())) * radius * reach)
+		points.append(center + _axis_direction(index) * radius * reach)
 	return points

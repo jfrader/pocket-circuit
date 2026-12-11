@@ -37,9 +37,11 @@ func _run() -> void:
 	var destination := String(sess.available_nodes()[0]["id"])
 	var board := _shell.get("_run_board") as Control
 	var status_labels := board.get_node("RunStateLabels") as Control
-	for marker: Node in board.get_children():
-		if marker is Button:
-			_expect(not status_labels.get_global_rect().intersects((marker as Button).get_global_rect()), "pending state must not cover a route marker")
+	for tape: Node in status_labels.find_children("*", "Label", true, false):
+		_expect((tape as Label).get_theme_stylebox("normal") is StyleBoxFlat and ((tape as Label).get_theme_stylebox("normal") as StyleBoxFlat).bg_color == preload("res://scripts/ui/motorsport_skin.gd").YELLOW, "pending chase reads as a yellow skin tape")
+		for marker: Node in board.get_children():
+			if marker is Button:
+				_expect(not (tape as Control).get_global_rect().intersects((marker as Button).get_global_rect()), "pending state must not cover a route marker")
 	var token := board.get_node("CarToken") as Control
 	var token_position := token.position
 	_shell.call("_go_to_run_stop", destination, false)
@@ -130,6 +132,7 @@ func _run() -> void:
 	_expect(_shell.get("_screen") == "run_offer" and _button("ActionTakeOffer") != null and _button("ActionSendAhead") != null and _button("ActionKeepCar") != null, "act-rival win opens the normal three-way offer after advancing")
 	_expect(not _button("ActionTakeOffer").disabled, "eligible act-rival hot choice is enabled")
 	_test_tow_status()
+	await _test_all_state_tapes()
 	if _failed:
 		quit(1)
 		return
@@ -158,8 +161,45 @@ func _test_tow_status() -> void:
 	_expect(false, "tow fixture has a reachable bench")
 
 
-func _offer() -> RunSession:
-	var sess := SESSION.create(33333)
+## Haul and tow tapes and an errand acknowledgement together stay on screen,
+## clear of every stop and of each other, across several maps.
+func _test_all_state_tapes() -> void:
+	for map_seed: int in [33333, 40404, 51515, 62626, 73737, 84848]:
+		var sess := _offer(map_seed)
+		_expect(bool(_app.call("run_race_it_now")), "hot offer starts the haul (seed %d)" % map_seed)
+		sess.towed_to_bench = true
+		_shell.call("show_run_board")
+		_shell.call("_show_errand_acknowledgement", SESSION.ErrandChoice.PAY)
+		await process_frame
+		await process_frame
+		var board := _shell.get("_run_board") as Control
+		var stops: Array[Control] = []
+		for marker: Node in board.get_children():
+			if marker is Button:
+				stops.append(marker as Control)
+		var act_rival_tag := board.get("_boss_label") as Control
+		_expect(act_rival_tag != null and stops.size() > 1, "the map has stops to check (seed %d)" % map_seed)
+		stops.append(act_rival_tag)
+		var banners: Array[Control] = []
+		for banner_name: String in ["RunHaulStatus", "RunTowStatus", "ErrandAcknowledgement"]:
+			var banner := _shell.find_child(banner_name, true, false) as Control
+			if banner == null:
+				_expect(false, "%s is shown (seed %d)" % [banner_name, map_seed])
+				continue
+			var rect := banner.get_global_rect()
+			_expect(banner.is_visible_in_tree() and rect.size.x > 0.0 and root.get_visible_rect().encloses(rect), "%s is visible inside the viewport (seed %d)" % [banner_name, map_seed])
+			for other: Control in banners:
+				_expect(not rect.intersects(other.get_global_rect()), "%s does not cover %s (seed %d)" % [banner_name, other.name, map_seed])
+			for stop: Control in stops:
+				_expect(not rect.intersects(stop.get_global_rect()), "%s %s does not cover stop %s %s (seed %d)" % [banner_name, rect, stop.name, stop.get_global_rect(), map_seed])
+			banners.append(banner)
+		var legend := _shell.find_child("RunLegend", true, false) as Control
+		var back := _shell.find_child("ActionBack", true, false) as Control
+		_expect(legend != null and back != null and back.get_global_rect().end.y <= legend.get_global_rect().position.y, "the acknowledgement keeps the stop card's actions above the legend (seed %d)" % map_seed)
+
+
+func _offer(map_seed: int = 33333) -> RunSession:
+	var sess := SESSION.create(map_seed)
 	_move_to(sess, "rival")
 	sess.resolve_rival(sess.current_node_id, true)
 	_app.set("_current_run_session", sess)

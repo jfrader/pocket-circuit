@@ -26,6 +26,9 @@
 - Rooms stand on their own floor: an L-shaped counter shows the kitchen floor beyond its edge instead of a black hole. Office roads stand out from the desk: walnut desks are darker, the others lighter, and desk pads deeper.
 - Race results lead with your place in big type, then list the field with positions, drivers, cars and aligned times, your row on a yellow band, on the same cream card as the pause menu. Strip results use the same card, and Quick Strip says its result is not saved. Night endings show the verdict as a headline, the haul as the garage's car tiles, with lost and impounded cars faded under their fate, and NEW RUN, VIEW GARAGE and BACK in one row.
 - Disabled buttons sit on a pale paper plate with dark wood lettering that stays readable.
+- Run stops (bench, parts van, lockup, errand and car offer) pin a small run ticket with your points, cars, parts and car in the top-left corner, under a large stop title. Their actions sit in one row along the bottom with BACK first, and the main action is the largest button. The stop legend is gone; it stays on the board.
+- The car offer's shape chart prints each difference under its stat name, clear of the chart, and its caption is larger.
+- On the board, HAULING and TOWED read as yellow and orange tape strips, an errand's result sits at the top of the stop card like a bench repair, and the board's car no longer shows through the driving controls screen.
 - The Run board, every Run stop, night endings and the driving controls use the same cream and yellow buttons, bold type and orange focus ring as the title screen, and no longer depend on a system monospace font.
 - Finished Run races keep their result after a crash, including act advances and won cars. Interrupted saves recover without turning a recorded win into a DNF.
 - Starting a new championship keeps Steam inventory and progress belonging to other modes.

@@ -30,8 +30,11 @@ const PAGE_TOP := 28
 const BACK_HINT := "ESC / B  BACK"
 const STEAM_DROP_MARGIN := 24.0
 const STEAM_DROP_GAP := 8.0
-const RUN_STATE_POSITION := Vector2(24, 58)
-const RUN_STATE_WIDTH := 380.0
+## The board's state tapes sit under the act title, one either side of the
+## act rival's column.
+const RUN_STATE_POSITION := Vector2(24, 48)
+const RUN_STATE_WIDTH := 368.0
+const RUN_STATE_GAP := 104
 ## Night over: the column left clear for the tabletop's hero car, and the
 ## stage's height, which keeps the action row on the page's footer line.
 const NIGHT_HERO_WIDTH := 420.0
@@ -401,25 +404,11 @@ func show_run_board() -> void:
 	act_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	chalk_content.add_child(act_label)
 	_run_stats(chalk_content, sess)
-	var state_lines := {}
 	if sess.pending_chaser != null:
 		var hauled_car := String(sess.pending_chaser.get("haul_vehicle_id", sess.current_car_id))
-		state_lines["RunHaulStatus"] = "HAULING %s - CHASED ON THE NEXT CONNECTOR" % RUN_UI.car_name(hauled_car).to_upper()
+		_add_run_state_tape("RunHaulStatus", "HAULING %s - CHASED ON THE NEXT CONNECTOR" % RUN_UI.car_name(hauled_car).to_upper(), SKIN.YELLOW)
 	if sess.towed_to_bench:
-		state_lines["RunTowStatus"] = "TOWED - THE NEXT BENCH VISIT IS SPENT"
-	if not state_lines.is_empty():
-		var state_labels := VBoxContainer.new()
-		state_labels.name = "RunStateLabels"
-		state_labels.position = RUN_STATE_POSITION
-		state_labels.custom_minimum_size.x = RUN_STATE_WIDTH
-		state_labels.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		board.add_child(state_labels)
-		for node_name: String in state_lines:
-			var status := RUN_UI.label(state_lines[node_name], SKIN.TYPE_CAPTION)
-			status.name = node_name
-			status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			status.add_theme_stylebox_override("normal", RUN_BOARD_SCENE.label_tape())
-			state_labels.add_child(status)
+		_add_run_state_tape("RunTowStatus", "TOWED - THE NEXT BENCH VISIT IS SPENT", SKIN.ORANGE)
 	RUN_BOARD_SCENE.compact_labels(chalk_content)
 	RUN_BOARD_SCENE.chalk_labels(chalk_content)
 	RUN_BOARD_SCENE.quiet_captions(chalk_content, RUN_BOARD_SCENE.CHALK_CAPTION)
@@ -663,6 +652,30 @@ func _dismiss_run_intro() -> void:
 		_run_intro.call("dismiss")
 
 
+## A state the board is in, as a skin tape across the top of the map.
+func _add_run_state_tape(node_name: String, text: String, fill: Color) -> Label:
+	var tapes := _run_board.get_node_or_null("RunStateLabels") as HFlowContainer
+	if tapes == null:
+		tapes = HFlowContainer.new()
+		tapes.name = "RunStateLabels"
+		tapes.position = RUN_STATE_POSITION
+		tapes.custom_minimum_size.x = RUN_STATE_WIDTH * 2.0 + RUN_STATE_GAP
+		tapes.add_theme_constant_override("h_separation", RUN_STATE_GAP)
+		tapes.add_theme_constant_override("v_separation", SKIN.SPACE_1)
+		tapes.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_run_board.add_child(tapes)
+		# The car token crosses the top of the map over its tapes.
+		_run_board.move_child(tapes, 0)
+	var tape := SKIN.style_tape(Label.new(), fill, SKIN.TYPE_BODY)
+	tape.name = node_name
+	tape.text = text
+	tape.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tape.custom_minimum_size.x = RUN_STATE_WIDTH
+	tape.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tapes.add_child(tape)
+	return tape
+
+
 ## The run's stats, animating what changed since they were last shown.
 func _run_stats(host: VBoxContainer, sess: RunSession) -> void:
 	RUN_UI.stats(host, sess, _run_stats_seen, _reduced_motion_enabled())
@@ -829,43 +842,67 @@ func _show_steam_drop(car: Dictionary, slot: int) -> void:
 	tween.tween_callback(banner.queue_free)
 
 
-## A stop's screen: its copy, the run's stats and its actions on the left;
-## `side` on the right, or the read-only map when there is none.
-func _run_node_intro(sess: RunSession, kind: String, side: Control = null) -> void:
+## A stop's frame: the run ticket in its corner with the stop's kicker, 40 px
+## title and copy under it, the stop's own column from `side_x` (where its
+## scene's art leaves room) in `body`, and the `footer` slot along the bottom
+## for its actions. A stop without footer actions gives its body the footer's
+## height.
+func _run_stop_frame(sess: RunSession, kicker: String, title: String, copy: String, side_x: float, has_footer: bool = true) -> Dictionary:
 	_run_surface()
-	var columns := HBoxContainer.new()
-	columns.add_theme_constant_override("separation", 64)
-	_content.add_child(columns)
-	var detail := VBoxContainer.new()
-	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	detail.add_theme_constant_override("separation", 6)
-	columns.add_child(detail)
-	RUN_UI.spacer(detail, 8)
-	detail.add_child(RUN_UI.caption("RUN · ACT %d · %s" % [sess.current_map.act, String(RUN_UI.ROOMS[sess.current_map.act]).to_upper()]))
-	RUN_UI.spacer(detail, 8)
-	var title_row := HBoxContainer.new()
-	title_row.add_theme_constant_override("separation", 16)
-	title_row.add_child(RUN_UI.icon(kind, 36))
-	title_row.add_child(RUN_UI.label(String(RUN_UI.TYPES[kind]["name"]), SKIN.TYPE_TITLE, SKIN.CREAM, true))
-	detail.add_child(title_row)
-	var copy := RUN_UI.label(String(RUN_UI.TYPES[kind]["copy"]), SKIN.TYPE_SUBHEAD, SKIN.CREAM_DIM)
-	copy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	detail.add_child(copy)
-	RUN_UI.spacer(detail, 6)
-	_run_stats(detail, sess)
-	RUN_UI.spacer(detail, 12)
-	_run_actions = detail
-	if side != null:
-		columns.add_child(side)
-	else:
-		var board := RUN_MAP_VIEW.new()
-		board.name = "RunContextMap"
-		board.reduced_motion = _reduced_motion_enabled()
-		columns.add_child(board)
-		# The context map is read-only; actions on this stop remain the only focus targets.
-		board.configure(sess, false)
-	RUN_UI.divider(_content)
-	_content.add_child(RUN_UI.legend(sess.current_map))
+	_content.add_theme_constant_override("separation", SKIN.SPACE_4)
+	var body := HBoxContainer.new()
+	body.name = "RunStopBody"
+	body.custom_minimum_size.y = RUN_UI.STOP_BODY_HEIGHT + (0.0 if has_footer else SKIN.SPACE_4 + RUN_UI.FOOTER_PRIMARY_HEIGHT)
+	body.add_theme_constant_override("separation", roundi(side_x - PAGE_MARGIN - RUN_UI.STOP_HEADER_WIDTH))
+	_content.add_child(body)
+	var header := VBoxContainer.new()
+	header.name = "RunStopHeader"
+	header.custom_minimum_size.x = RUN_UI.STOP_HEADER_WIDTH
+	header.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	header.add_theme_constant_override("separation", SKIN.SPACE_1)
+	body.add_child(header)
+	header.add_child(RUN_UI.ticket(sess, _run_stats_seen, _reduced_motion_enabled()))
+	_run_stats_seen = RUN_UI.stats_snapshot(sess)
+	RUN_UI.spacer(header, SKIN.SPACE_3)
+	if not kicker.is_empty():
+		header.add_child(RUN_UI.caption(kicker, SKIN.CREAM))
+	header.add_child(RUN_UI.stop_title(title))
+	if not copy.is_empty():
+		var line := SKIN.style_label(Label.new(), SKIN.TYPE_BODY, SKIN.CREAM, true)
+		line.name = "RunStopCopy"
+		line.text = copy
+		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		header.add_child(line)
+	var footer := HBoxContainer.new()
+	footer.name = "RunStopFooter"
+	footer.custom_minimum_size.y = RUN_UI.FOOTER_PRIMARY_HEIGHT
+	footer.add_theme_constant_override("separation", SKIN.SPACE_4)
+	footer.visible = has_footer
+	_content.add_child(footer)
+	return {"header": header, "body": body, "footer": footer}
+
+
+## The act and room a stop sits in, as its kicker says it.
+func _run_kicker(sess: RunSession) -> String:
+	return "RUN · ACT %d · %s" % [sess.current_map.act, String(RUN_UI.ROOMS[sess.current_map.act]).to_upper()]
+
+
+## A stop action in its footer slot: a stampable plate, sized by its role.
+func _run_footer_action(footer: HBoxContainer, text: String, callback: Callable, primary: bool, disabled: bool, node_name: String) -> Button:
+	_run_actions = footer
+	_run_action(text, callback, primary, disabled, node_name)
+	var button := footer.get_child(footer.get_child_count() - 1) as Button
+	RUN_BENCH_SCENE.dress_button(button, primary)
+	RUN_UI.footer_action(button, primary)
+	return button
+
+
+## BACK leads the footer slot on every stop, where the shell keeps it; the
+## focus order still reaches it in the order it was added.
+func _run_footer_back(footer: HBoxContainer) -> Button:
+	var back := _run_footer_action(footer, "BACK", Callable(self, "show_run_board"), false, false, "ActionBack")
+	footer.move_child(back, 0)
+	return back
 
 
 func _run_action(text: String, callback: Callable, primary: bool = false, disabled: bool = false, node_name: String = "") -> void:
@@ -904,32 +941,14 @@ func show_run_offer() -> void:
 	scene.reduced_motion = _reduced_motion_enabled()
 	scene.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_run_backdrop.add_child(scene)
-	var columns := HBoxContainer.new()
-	columns.add_theme_constant_override("separation", 72)
-	_content.add_child(columns)
-	var detail := VBoxContainer.new()
+	var frame := _run_stop_frame(sess, RUN_UI.origin_line(offered), String(offered.get("name", "")), String(offered.get("strength", "")), RUN_OFFER_SCENE.SIDE_X, false)
+	var detail: VBoxContainer = frame["header"]
 	detail.name = "RunOffer"
-	detail.custom_minimum_size.x = 440
-	detail.add_theme_constant_override("separation", 6)
-	columns.add_child(detail)
-	var header := PanelContainer.new()
-	header.name = "OfferChalkboard"
-	header.add_theme_stylebox_override("panel", RUN_VAN_SCENE.header_style())
-	RUN_MATERIALS.finish_panel(header, true)
-	detail.add_child(header)
-	var heading := VBoxContainer.new()
-	heading.add_theme_constant_override("separation", 4)
-	header.add_child(heading)
-	heading.add_child(RUN_UI.caption(RUN_UI.origin_line(offered), SKIN.CREAM))
-	var title := RUN_UI.label(String(offered.get("name", "")), SKIN.TYPE_HEADING, SKIN.CREAM, true)
-	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	heading.add_child(title)
-	heading.add_child(RUN_UI.label(String(offered.get("archetype", "")).to_upper(), SKIN.TYPE_LABEL, SKIN.CREAM, true))
-	var line := RUN_UI.label(String(offered.get("strength", "")))
-	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	heading.add_child(line)
-	_run_stats(heading, sess)
-	RUN_BOARD_SCENE.chalk_labels(heading)
+	var archetype := SKIN.style_label(Label.new(), SKIN.TYPE_LABEL, SKIN.CREAM, true)
+	archetype.text = String(offered.get("archetype", "")).to_upper()
+	detail.add_child(archetype)
+	detail.move_child(archetype, detail.get_node("RunStopTitle").get_index() + 1)
+	RUN_UI.spacer(detail, SKIN.SPACE_2)
 	var card := CarShapeView.new()
 	card.name = "OfferShape"
 	card.plot_bottom_padding = RUN_OFFER_SCENE.SHAPE_BOTTOM_PADDING
@@ -939,16 +958,16 @@ func show_run_offer() -> void:
 	detail.add_child(card)
 	var right := VBoxContainer.new()
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right.add_theme_constant_override("separation", 12)
-	columns.add_child(right)
-	RUN_UI.spacer(right, 330)
+	right.alignment = BoxContainer.ALIGNMENT_END
+	right.add_theme_constant_override("separation", SKIN.SPACE_2)
+	(frame["body"] as HBoxContainer).add_child(right)
 	_run_actions = right
 	if sess.pending_offer_driver.is_empty() and sess.pending_offer_points == 0:
 		# Clean cars (lockups) keep the legacy choice: no chase, no cost.
 		_run_action("DRIVE IT", Callable(self, "_on_legacy_offer_pressed").bind(true), true, false, "ActionTakeOffer")
-		scene.register_control(right.get_child(1) as Button, true)
+		_register_offer_control(scene, true)
 		_run_action("SEND IT HOME", Callable(self, "_on_legacy_offer_pressed").bind(false), false, false, "ActionKeepCar")
-		scene.register_control(right.get_child(2) as Button)
+		_register_offer_control(scene, false)
 	else:
 		if not sess.pending_offer_driver.is_empty():
 			var driver := HBoxContainer.new()
@@ -979,10 +998,18 @@ func show_run_offer() -> void:
 
 func _offer_choice(scene: Control, title: String, copy: String, action: String, node_name: String, primary: bool = false, disabled: bool = false) -> void:
 	_run_action(title, Callable(self, "_on_offer_pressed").bind(action), primary, disabled, node_name)
-	scene.register_control(_run_actions.get_child(_run_actions.get_child_count() - 1) as Button, primary)
-	var label := RUN_UI.label(copy, SKIN.TYPE_LABEL)
+	_register_offer_control(scene, primary)
+	var label := SKIN.style_label(Label.new(), SKIN.TYPE_LABEL, SKIN.CREAM, true)
+	label.text = copy
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_run_actions.add_child(label)
+
+
+## The offer's last added choice, stamped by its scene and sized by its role.
+func _register_offer_control(scene: Control, primary: bool) -> void:
+	var button := _run_actions.get_child(_run_actions.get_child_count() - 1) as Button
+	scene.register_control(button, primary)
+	RUN_UI.footer_action(button, primary)
 
 
 func _on_offer_pressed(action: String) -> void:
@@ -1019,37 +1046,16 @@ func show_run_bench() -> void:
 	scene.reduced_motion = _reduced_motion_enabled()
 	scene.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_run_backdrop.add_child(scene)
-	var columns := HBoxContainer.new()
-	columns.add_theme_constant_override("separation", 76)
-	_content.add_child(columns)
-	var left := VBoxContainer.new()
-	left.custom_minimum_size.x = 520
-	left.add_theme_constant_override("separation", 10)
-	columns.add_child(left)
-	var header := PanelContainer.new()
-	header.name = "BenchChalkboard"
-	header.add_theme_stylebox_override("panel", RUN_VAN_SCENE.header_style())
-	RUN_MATERIALS.finish_panel(header, true)
-	left.add_child(header)
-	var heading := VBoxContainer.new()
-	heading.add_theme_constant_override("separation", 4)
-	header.add_child(heading)
-	heading.add_child(RUN_UI.caption("RUN · ACT %d · %s" % [sess.current_map.act, String(RUN_UI.ROOMS[sess.current_map.act]).to_upper()], SKIN.CREAM))
-	heading.add_child(RUN_UI.label(String(RUN_UI.TYPES["bench"]["name"]), SKIN.TYPE_HEADING, SKIN.CREAM, true))
-	var copy := RUN_UI.label(String(RUN_UI.TYPES["bench"]["copy"]))
-	copy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	heading.add_child(copy)
-	_run_stats(heading, sess)
-	RUN_BOARD_SCENE.chalk_labels(heading)
-	RUN_UI.spacer(left, 228)
+	var frame := _run_stop_frame(sess, _run_kicker(sess), String(RUN_UI.TYPES["bench"]["name"]), String(RUN_UI.TYPES["bench"]["copy"]), RUN_BENCH_SCENE.SIDE_X)
+	var footer: HBoxContainer = frame["footer"]
+	var side := VBoxContainer.new()
+	side.name = "BenchSide"
+	side.add_theme_constant_override("separation", SKIN.SPACE_3)
+	(frame["body"] as HBoxContainer).add_child(side)
 	var empty_parts := sess.parts_held.is_empty()
-	var actions: BoxContainer = VBoxContainer.new() if empty_parts else HBoxContainer.new()
-	actions.add_theme_constant_override("separation", 12)
-	left.add_child(actions)
-	_run_actions = actions
 	var card := RUN_UI.parts_card("YOUR PARTS · FIT ONE" if not empty_parts else "NO PARTS HELD - A PARTS VAN SELLS THEM")
 	card[0].name = "BenchParts"
-	card[0].custom_minimum_size = Vector2(420, 0 if empty_parts else 516)
+	card[0].custom_minimum_size = Vector2(RUN_BENCH_SCENE.SHEET_WIDTH, 0 if empty_parts else RUN_BENCH_SCENE.SHEET_HEIGHT)
 	card[0].size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	var paper := StyleBoxFlat.new()
 	paper.bg_color = Color("d8c89f")
@@ -1062,44 +1068,26 @@ func show_run_bench() -> void:
 	card[0].add_theme_stylebox_override("panel", paper)
 	RUN_MATERIALS.finish_panel(card[0] as PanelContainer)
 	RUN_BOARD_SCENE.ink_labels(card[0])
-	var parts_column := VBoxContainer.new()
-	if empty_parts:
-		parts_column.add_theme_constant_override("separation", 12)
-		columns.add_child(parts_column)
-		parts_column.add_child(card[0])
-	else:
-		columns.add_child(card[0])
-		parts_column.free()
+	side.add_child(card[0])
 	var car_clean := sess.run_state.get_car_wear(sess.current_car_id) == RunState.WEAR_LEVELS[0]
-	_run_action("REPAIR", Callable(self, "_on_bench_repair_pressed"), true, used or car_clean, "BenchRepair")
-	RUN_BENCH_SCENE.dress_button(actions.get_child(0) as Button, true)
+	var repair := _run_footer_action(footer, "REPAIR", Callable(self, "_on_bench_repair_pressed"), true, used or car_clean, "BenchRepair")
 	for index: int in sess.parts_held.size():
 		var part: Dictionary = sess.parts_held[index]
 		var fit := RUN_UI.part_button(part, "FIT %s" % RunParts.part_name(part).to_upper(), used)
 		RUN_BENCH_SCENE.dress_part(fit, part)
 		_add_run_button(card[1], fit, Callable(self, "_on_bench_fit_pressed").bind(index), "BenchFit_%d" % index)
-	_run_action("BACK", Callable(self, "show_run_board"), false, false, "ActionBack")
-	RUN_BENCH_SCENE.dress_button(actions.get_child(1) as Button)
-	var extra_actions: BoxContainer = VBoxContainer.new() if empty_parts else HBoxContainer.new()
-	extra_actions.add_theme_constant_override("separation", 12)
-	extra_actions.visible = not sess.boot_cars.is_empty() or (not used and sess.owned_cars.size() > 1)
-	left.add_child(extra_actions)
-	_run_actions = extra_actions
+	var back := _run_footer_back(footer)
 	if not sess.boot_cars.is_empty():
-		_run_action("BANK THE HAUL", Callable(self, "_on_bench_bank_pressed"), false, used, "BenchBankHaul")
-		RUN_BENCH_SCENE.dress_button(extra_actions.get_child(extra_actions.get_child_count() - 1) as Button)
+		_run_footer_action(footer, "BANK THE HAUL", Callable(self, "_on_bench_bank_pressed"), false, used, "BenchBankHaul")
 	if not used and sess.owned_cars.size() > 1:
 		var spares := RUN_UI.parts_card("SWAP CAR")
 		spares[0].name = "BenchSwapCars"
-		spares[0].custom_minimum_size = Vector2(420, 240 if empty_parts else 516)
+		spares[0].custom_minimum_size = Vector2(RUN_BENCH_SCENE.SHEET_WIDTH, RUN_BENCH_SCENE.SWAP_SHEET_HEIGHT if empty_parts else RUN_BENCH_SCENE.SHEET_HEIGHT)
 		spares[0].size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		spares[0].add_theme_stylebox_override("panel", paper.duplicate())
 		RUN_MATERIALS.finish_panel(spares[0] as PanelContainer)
 		RUN_BOARD_SCENE.ink_labels(spares[0])
-		if empty_parts:
-			parts_column.add_child(spares[0])
-		else:
-			columns.add_child(spares[0])
+		side.add_child(spares[0])
 		spares[0].hide()
 		for vehicle_id: String in sess.owned_cars:
 			if vehicle_id == sess.current_car_id:
@@ -1111,26 +1099,15 @@ func show_run_bench() -> void:
 			choice.custom_minimum_size = Vector2(340, 80)
 			RUN_BENCH_SCENE.dress_button(choice)
 			_add_run_button(spares[1], choice, Callable(self, "_on_bench_swap_pressed").bind(vehicle_id), "BenchSwapCar_%d" % spares[1].get_child_count())
-		_run_action("SWAP CAR", func() -> void:
+		_run_footer_action(footer, "SWAP CAR", func() -> void:
 			card[0].visible = not card[0].visible
 			spares[0].visible = not card[0].visible
 			if spares[0].visible:
 				(spares[1].get_child(0) as Button).grab_focus()
 		, false, false, "BenchSwap")
-		RUN_BENCH_SCENE.dress_button(extra_actions.get_child(extra_actions.get_child_count() - 1) as Button)
-	if empty_parts:
-		actions.reparent(parts_column)
-		extra_actions.reparent(parts_column)
-		for row: BoxContainer in [actions, extra_actions]:
-			for action: Node in row.get_children():
-				var button := action as Button
-				button.custom_minimum_size.y = 64
-				button.add_theme_font_size_override("font_size", SKIN.TYPE_SUBHEAD)
-	var legend := RUN_UI.legend(sess.current_map)
-	RUN_BOARD_SCENE.chalk_labels(legend)
-	legend.draw.connect(func() -> void: SKIN.draw_tape(legend, legend.size * 0.5, legend.size + Vector2(8, 8), 0.0, SKIN.SURFACE_CHALK))
-	_content.add_child(legend)
-	_focus_first()
+	# The bench opens on its repair, or on BACK when there is nothing to repair.
+	_queue_content_entrance()
+	_grab_button_focus_after_layout(back if repair.disabled else repair, _entrance_generation)
 
 
 func show_run_parts_van() -> void:
@@ -1152,38 +1129,12 @@ func show_run_parts_van() -> void:
 	scene.reduced_motion = _reduced_motion_enabled()
 	scene.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_run_backdrop.add_child(scene)
-	var columns := HBoxContainer.new()
-	columns.add_theme_constant_override("separation", 110)
-	_content.add_child(columns)
-	var left := VBoxContainer.new()
-	left.custom_minimum_size.x = 420
-	left.add_theme_constant_override("separation", 10)
-	columns.add_child(left)
-	var header := PanelContainer.new()
-	header.name = "VanChalkboard"
-	header.add_theme_stylebox_override("panel", RUN_VAN_SCENE.header_style())
-	RUN_MATERIALS.finish_panel(header, true)
-	left.add_child(header)
-	var heading := VBoxContainer.new()
-	heading.add_theme_constant_override("separation", 4)
-	header.add_child(heading)
-	heading.add_child(RUN_UI.caption("RUN · ACT %d · %s" % [sess.current_map.act, String(RUN_UI.ROOMS[sess.current_map.act]).to_upper()], SKIN.CREAM))
-	heading.add_child(RUN_UI.label(String(RUN_UI.TYPES["parts_van"]["name"]), SKIN.TYPE_HEADING, SKIN.CREAM, true))
-	var copy := RUN_UI.label(String(RUN_UI.TYPES["parts_van"]["copy"]))
-	copy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	heading.add_child(copy)
-	_run_stats(heading, sess)
-	RUN_BOARD_SCENE.chalk_labels(heading)
-	left.custom_minimum_size.y = RUN_UI.CARD_SIZE.y
-	var action_space := Control.new()
-	action_space.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	action_space.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	left.add_child(action_space)
-	_run_actions = left
+	var frame := _run_stop_frame(sess, _run_kicker(sess), String(RUN_UI.TYPES["parts_van"]["name"]), String(RUN_UI.TYPES["parts_van"]["copy"]), RUN_VAN_SCENE.SIDE_X)
+	var footer: HBoxContainer = frame["footer"]
 	var rack := VBoxContainer.new()
 	rack.add_theme_constant_override("separation", 0)
-	columns.add_child(rack)
-	RUN_UI.spacer(rack, 64)
+	(frame["body"] as HBoxContainer).add_child(rack)
+	RUN_UI.spacer(rack, RUN_VAN_SCENE.RACK_TOP)
 	var card := RUN_UI.parts_card("IN THE VAN · ONE PER VISIT")
 	card[0].name = "VanParts"
 	card[0].custom_minimum_size = Vector2(520, 456)
@@ -1201,20 +1152,10 @@ func show_run_parts_van() -> void:
 		var buy := RUN_UI.part_button(part, "%s · %d POINTS" % [RunParts.part_name(part).to_upper(), cost], bought or sess.run_points < cost)
 		scene.register_pack(buy, part)
 		_add_run_button(card[1], buy, Callable(self, "_on_van_buy_pressed").bind(String(part["part"])), "VanBuy_" + String(part["part"]))
-	var consumables := HBoxContainer.new()
-	consumables.add_theme_constant_override("separation", 12)
-	left.add_child(consumables)
 	for offer: Dictionary in sess.van_offer_consumables():
 		var item := String(offer["item"])
-		var buy := RUN_UI.action("%s · %d POINTS" % [item.to_upper(), int(offer["price"])], false, sess.run_points < int(offer["price"]))
-		RUN_BENCH_SCENE.dress_button(buy)
-		_add_run_button(consumables, buy, Callable(self, "_on_van_consumable_pressed").bind(item), "VanBuy_" + item)
-	_run_action("BACK", Callable(self, "show_run_board"), false, false, "ActionBack")
-	RUN_BENCH_SCENE.dress_button(left.get_child(left.get_child_count() - 1) as Button)
-	var legend := RUN_UI.legend(sess.current_map)
-	RUN_BOARD_SCENE.chalk_labels(legend)
-	legend.draw.connect(func() -> void: SKIN.draw_tape(legend, legend.size * 0.5, legend.size + Vector2(8, 8), 0.0, SKIN.SURFACE_CHALK))
-	_content.add_child(legend)
+		_run_footer_action(footer, "%s · %d POINTS" % [item.to_upper(), int(offer["price"])], Callable(self, "_on_van_consumable_pressed").bind(item), false, sess.run_points < int(offer["price"]), "VanBuy_" + item)
+	_run_footer_back(footer)
 	# Rescue takes priority over parts; BACK stays last in the focus order.
 	_queue_content_entrance()
 	_grab_button_focus_after_layout(_button_focus_chain[0], _entrance_generation)
@@ -1239,52 +1180,18 @@ func show_run_lockup() -> void:
 	scene.already_open = sess.lockup_used
 	scene.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_run_backdrop.add_child(scene)
-	var columns := HBoxContainer.new()
-	columns.add_theme_constant_override("separation", 110)
-	_content.add_child(columns)
-	var left := VBoxContainer.new()
-	left.custom_minimum_size = Vector2(420, RUN_LOCKUP_SCENE.UI_COLUMN_HEIGHT)
-	left.add_theme_constant_override("separation", 10)
-	columns.add_child(left)
-	var header := PanelContainer.new()
-	header.name = "LockupChalkboard"
-	header.add_theme_stylebox_override("panel", RUN_VAN_SCENE.header_style())
-	RUN_MATERIALS.finish_panel(header, true)
-	left.add_child(header)
-	var heading := VBoxContainer.new()
-	heading.add_theme_constant_override("separation", 4)
-	header.add_child(heading)
-	heading.add_child(RUN_UI.caption("RUN · ACT %d · %s" % [sess.current_map.act, String(RUN_UI.ROOMS[sess.current_map.act]).to_upper()], SKIN.CREAM))
-	heading.add_child(RUN_UI.label(String(RUN_UI.TYPES["lockup"]["name"]), SKIN.TYPE_HEADING, SKIN.CREAM, true))
-	var copy := RUN_UI.label(String(RUN_UI.TYPES["lockup"]["copy"]))
-	copy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	heading.add_child(copy)
-	_run_stats(heading, sess)
-	RUN_BOARD_SCENE.chalk_labels(heading)
-	var action_space := Control.new()
-	action_space.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	action_space.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	left.add_child(action_space)
-	var actions := HBoxContainer.new()
-	actions.add_theme_constant_override("separation", 12)
-	left.add_child(actions)
-	_run_actions = actions
+	var frame := _run_stop_frame(sess, _run_kicker(sess), String(RUN_UI.TYPES["lockup"]["name"]), String(RUN_UI.TYPES["lockup"]["copy"]), RUN_LOCKUP_SCENE.SIDE_X)
+	var footer: HBoxContainer = frame["footer"]
 	var context := RUN_MAP_VIEW.new()
 	context.name = "RunContextMap"
 	context.reduced_motion = _reduced_motion_enabled()
-	columns.add_child(context)
+	(frame["body"] as HBoxContainer).add_child(context)
 	context.configure(sess, false)
 	context.hide_route_visuals()
-	_run_action("LOCKUP OPEN" if sess.lockup_used else "OPEN LOCKUP", Callable(self, "_on_lockup_open_pressed"), true, sess.lockup_used, "LockupOpen")
-	RUN_BENCH_SCENE.dress_button(actions.get_child(0) as Button, true)
-	_run_action("BACK", Callable(self, "show_run_board"), false, false, "ActionBack")
-	RUN_BENCH_SCENE.dress_button(actions.get_child(1) as Button)
-	RUN_UI.spacer(_content, RUN_LOCKUP_SCENE.LEGEND_SPACER)
-	var legend := RUN_UI.legend(sess.current_map)
-	RUN_BOARD_SCENE.chalk_labels(legend)
-	legend.draw.connect(func() -> void: SKIN.draw_tape(legend, legend.size * 0.5, legend.size + Vector2(8, 8), 0.0, SKIN.SURFACE_CHALK))
-	_content.add_child(legend)
-	_focus_first()
+	_run_footer_action(footer, "LOCKUP OPEN" if sess.lockup_used else "OPEN LOCKUP", Callable(self, "_on_lockup_open_pressed"), true, sess.lockup_used, "LockupOpen")
+	_run_footer_back(footer)
+	_queue_content_entrance()
+	_grab_button_focus_after_layout(_button_focus_chain[0], _entrance_generation)
 
 
 func show_run_errand() -> void:
@@ -1305,35 +1212,13 @@ func show_run_errand() -> void:
 	scene.reduced_motion = _reduced_motion_enabled()
 	scene.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_run_backdrop.add_child(scene)
-	var columns := HBoxContainer.new()
-	columns.add_theme_constant_override("separation", 110)
-	_content.add_child(columns)
-	var left := VBoxContainer.new()
-	left.custom_minimum_size = Vector2(420, RUN_ERRAND_SCENE.UI_COLUMN_HEIGHT)
-	left.add_theme_constant_override("separation", 10)
-	columns.add_child(left)
-	var header := PanelContainer.new()
-	header.name = "ErrandChalkboard"
-	header.add_theme_stylebox_override("panel", RUN_VAN_SCENE.header_style())
-	RUN_MATERIALS.finish_panel(header, true)
-	left.add_child(header)
-	var heading := VBoxContainer.new()
-	heading.add_theme_constant_override("separation", 4)
-	header.add_child(heading)
-	heading.add_child(RUN_UI.caption("RUN · ACT %d · %s" % [sess.current_map.act, String(RUN_UI.ROOMS[sess.current_map.act]).to_upper()], SKIN.CREAM))
-	heading.add_child(RUN_UI.label(String(RUN_UI.TYPES["errand"]["name"]), SKIN.TYPE_HEADING, SKIN.CREAM, true))
-	_run_stats(heading, sess)
-	RUN_BOARD_SCENE.chalk_labels(heading)
-	var action_space := Control.new()
-	action_space.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	action_space.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	left.add_child(action_space)
-	var back_row := HBoxContainer.new()
-	left.add_child(back_row)
+	# The errand's copy is written on its note.
+	var frame := _run_stop_frame(sess, _run_kicker(sess), String(RUN_UI.TYPES["errand"]["name"]), "", RUN_ERRAND_SCENE.SIDE_X)
+	var footer: HBoxContainer = frame["footer"]
 	var context := RUN_MAP_VIEW.new()
 	context.name = "RunContextMap"
 	context.reduced_motion = _reduced_motion_enabled()
-	columns.add_child(context)
+	(frame["body"] as HBoxContainer).add_child(context)
 	context.configure(sess, false)
 	context.hide_route_visuals()
 	var request := RUN_ERRAND_SCENE.request_for_node(sess, sess.current_node_id)
@@ -1360,13 +1245,7 @@ func show_run_errand() -> void:
 	scene.register_choice(slips.get_node("ErrandPay") as Button, 0)
 	_run_action("TAKE A TUNE-UP", Callable(self, "_on_errand_choice_pressed").bind(1), false, car_clean, "ErrandTuneUp")
 	scene.register_choice(slips.get_node("ErrandTuneUp") as Button, 1)
-	_run_actions = back_row
-	_run_action("BACK", Callable(self, "show_run_board"), false, false, "ActionBack")
-	RUN_BENCH_SCENE.dress_button(back_row.get_child(0) as Button)
-	var legend := RUN_UI.legend(sess.current_map)
-	RUN_BOARD_SCENE.chalk_labels(legend)
-	legend.draw.connect(func() -> void: SKIN.draw_tape(legend, legend.size * 0.5, legend.size + Vector2(8, 8), 0.0, SKIN.SURFACE_CHALK))
-	_content.add_child(legend)
+	_run_footer_back(footer)
 	_queue_content_entrance()
 	_grab_button_focus_after_layout(_button_focus_chain[0], _entrance_generation)
 
@@ -1382,10 +1261,17 @@ func _on_bench_repair_pressed() -> void:
 		return
 	var new_wear := sess.run_state.get_car_wear(sess.current_car_id)
 	if await _finish_bench_confirmation(&"repair", "BenchRepair") and is_instance_valid(_run_stop_card):
-		var acknowledgement := SKIN.style_tape(RUN_UI.label("REPAIRED - %s -> %s" % [old_wear.to_upper(), new_wear.to_upper()]), SKIN.CREAM, SKIN.TYPE_CAPTION)
-		acknowledgement.name = "BenchRepairAcknowledgement"
-		_run_stop_card.add_child(acknowledgement)
-		_run_stop_card.move_child(acknowledgement, 0)
+		_add_run_acknowledgement("BenchRepairAcknowledgement", "REPAIRED - %s -> %s" % [old_wear.to_upper(), new_wear.to_upper()])
+
+
+## What a finished stop did, as a tape heading the board's stop card until the
+## card is redrawn.
+func _add_run_acknowledgement(node_name: String, text: String) -> Label:
+	var acknowledgement := SKIN.style_tape(RUN_UI.label(text), SKIN.CREAM, SKIN.TYPE_CAPTION)
+	acknowledgement.name = node_name
+	_run_stop_card.add_child(acknowledgement)
+	_run_stop_card.move_child(acknowledgement, 0)
+	return acknowledgement
 
 
 func _on_bench_bank_pressed() -> void:
@@ -1509,23 +1395,10 @@ func _show_errand_acknowledgement(choice: int) -> void:
 		RunSession.ErrandChoice.TUNE_UP: "TUNE-UP",
 		RunSession.ErrandChoice.TOW: "TOW",
 	}
-	if not is_instance_valid(_run_board):
+	if not is_instance_valid(_run_stop_card):
 		return
-	var state_labels := _run_board.get_node_or_null("RunStateLabels") as VBoxContainer
-	if state_labels == null:
-		state_labels = VBoxContainer.new()
-		state_labels.name = "RunStateLabels"
-		state_labels.position = RUN_STATE_POSITION
-		state_labels.custom_minimum_size.x = RUN_STATE_WIDTH
-		state_labels.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_run_board.add_child(state_labels)
-	var acknowledgement := RUN_UI.label("ERRAND DONE - " + String(resolutions[choice]), SKIN.TYPE_CAPTION)
-	acknowledgement.name = "ErrandAcknowledgement"
-	acknowledgement.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	acknowledgement.add_theme_stylebox_override("normal", RUN_BOARD_SCENE.label_tape())
-	state_labels.add_child(acknowledgement)
+	var acknowledgement := _add_run_acknowledgement("ErrandAcknowledgement", "ERRAND DONE - " + String(resolutions[choice]))
 	var dismiss := acknowledgement.queue_free
-	_run_board.stop_selected.connect(dismiss.unbind(1), CONNECT_ONE_SHOT)
 	for action: Node in _content.find_children("*", "Button", true, false):
 		(action as Button).pressed.connect(dismiss, CONNECT_ONE_SHOT)
 

@@ -8,7 +8,7 @@ extends SceneTree
 ## discovery, quick_race, quick_strip, settings, driver, map, briefing, ending,
 ## save_error, loading, hud, results, results_unsaved, night_won, night_lost,
 ## driving_intro.
-## State fixtures: offer_no_spare, board_hauling, board_towed.
+## State fixtures: offer_no_spare, board_hauling, board_towed, board_tapes.
 ## Optional PC_SHOT_CROP="x,y,w,h" crops the capture for close review.
 ## PC_SHOT_TRANSITION=1 freezes the screen wipe or results stamp at its midpoint.
 
@@ -80,7 +80,7 @@ func _run() -> void:
 		shell.call("show_run_board")
 	elif shot == "discovery":
 		shell.call("show_discovery")
-	elif shot in ["offer", "offer_no_spare", "board_hauling"]:
+	elif shot in ["offer", "offer_no_spare", "board_hauling", "board_tapes"]:
 		var offered := false
 		for attempt in 12:
 			var night: RunSession = app.call("start_run", 1827000 + attempt * 31) as RunSession
@@ -98,11 +98,15 @@ func _run() -> void:
 				for roster: Dictionary in act.values():
 					for opponent: Dictionary in roster["opponents"]:
 						opponent["vehicle_id"] = night.pending_offer_driver["vehicle_id"]
-		elif shot == "board_hauling":
+		elif shot in ["board_hauling", "board_tapes"]:
 			if not bool(app.call("run_race_it_now")):
 				_fail("hot offer refused")
 				return
+			if shot == "board_tapes":
+				night.towed_to_bench = true
 		shell.call("show_run_board")
+		if shot == "board_tapes":
+			shell.call("_show_errand_acknowledgement", RunSession.ErrandChoice.PAY)
 	elif shot == "garage":
 		shell.call("show_vehicle_select", "", true)
 	elif shot == "garage_won":

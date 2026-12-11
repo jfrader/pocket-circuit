@@ -8,7 +8,8 @@ const UI := preload("res://scripts/ui/run_ui.gd")
 const NOTEPAD := preload("res://assets/textures/ground_dressing/office_notepad_page.png")
 const ENVELOPES := preload("res://assets/textures/ground_dressing/office_envelope_stack.png")
 const REFERENCE_SIZE := Vector2(1280, 720)
-const UI_COLUMN_HEIGHT := 572.0
+## The request slips line up with the clipboard.
+const SIDE_X := 578.0
 const STAMP_TIME := 0.32
 const FADE_TIME := 0.18
 const NOTE_ORIGIN := Vector2(255, 430)

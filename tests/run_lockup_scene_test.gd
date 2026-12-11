@@ -84,8 +84,10 @@ func _run() -> void:
 			var painted: Rect2 = car.get_global_transform() * local_paint
 			var ratio := scene.size / SCENE.REFERENCE_SIZE
 			var sill: Rect2 = scene.get_global_transform() * Rect2(SCENE.SILL_RECT.position * ratio, SCENE.SILL_RECT.size * ratio)
-			var legend := shell.find_child("RunLegend", true, false) as Control
-			if not _expect(painted.position.y >= sill.end.y + 4 and painted.end.y <= legend.get_global_rect().position.y - 6, "completed car is wholly beyond the sill with clearance above the legend"):
+			var clear_of_footer := true
+			for action: Node in shell.find_child("RunStopFooter", true, false).get_children():
+				clear_of_footer = clear_of_footer and not painted.intersects((action as Control).get_global_rect())
+			if not _expect(painted.position.y >= sill.end.y + 4 and painted.end.y <= root.get_visible_rect().end.y and clear_of_footer and shell.find_child("RunLegend", true, false) == null, "completed car is wholly beyond the sill, inside the viewport and clear of the footer's actions"):
 				return
 			var shadow := scene.get_node("LockupCarShadow") as TextureRect
 			if not _expect((shadow.position + shadow.size * 0.5 - car.position - car.size * 0.5).is_equal_approx(SCENE.CAR_SHADOW_OFFSET * ratio) and shadow.size.y < car.size.y, "rolled-out car keeps a tight shadow directly beneath its tabletop footprint"):
@@ -100,9 +102,13 @@ func _run() -> void:
 			return
 		shell.call("show_run_lockup")
 		await process_frame
+		await process_frame
 		if not _expect((shell.find_child("LockupOpen", true, false) as Button).disabled, "used lockup offers no second opening"):
 			return
-	print("RUN_LOCKUP_SCENE_TEST PASS door=sliding padlock=spring chain=present car=hero rollout=clear_sill offer=preserved reduced_motion=fade_only")
+		var reopened_focus := root.gui_get_focus_owner() as Button
+		if not _expect(reopened_focus != null and not reopened_focus.disabled and reopened_focus.is_visible_in_tree() and reopened_focus == shell.find_child("ActionBack", true, false), "a used lockup opens on its enabled BACK"):
+			return
+	print("RUN_LOCKUP_SCENE_TEST PASS door=sliding padlock=spring chain=present car=hero rollout=clear_sill offer=preserved reopen_focus=back reduced_motion=fade_only")
 	quit(0)
 
 

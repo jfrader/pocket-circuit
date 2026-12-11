@@ -11,8 +11,8 @@ const SILL_RECT := Rect2(612, 437, 512, 22)
 const PAINT_CAN_RECT := Rect2(365, 360, 130, 150)
 const PAINT_CAN_SHADOW_RECT := Rect2(396, 473, 68, 14)
 const CAR_SHADOW_OFFSET := Vector2(2, 3)
-const LEGEND_SPACER := 6.0
-const UI_COLUMN_HEIGHT := 572.0
+## The stop's column lines up with the lockup's frame.
+const SIDE_X := 578.0
 const LOCK_CENTER := Vector2(865, 328)
 const PARKED_CENTER := Vector2(865, 352)
 const EXIT_CENTER := Vector2(865, 544)

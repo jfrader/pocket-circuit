@@ -4,6 +4,7 @@ const WALK := preload("res://tests/support/run_walk.gd")
 const MATERIALS := preload("res://scripts/ui/run_scene_materials.gd")
 const SCENE := preload("res://scripts/ui/run_offer_scene.gd")
 const UI := preload("res://scripts/ui/run_ui.gd")
+const SKIN := preload("res://scripts/ui/motorsport_skin.gd")
 
 
 func _initialize() -> void:
@@ -50,13 +51,27 @@ func _run() -> void:
 			return
 		if not _expect(root.gui_get_focus_owner() == take and take.get_node(take.focus_neighbor_bottom) == ahead and ahead.get_node(ahead.focus_neighbor_bottom) == keep and keep.get_node(keep.focus_neighbor_top) == ahead, "original first and directional focus are preserved across the three choices"):
 			return
+		if not _expect(take.size.y >= UI.FOOTER_PRIMARY_HEIGHT and take.get_global_rect().get_area() > ahead.get_global_rect().get_area() and take.get_global_rect().get_area() > keep.get_global_rect().get_area() and ahead.size.y >= UI.FOOTER_HEIGHT and keep.get_theme_color("font_color") == SKIN.INK and ahead.get_theme_color("font_color") == SKIN.INK, "the primary choice is the largest control and unfocused choices keep ink text"):
+			return
+		if not _expect(shell.find_child("RunLegend", true, false) == null and CarShapeView.CAPTION_FONT_SIZE >= SKIN.TYPE_CAPTION and CarShapeView.AXIS_FONT_SIZE >= SKIN.TYPE_CAPTION, "the offer draws no legend and its radar type stays on the skin's scale"):
+			return
 		var local := Rect2(Vector2.ZERO, card.size)
 		var geometry := CarShapeView.header_geometry(local, card.label)
 		var plot := CarShapeView.plot_geometry(local, card.plot_bottom_padding)
-		var lowest := (plot["center"] as Vector2).y + float(plot["radius"]) + CarShapeView.AXIS_LABEL_GAP + CarShapeView.DELTA_BASELINE + ThemeDB.fallback_font.get_descent(CarShapeView.AXIS_FONT_SIZE)
-		var default_plot := CarShapeView.plot_geometry(local)
-		if not _expect(card.size.y == SCENE.SHAPE_SIZE.y and lowest <= card.size.y - SCENE.SHAPE_BOTTOM_PADDING + 0.01 and is_equal_approx((plot["center"] as Vector2).y - float(plot["radius"]), (default_plot["center"] as Vector2).y - float(default_plot["radius"])), "radar signed values keep bottom padding without growing card bounds or crowding the heading"):
-			return
+		var blocks: Array[Rect2] = []
+		for index in CarProfile.AXES.size():
+			blocks.append(CarShapeView.axis_block(plot["center"], float(plot["radius"]), index))
+		var inner := local.grow(-CarShapeView.EDGE_INSET)
+		inner.end.y = local.end.y - SCENE.SHAPE_BOTTOM_PADDING
+		for index in blocks.size():
+			var block := blocks[index]
+			if not _expect(card.size.y == SCENE.SHAPE_SIZE.y and inner.encloses(block) and not block.intersects(geometry["tape_bounds"]), "radar axis %d's name and delta stay inside the card, above its bottom padding and clear of the heading" % index):
+				return
+			var nearest := (plot["center"] as Vector2).clamp(block.position, block.end)
+			if not _expect(nearest.distance_to(plot["center"]) >= float(plot["radius"]), "radar axis %d's name and delta stay outside the plot" % index):
+				return
+			if not _expect(not block.intersects(blocks[(index + 1) % blocks.size()]), "radar axis %d's block does not touch its neighbour" % index):
+				return
 		if not _expect(local.encloses(geometry["text_bounds"]) and local.encloses(geometry["tape_bounds"]) and card.get_global_rect().end.y <= root.get_visible_rect().end.y and not card.get_global_rect().intersects(take.get_global_rect()), "unaltered shape-card heading stays readable inside its bounds and clear of controls"):
 			return
 		if not _expect(hero.scale.is_equal_approx(scene.size / SCENE.REFERENCE_SIZE) and is_zero_approx(hero.rotation) and keep.get_global_rect().end.y <= root.get_visible_rect().end.y, "reveal settles and controls remain in viewport"):

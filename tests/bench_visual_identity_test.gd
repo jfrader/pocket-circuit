@@ -5,6 +5,8 @@ const IDENTITIES := preload("res://scripts/presentation/procedural_identity_libr
 const BENCH := preload("res://scripts/ui/run_bench_scene.gd")
 const BOARD := preload("res://scripts/ui/run_board_scene.gd")
 const MATERIALS := preload("res://scripts/ui/run_scene_materials.gd")
+const RUN_UI := preload("res://scripts/ui/run_ui.gd")
+const SKIN := preload("res://scripts/ui/motorsport_skin.gd")
 
 
 func _initialize() -> void:
@@ -43,12 +45,17 @@ func _run() -> void:
 		var sheet := shell.find_child("BenchParts", true, false) as Control
 		var note := sheet.get_child(0).get_child(0) as Label
 		var repair := shell.find_child("BenchRepair", true, false) as Button
-		if not _expect(note.text == "NO PARTS HELD - A PARTS VAN SELLS THEM" and sheet.size.y < 100 and repair.size.y >= 64 and repair.get_theme_font_size("font_size") >= 20, "empty parts sheet becomes a compact note with prominent actions"):
+		if not _expect(note.text == "NO PARTS HELD - A PARTS VAN SELLS THEM" and sheet.size.y < 100 and repair.size.y >= RUN_UI.FOOTER_PRIMARY_HEIGHT and repair.get_theme_font_size("font_size") >= SKIN.TYPE_SUBHEAD, "empty parts sheet becomes a compact note beside a prominent repair"):
 			return
-		for action_name: String in ["BenchBankHaul", "BenchSwap"]:
+		for action_name: String in ["BenchBankHaul", "BenchSwap", "ActionBack"]:
 			var action := shell.find_child(action_name, true, false) as Button
-			if not _expect(action != null and not action.disabled and action.size.y >= 64 and action.get_global_rect().end.y <= root.get_visible_rect().end.y, "empty bench promotes available bank and swap actions within the viewport"):
+			if not _expect(action != null and not action.disabled and action.size.y >= RUN_UI.FOOTER_HEIGHT and action.get_parent() == repair.get_parent() and action.get_global_rect().get_area() < repair.get_global_rect().get_area() and root.get_visible_rect().encloses(action.get_global_rect()), "bank, swap and BACK share repair's footer slot, smaller than repair and within the viewport"):
 				return
+		if not _expect(root.get_visible_rect().encloses(repair.get_global_rect()) and repair.get_parent().get_child_count() == 4, "REPAIR, BANK, SWAP and BACK all sit inside the 1280 px screen"):
+			return
+		var title := shell.find_child("RunStopTitle", true, false) as Label
+		if not _expect(title != null and title.get_theme_font_size("font_size") == 40, "the bench's stop title is 40 px"):
+			return
 		(shell.find_child("BenchSwap", true, false) as Button).pressed.emit()
 		await process_frame
 		if not _expect(not sheet.visible and (shell.find_child("ActionBack", true, false) as Button).is_visible_in_tree(), "swap choices do not hide the bench navigation"):
