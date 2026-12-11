@@ -2,6 +2,8 @@ extends SceneTree
 
 const APP_SHELL_SCRIPT := preload("res://scripts/ui/app_shell.gd")
 const GENERATED_CIRCUITS := preload("res://scripts/race/generated_circuit_identity.gd")
+const SKIN := preload("res://scripts/ui/motorsport_skin.gd")
+const CATALOG := preload("res://data/championship/catalog.gd")
 
 class TestApp extends Node:
 	var save_read_only := false
@@ -10,6 +12,8 @@ class TestApp extends Node:
 	var mastery_event := ""
 	var mastery_vehicle := ""
 	var mastery_calibrating := false
+	var active_run: RunSession = null
+	var run_calls: Array[String] = []
 	var save_data := {
 		"best_event_finishes": {
 			"kitchen_crumb_rush": 1,
@@ -62,7 +66,18 @@ class TestApp extends Node:
 		return championship_progress
 
 	func current_run_session() -> RunSession:
+		return active_run
+
+	func abandon_run() -> void:
+		run_calls.append("abandon_run")
+		active_run = null
+
+	func start_new_run() -> RunSession:
+		run_calls.append("start_new_run")
 		return null
+
+	func run_board_session() -> RunSession:
+		return active_run
 
 	func quick_race_roster() -> Array[String]:
 		return preload("res://data/championship/catalog.gd").quick_race_vehicle_ids()
@@ -263,6 +278,39 @@ func _run_test() -> void:
 		push_error("APP_SHELL_FOCUS_TEST FAIL: Down should move between rows instead of snaking across siblings")
 		quit(1)
 		return
+	app.active_run = RunSession.create(424242)
+	shell.call("show_title")
+	await process_frame
+	await process_frame
+	focus_owner = root.get_viewport().gui_get_focus_owner()
+	var new_run := shell.find_child("TitleNewRun", true, false) as Button
+	if focus_owner == null or focus_owner.get("text") != "CONTINUE" or new_run == null or new_run.text != "NEW RUN" or (focus_owner as Button).focus_neighbor_right != (focus_owner as Button).get_path_to(new_run) or (focus_owner.get_node((focus_owner as Button).focus_neighbor_bottom) as Button).text != "CHAMPIONSHIP":
+		push_error("APP_SHELL_FOCUS_TEST FAIL: an active run puts CONTINUE on the primary plate with NEW RUN beside it, above the action rows")
+		quit(1)
+		return
+	new_run.grab_focus()
+	new_run.pressed.emit()
+	await process_frame
+	var keep_driving := shell.find_child("ActionKeepDriving", true, false) as Button
+	if keep_driving == null or root.get_viewport().gui_get_focus_owner() != keep_driving or not app.run_calls.is_empty():
+		push_error("APP_SHELL_FOCUS_TEST FAIL: NEW RUN over an active run must ask before the night ends")
+		quit(1)
+		return
+	keep_driving.pressed.emit()
+	await process_frame
+	if shell.find_child("AbandonConfirm", true, false) != null or root.get_viewport().gui_get_focus_owner() != new_run or not app.run_calls.is_empty():
+		push_error("APP_SHELL_FOCUS_TEST FAIL: keeping the night closes the question and returns focus to NEW RUN")
+		quit(1)
+		return
+	new_run.pressed.emit()
+	await process_frame
+	(shell.find_child("ActionConfirmAbandon", true, false) as Button).pressed.emit()
+	await process_frame
+	if app.run_calls != ["abandon_run", "start_new_run"] or String(shell.get("_screen")) != "run_board":
+		push_error("APP_SHELL_FOCUS_TEST FAIL: confirming NEW RUN ends the night, then starts the next on the run board (calls=%s)" % [app.run_calls])
+		quit(1)
+		return
+	app.active_run = null
 	app.save_read_only = true
 	app.championship_progress = false
 	shell.call("show_title")
@@ -286,6 +334,12 @@ func _run_test() -> void:
 	focus_owner = root.get_viewport().gui_get_focus_owner()
 	if focus_owner == null or focus_owner.get("text") != "PLAY":
 		push_error("APP_SHELL_FOCUS_TEST FAIL: Quick Race should open with PLAY focused for a one-click start")
+		quit(1)
+		return
+	var aside := shell.get("_aside") as Control
+	var route_preview := shell.find_child("CircuitRoutePreview", true, false) as Control
+	if not aside.is_visible_in_tree() or route_preview == null or not aside.is_ancestor_of(route_preview) or (shell.get("_stage") as Control).visible:
+		push_error("APP_SHELL_FOCUS_TEST FAIL: Quick Race shows its real route in the right column, not the championship art")
 		quit(1)
 		return
 	var difficulty_picker := shell.find_child("Difficulty", true, false) as OptionButton
@@ -432,6 +486,17 @@ func _run_test() -> void:
 			push_error("APP_SHELL_FOCUS_TEST FAIL: %s must fit inside the fixed viewport (content=%.1f scroll=%.1f footer_bottom=%.1f viewport_bottom=%.1f)" % [String(shell.get("_screen")), content.size.y if content else -1.0, scroll.size.y, footer_bottom, viewport_bottom])
 			quit(1)
 			return
+		for node: Node in shell.find_children("*", "Label", true, false):
+			var label := node as Label
+			if label.is_visible_in_tree() and not label.text.is_empty() and label.get_theme_font_size("font_size") < SKIN.TYPE_CAPTION:
+				push_error("APP_SHELL_FOCUS_TEST FAIL: %s sets '%s' at %d px, under the %d px caption floor" % [String(shell.get("_screen")), label.text, label.get_theme_font_size("font_size"), SKIN.TYPE_CAPTION])
+				quit(1)
+				return
+	var standings := shell.find_child("EndingStandings", true, false) as Control
+	if standings == null or standings.get_child_count() != CATALOG.EVENTS.size() + 1:
+		push_error("APP_SHELL_FOCUS_TEST FAIL: the ending lists every championship event under a header row")
+		quit(1)
+		return
 	root.remove_child(shell)
 	root.remove_child(app)
 	shell.free()

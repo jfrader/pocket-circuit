@@ -165,6 +165,10 @@ func _run_test() -> void:
 	ui.configure(app)
 	app.set("_shell", ui)
 	var writes_before_preview := store.save_count
+	ui.show_driver()
+	var records := ui.find_child("DriverRecords", true, false) as GridContainer
+	if not _expect(records != null and records.get_child_count() == ui.call("_driver_records", app.call("get_save_data")).size() * 2 and records.is_visible_in_tree(), "the driver screen shows the driver's records beside the portrait"):
+		return
 	for back_path in ["button", "cancel"]:
 		ui.show_driver()
 		ui.set("_preview_avatar_seed", CANDIDATE_SEED + 1)
