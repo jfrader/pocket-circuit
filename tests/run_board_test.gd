@@ -7,6 +7,7 @@ const SAVE_STORE := preload("res://scripts/persistence/save_store.gd")
 const RUN_UI := preload("res://scripts/ui/run_ui.gd")
 const RUN_WALK := preload("res://tests/support/run_walk.gd")
 const RUN_MAP_VIEW := preload("res://scripts/ui/run_map_view.gd")
+const SKIN := preload("res://scripts/ui/motorsport_skin.gd")
 
 var _failed := false
 
@@ -146,12 +147,16 @@ func _run_test() -> void:
 	go = shell.find_child("RunGo", true, false) as Button
 	if not _expect(sess.current_node_id == standing and board.call("selected_id") == far_id and go.disabled and go.focus_mode == Control.FOCUS_NONE and _has_label(shell, "OUT OF REACH"), "picking an out-of-reach stop shows it and offers no way there"):
 		return
+	var out_of_reach_ink := (shell.find_child("RunStopState", true, false) as Label).get_theme_color("font_color")
 	var target_id := String(children[children.size() - 1]["id"])
 	var button := board.get_node_or_null("Node_" + target_id.replace("_", "-")) as Button
 	button.pressed.emit()
 	await _settle_travel()
 	var target_kind := String(sess.current_map.get_node(target_id)["type"])
 	if not _expect(sess.current_node_id == standing and board.call("selected_id") == target_id and _has_label(shell, String(RUN_UI.TYPES[target_kind]["name"])), "picking a reachable stop shows it without going"):
+		return
+	var reachable_ink := (shell.find_child("RunStopState", true, false) as Label).get_theme_color("font_color")
+	if not _expect(reachable_ink == SKIN.ACCENT_ON_CARD and out_of_reach_ink != reachable_ink, "a reachable stop's state caption takes the accent ink; an out-of-reach one stays quiet"):
 		return
 	# Focus travel is an explicit pick; the next activation may confirm it.
 	var confirmed: Array[String] = []

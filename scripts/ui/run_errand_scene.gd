@@ -13,7 +13,7 @@ const STAMP_TIME := 0.32
 const FADE_TIME := 0.18
 const NOTE_ORIGIN := Vector2(255, 430)
 const NOTE_ANGLE := -0.1
-const DISABLED_INK := Color("807b68")
+const DISABLED_INK := SKIN.DISABLED_INK
 const TASKS: Array[String] = [
 	"DELIVER A PART TO THE NEXT ROOM",
 	"RECOVER A CAR FROM THE SILL",
@@ -59,7 +59,7 @@ func _ready() -> void:
 	_paper_art = _trimmed(NOTEPAD)
 	_envelope_art = _trimmed(ENVELOPES)
 	_note = _painter("ErrandNote", _draw_note)
-	_message = UI.label(String(UI.TYPES["errand"]["copy"]), 16, SKIN.INK)
+	_message = UI.label(String(UI.TYPES["errand"]["copy"]), SKIN.TYPE_BODY, SKIN.INK)
 	_message.name = "ErrandMessage"
 	_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_message.mouse_filter = Control.MOUSE_FILTER_IGNORE

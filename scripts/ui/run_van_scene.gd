@@ -142,7 +142,7 @@ func confirm(button: Button) -> float:
 
 static func header_style() -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color("26362f")
+	style.bg_color = SKIN.SURFACE_CHALK
 	style.border_color = Color("806446")
 	style.set_border_width_all(5)
 	style.set_content_margin_all(14)

@@ -356,7 +356,7 @@ func show_run_board() -> void:
 	board.reduced_motion = _reduced_motion_enabled()
 	left.add_child(board)
 	if not night_over:
-		var instructions := RUN_UI.label(RUN_UI.BOARD_CONTROLS, 11, RUN_BOARD_SCENE.CHALK_CAPTION)
+		var instructions := RUN_UI.label(RUN_UI.BOARD_CONTROLS, SKIN.TYPE_CAPTION, RUN_BOARD_SCENE.CHALK_CAPTION)
 		instructions.add_theme_stylebox_override("normal", RUN_BOARD_SCENE.label_tape())
 		left.add_child(instructions)
 		board.focus_changed.connect(tabletop.set_focus)
@@ -398,7 +398,7 @@ func show_run_board() -> void:
 	var chalk_content := VBoxContainer.new()
 	chalk_content.add_theme_constant_override("separation", 6)
 	chalk_inset.add_child(chalk_content)
-	var act_label := RUN_UI.label("THE RUN · ACT %d / %d · %s" % [sess.current_map.act, RunSession.FINAL_ACT, String(RUN_UI.ROOMS[sess.current_map.act]).to_upper()], 12, SKIN.CREAM, true)
+	var act_label := RUN_UI.caption("THE RUN · ACT %d / %d · %s" % [sess.current_map.act, RunSession.FINAL_ACT, String(RUN_UI.ROOMS[sess.current_map.act]).to_upper()], SKIN.CREAM)
 	if not night_over:
 		act_label.name = "RunMetadata"
 		act_label.text = "THE RUN · ACT %d / %d\n%s" % [sess.current_map.act, RunSession.FINAL_ACT, String(RUN_UI.ROOMS[sess.current_map.act]).to_upper()]
@@ -421,7 +421,7 @@ func show_run_board() -> void:
 			state_labels.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			board.add_child(state_labels)
 			for node_name: String in state_lines:
-				var status := RUN_UI.label(state_lines[node_name], 12, SKIN.CREAM)
+				var status := RUN_UI.label(state_lines[node_name], SKIN.TYPE_CAPTION)
 				status.name = node_name
 				status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 				status.add_theme_stylebox_override("normal", RUN_BOARD_SCENE.label_tape())
@@ -438,7 +438,7 @@ func show_run_board() -> void:
 	_run_actions = detail
 	var unsaved := String(_app.get("run_save_error"))
 	if night_over:
-		_run_stop_card.add_child(RUN_UI.label("NIGHT OVER", 12, RUN_UI.AMBER, true))
+		_run_stop_card.add_child(RUN_UI.caption("NIGHT OVER"))
 		var verdict := "YOU LEFT THE NIGHT"
 		if sess.is_complete():
 			verdict = "ALL ACT RIVALS DEFEATED"
@@ -446,13 +446,13 @@ func show_run_board() -> void:
 			verdict = "THE CAR GAVE OUT"
 		elif sess.failed and String(sess.current_node().get("type", "")) == "act_rival" and sess.resolved_nodes.has(sess.current_node_id):
 			verdict = "DEFEATED BY THE ACT RIVAL"
-		var ending := RUN_UI.label(verdict, 20, RUN_UI.MUTED)
+		var ending := RUN_UI.label(verdict, SKIN.TYPE_SUBHEAD, SKIN.CREAM, true)
 		ending.name = "NightVerdict"
 		ending.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_run_stop_card.add_child(ending)
 		var consequences := String(sess.get_meta("night_result_consequences", ""))
 		if not consequences.is_empty() and RunState.is_worn_out(sess.run_state.get_car_wear(sess.current_car_id)):
-			var breakdown := RUN_UI.label(consequences.replace(" · ", "\n"), 14, RUN_UI.MUTED)
+			var breakdown := RUN_UI.label(consequences.replace(" · ", "\n"), SKIN.TYPE_LABEL)
 			breakdown.name = "NightBreakdown"
 			breakdown.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			_run_stop_card.add_child(breakdown)
@@ -469,7 +469,7 @@ func show_run_board() -> void:
 			haul.append("IMPOUNDED: %d %s" % [impounded, "CAR" if impounded == 1 else "CARS"])
 		if lost > 0:
 			haul.append("LOST: %d %s" % [lost, "CAR" if lost == 1 else "CARS"])
-		var haul_summary := RUN_UI.label(" - ".join(haul) if not haul.is_empty() else "NO HAUL", 14, RUN_UI.MUTED)
+		var haul_summary := RUN_UI.label(" - ".join(haul) if not haul.is_empty() else "NO HAUL", SKIN.TYPE_LABEL, SKIN.CREAM, true)
 		haul_summary.name = "HaulSummary"
 		haul_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_run_stop_card.add_child(haul_summary)
@@ -498,18 +498,18 @@ func show_run_board() -> void:
 					if delta != 0:
 						deltas.append("%+d %s" % [delta, axis.to_upper()])
 				comparison = ": " + (", ".join(deltas) if not deltas.is_empty() else "SAME SHAPE") + " VS STARTER"
-			var recap := RUN_UI.label(status + RUN_UI.car_name(String(car["id"])).to_upper() + comparison, 14, RUN_UI.MUTED)
+			var recap := RUN_UI.label(status + RUN_UI.car_name(String(car["id"])).to_upper() + comparison, SKIN.TYPE_LABEL)
 			recap.name = "HaulRecap_" + String(car["id"])
 			recap.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			_run_stop_card.add_child(recap)
 	var haul_note := String(_app.get("run_haul_note"))
 	if not haul_note.is_empty():
-		var note := RUN_UI.label(haul_note, 14, SKIN.INK, true)
+		var note := RUN_UI.label(haul_note, SKIN.TYPE_LABEL, SKIN.INK, true)
 		note.name = "HaulNote"
 		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		detail.add_child(note)
 	if not unsaved.is_empty():
-		detail.add_child(RUN_UI.label("NOT SAVED · " + unsaved.to_upper(), 12, RUN_UI.AMBER, true))
+		detail.add_child(RUN_UI.caption("NOT SAVED · " + unsaved.to_upper(), SKIN.DOWN_ON_CARD))
 		if not bool(_app.call("is_save_read_only")):
 			_run_action("SAVE AGAIN", Callable(self, "_on_save_run_again"), night_over, false, "ActionSaveAgain")
 	if night_over:
@@ -523,13 +523,17 @@ func show_run_board() -> void:
 		_run_action("ABANDON RUN", Callable(self, "_on_abandon_run"), false, false, "ActionAbandon")
 		_run_action("?", Callable(self, "_show_run_intro").bind(tabletop, board), false, false, "ActionHelp")
 	_run_action("BACK", Callable(self, "show_title"), false, false, "ActionBack")
+	if not night_over:
+		for action: Node in secondary.get_children():
+			SKIN.compact_button(action as Button)
+			(action as Button).add_theme_font_size_override("font_size", SKIN.TYPE_LABEL)
 	_run_actions = detail
 	if night_over:
 		RUN_UI.spacer(_content, 10)
 	var legend := RUN_UI.legend(sess.current_map)
 	legend.visible = not night_over
 	RUN_BOARD_SCENE.chalk_labels(legend)
-	legend.draw.connect(func() -> void: SKIN.draw_tape(legend, legend.size * 0.5, legend.size + Vector2(8, 8), 0.0, Color("27332f")))
+	legend.draw.connect(func() -> void: SKIN.draw_tape(legend, legend.size * 0.5, legend.size + Vector2(8, 8), 0.0, SKIN.SURFACE_CHALK))
 	_content.add_child(legend)
 	if night_over:
 		RUN_BOARD_SCENE.ink_labels(_run_stop_card)
@@ -592,11 +596,13 @@ func _show_run_stop(stop_id: String, sess: RunSession) -> void:
 	var reachable := _run_board.is_reachable(stop_id)
 	var state := "NEXT STOP" if reachable else "DONE" if sess.resolved_nodes.has(stop_id) else "YOU ARE HERE" if stop_id == sess.current_node_id else "OUT OF REACH"
 	RUN_UI.spacer(_run_stop_card, 6)
-	_run_stop_card.add_child(RUN_UI.label(state, 11, RUN_UI.AMBER if reachable else RUN_UI.MUTED, true))
+	var state_caption := RUN_UI.caption(state)
+	state_caption.name = "RunStopState"
+	_run_stop_card.add_child(state_caption)
 	var title := HBoxContainer.new()
 	title.add_theme_constant_override("separation", 14)
 	title.add_child(RUN_UI.icon(kind, 34))
-	var title_name := RUN_UI.label(String(RUN_UI.TYPES[kind]["name"]), 38)
+	var title_name := RUN_UI.label(String(RUN_UI.TYPES[kind]["name"]), SKIN.TYPE_TITLE)
 	title_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.add_child(title_name)
 	# Race-type stops show the car they put against you, beside the stop's name.
@@ -604,7 +610,7 @@ func _show_run_stop(stop_id: String, sess: RunSession) -> void:
 	if not car_look.is_empty():
 		title.add_child(RUN_STOP_CAR.new(car_look))
 	_run_stop_card.add_child(title)
-	var line := RUN_UI.label(String(RUN_UI.TYPES[kind]["copy"]), 18, RUN_UI.MUTED)
+	var line := RUN_UI.label(String(RUN_UI.TYPES[kind]["copy"]))
 	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_run_stop_card.add_child(line)
 	var circuit: Dictionary = _app.call("run_stop_circuit", stop_id) if kind in RunSession.RACE_NODE_TYPES else {}
@@ -617,6 +623,8 @@ func _show_run_stop(stop_id: String, sess: RunSession) -> void:
 	_run_stop_card.add_child(go)
 	RUN_BOARD_SCENE.ink_labels(_run_stop_card)
 	RUN_BOARD_SCENE.quiet_captions(_run_stop_card, RUN_BOARD_SCENE.PAPER_CAPTION)
+	if reachable:
+		state_caption.add_theme_color_override("font_color", SKIN.ACCENT_ON_CARD)
 	RUN_BOARD_SCENE.compact_labels(_run_stop_card)
 	_link_board_focus(stop_id)
 	RUN_UI.stagger_in(_run_stop_card.get_children(), _reduced_motion_enabled())
@@ -747,14 +755,14 @@ func _run_node_intro(sess: RunSession, kind: String, side: Control = null) -> vo
 	detail.add_theme_constant_override("separation", 6)
 	columns.add_child(detail)
 	RUN_UI.spacer(detail, 8)
-	detail.add_child(RUN_UI.label("RUN · ACT %d · %s" % [sess.current_map.act, String(RUN_UI.ROOMS[sess.current_map.act]).to_upper()], 11, RUN_UI.MUTED, true))
+	detail.add_child(RUN_UI.caption("RUN · ACT %d · %s" % [sess.current_map.act, String(RUN_UI.ROOMS[sess.current_map.act]).to_upper()]))
 	RUN_UI.spacer(detail, 8)
 	var title_row := HBoxContainer.new()
 	title_row.add_theme_constant_override("separation", 16)
 	title_row.add_child(RUN_UI.icon(kind, 36))
-	title_row.add_child(RUN_UI.label(String(RUN_UI.TYPES[kind]["name"]), 48))
+	title_row.add_child(RUN_UI.label(String(RUN_UI.TYPES[kind]["name"]), SKIN.TYPE_TITLE, SKIN.CREAM, true))
 	detail.add_child(title_row)
-	var copy := RUN_UI.label(String(RUN_UI.TYPES[kind]["copy"]), 20, RUN_UI.MUTED)
+	var copy := RUN_UI.label(String(RUN_UI.TYPES[kind]["copy"]), SKIN.TYPE_SUBHEAD, SKIN.CREAM_DIM)
 	copy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	detail.add_child(copy)
 	RUN_UI.spacer(detail, 6)
@@ -826,12 +834,12 @@ func show_run_offer() -> void:
 	var heading := VBoxContainer.new()
 	heading.add_theme_constant_override("separation", 4)
 	header.add_child(heading)
-	heading.add_child(RUN_UI.label(RUN_UI.origin_line(offered), 11, SKIN.CREAM, true))
-	var title := RUN_UI.label(String(offered.get("name", "")), 30, SKIN.CREAM)
+	heading.add_child(RUN_UI.caption(RUN_UI.origin_line(offered), SKIN.CREAM))
+	var title := RUN_UI.label(String(offered.get("name", "")), SKIN.TYPE_HEADING, SKIN.CREAM, true)
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	heading.add_child(title)
-	heading.add_child(RUN_UI.label(String(offered.get("archetype", "")).to_upper(), 14, SKIN.CREAM, true))
-	var line := RUN_UI.label(String(offered.get("strength", "")), 16, SKIN.CREAM)
+	heading.add_child(RUN_UI.label(String(offered.get("archetype", "")).to_upper(), SKIN.TYPE_LABEL, SKIN.CREAM, true))
+	var line := RUN_UI.label(String(offered.get("strength", "")))
 	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	heading.add_child(line)
 	_run_stats(heading, sess)
@@ -866,7 +874,7 @@ func show_run_offer() -> void:
 			portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			portrait.texture = IDENTITIES.avatar_texture(String(sess.pending_offer_driver.get("id", "")))
 			driver.add_child(portrait)
-			driver.add_child(RUN_UI.label(String(sess.pending_offer_driver.get("name", "")), 18, SKIN.CREAM))
+			driver.add_child(RUN_UI.label(String(sess.pending_offer_driver.get("name", "")), SKIN.TYPE_SUBHEAD, SKIN.CREAM, true))
 			right.add_child(driver)
 		var can_race_hot := sess.can_race_hot(sess.pending_offer)
 		var hot_copy := "The driver you took it from chases you on the next sprint" if can_race_hot else "NO SPARE CAR FOR THE CHASE"
@@ -886,7 +894,7 @@ func show_run_offer() -> void:
 func _offer_choice(scene: Control, title: String, copy: String, action: String, node_name: String, primary: bool = false, disabled: bool = false) -> void:
 	_run_action(title, Callable(self, "_on_offer_pressed").bind(action), primary, disabled, node_name)
 	scene.register_control(_run_actions.get_child(_run_actions.get_child_count() - 1) as Button, primary)
-	var label := RUN_UI.label(copy, 14, SKIN.CREAM)
+	var label := RUN_UI.label(copy, SKIN.TYPE_LABEL)
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_run_actions.add_child(label)
 
@@ -934,23 +942,15 @@ func show_run_bench() -> void:
 	columns.add_child(left)
 	var header := PanelContainer.new()
 	header.name = "BenchChalkboard"
-	var chalk := StyleBoxFlat.new()
-	chalk.bg_color = Color("26362f")
-	chalk.border_color = Color("806446")
-	chalk.set_border_width_all(5)
-	chalk.set_content_margin_all(14)
-	chalk.shadow_color = Color(0.01, 0.02, 0.04, 0.55)
-	chalk.shadow_size = 4
-	chalk.shadow_offset = Vector2(5, 7)
-	header.add_theme_stylebox_override("panel", chalk)
+	header.add_theme_stylebox_override("panel", RUN_VAN_SCENE.header_style())
 	RUN_MATERIALS.finish_panel(header, true)
 	left.add_child(header)
 	var heading := VBoxContainer.new()
 	heading.add_theme_constant_override("separation", 4)
 	header.add_child(heading)
-	heading.add_child(RUN_UI.label("RUN · ACT %d · %s" % [sess.current_map.act, String(RUN_UI.ROOMS[sess.current_map.act]).to_upper()], 11, SKIN.CREAM, true))
-	heading.add_child(RUN_UI.label(String(RUN_UI.TYPES["bench"]["name"]), 30, SKIN.CREAM))
-	var copy := RUN_UI.label(String(RUN_UI.TYPES["bench"]["copy"]), 16, SKIN.CREAM)
+	heading.add_child(RUN_UI.caption("RUN · ACT %d · %s" % [sess.current_map.act, String(RUN_UI.ROOMS[sess.current_map.act]).to_upper()], SKIN.CREAM))
+	heading.add_child(RUN_UI.label(String(RUN_UI.TYPES["bench"]["name"]), SKIN.TYPE_HEADING, SKIN.CREAM, true))
+	var copy := RUN_UI.label(String(RUN_UI.TYPES["bench"]["copy"]))
 	copy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	heading.add_child(copy)
 	_run_stats(heading, sess)
@@ -1039,10 +1039,10 @@ func show_run_bench() -> void:
 			for action: Node in row.get_children():
 				var button := action as Button
 				button.custom_minimum_size.y = 64
-				button.add_theme_font_size_override("font_size", 20)
+				button.add_theme_font_size_override("font_size", SKIN.TYPE_SUBHEAD)
 	var legend := RUN_UI.legend(sess.current_map)
 	RUN_BOARD_SCENE.chalk_labels(legend)
-	legend.draw.connect(func() -> void: SKIN.draw_tape(legend, legend.size * 0.5, legend.size + Vector2(8, 8), 0.0, Color("27332f")))
+	legend.draw.connect(func() -> void: SKIN.draw_tape(legend, legend.size * 0.5, legend.size + Vector2(8, 8), 0.0, SKIN.SURFACE_CHALK))
 	_content.add_child(legend)
 	_focus_first()
 
@@ -1081,9 +1081,9 @@ func show_run_parts_van() -> void:
 	var heading := VBoxContainer.new()
 	heading.add_theme_constant_override("separation", 4)
 	header.add_child(heading)
-	heading.add_child(RUN_UI.label("RUN · ACT %d · %s" % [sess.current_map.act, String(RUN_UI.ROOMS[sess.current_map.act]).to_upper()], 11, SKIN.CREAM, true))
-	heading.add_child(RUN_UI.label(String(RUN_UI.TYPES["parts_van"]["name"]), 30, SKIN.CREAM))
-	var copy := RUN_UI.label(String(RUN_UI.TYPES["parts_van"]["copy"]), 16, SKIN.CREAM)
+	heading.add_child(RUN_UI.caption("RUN · ACT %d · %s" % [sess.current_map.act, String(RUN_UI.ROOMS[sess.current_map.act]).to_upper()], SKIN.CREAM))
+	heading.add_child(RUN_UI.label(String(RUN_UI.TYPES["parts_van"]["name"]), SKIN.TYPE_HEADING, SKIN.CREAM, true))
+	var copy := RUN_UI.label(String(RUN_UI.TYPES["parts_van"]["copy"]))
 	copy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	heading.add_child(copy)
 	_run_stats(heading, sess)
@@ -1127,7 +1127,7 @@ func show_run_parts_van() -> void:
 	RUN_BENCH_SCENE.dress_button(left.get_child(left.get_child_count() - 1) as Button)
 	var legend := RUN_UI.legend(sess.current_map)
 	RUN_BOARD_SCENE.chalk_labels(legend)
-	legend.draw.connect(func() -> void: SKIN.draw_tape(legend, legend.size * 0.5, legend.size + Vector2(8, 8), 0.0, Color("27332f")))
+	legend.draw.connect(func() -> void: SKIN.draw_tape(legend, legend.size * 0.5, legend.size + Vector2(8, 8), 0.0, SKIN.SURFACE_CHALK))
 	_content.add_child(legend)
 	# Rescue takes priority over parts; BACK stays last in the focus order.
 	_queue_content_entrance()
@@ -1168,9 +1168,9 @@ func show_run_lockup() -> void:
 	var heading := VBoxContainer.new()
 	heading.add_theme_constant_override("separation", 4)
 	header.add_child(heading)
-	heading.add_child(RUN_UI.label("RUN · ACT %d · %s" % [sess.current_map.act, String(RUN_UI.ROOMS[sess.current_map.act]).to_upper()], 11, SKIN.CREAM, true))
-	heading.add_child(RUN_UI.label(String(RUN_UI.TYPES["lockup"]["name"]), 30, SKIN.CREAM))
-	var copy := RUN_UI.label(String(RUN_UI.TYPES["lockup"]["copy"]), 16, SKIN.CREAM)
+	heading.add_child(RUN_UI.caption("RUN · ACT %d · %s" % [sess.current_map.act, String(RUN_UI.ROOMS[sess.current_map.act]).to_upper()], SKIN.CREAM))
+	heading.add_child(RUN_UI.label(String(RUN_UI.TYPES["lockup"]["name"]), SKIN.TYPE_HEADING, SKIN.CREAM, true))
+	var copy := RUN_UI.label(String(RUN_UI.TYPES["lockup"]["copy"]))
 	copy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	heading.add_child(copy)
 	_run_stats(heading, sess)
@@ -1196,7 +1196,7 @@ func show_run_lockup() -> void:
 	RUN_UI.spacer(_content, RUN_LOCKUP_SCENE.LEGEND_SPACER)
 	var legend := RUN_UI.legend(sess.current_map)
 	RUN_BOARD_SCENE.chalk_labels(legend)
-	legend.draw.connect(func() -> void: SKIN.draw_tape(legend, legend.size * 0.5, legend.size + Vector2(8, 8), 0.0, Color("27332f")))
+	legend.draw.connect(func() -> void: SKIN.draw_tape(legend, legend.size * 0.5, legend.size + Vector2(8, 8), 0.0, SKIN.SURFACE_CHALK))
 	_content.add_child(legend)
 	_focus_first()
 
@@ -1234,8 +1234,8 @@ func show_run_errand() -> void:
 	var heading := VBoxContainer.new()
 	heading.add_theme_constant_override("separation", 4)
 	header.add_child(heading)
-	heading.add_child(RUN_UI.label("RUN · ACT %d · %s" % [sess.current_map.act, String(RUN_UI.ROOMS[sess.current_map.act]).to_upper()], 11, SKIN.CREAM, true))
-	heading.add_child(RUN_UI.label(String(RUN_UI.TYPES["errand"]["name"]), 30, SKIN.CREAM))
+	heading.add_child(RUN_UI.caption("RUN · ACT %d · %s" % [sess.current_map.act, String(RUN_UI.ROOMS[sess.current_map.act]).to_upper()], SKIN.CREAM))
+	heading.add_child(RUN_UI.label(String(RUN_UI.TYPES["errand"]["name"]), SKIN.TYPE_HEADING, SKIN.CREAM, true))
 	_run_stats(heading, sess)
 	RUN_BOARD_SCENE.chalk_labels(heading)
 	var action_space := Control.new()
@@ -1260,11 +1260,11 @@ func show_run_errand() -> void:
 	slips.offset_top = 128
 	slips.offset_bottom = -100
 	context.add_child(slips)
-	var requester := RUN_UI.label("FROM: " + String(request["requester"]["name"]).to_upper(), 16, SKIN.INK, true)
+	var requester := RUN_UI.label("FROM: " + String(request["requester"]["name"]).to_upper(), SKIN.TYPE_BODY, SKIN.INK, true)
 	requester.name = "ErrandRequester"
 	requester.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	slips.add_child(requester)
-	var task := RUN_UI.label(String(request["task"]), 16, SKIN.INK)
+	var task := RUN_UI.label(String(request["task"]), SKIN.TYPE_BODY, SKIN.INK)
 	task.name = "ErrandTask"
 	task.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	slips.add_child(task)
@@ -1279,7 +1279,7 @@ func show_run_errand() -> void:
 	RUN_BENCH_SCENE.dress_button(back_row.get_child(0) as Button)
 	var legend := RUN_UI.legend(sess.current_map)
 	RUN_BOARD_SCENE.chalk_labels(legend)
-	legend.draw.connect(func() -> void: SKIN.draw_tape(legend, legend.size * 0.5, legend.size + Vector2(8, 8), 0.0, Color("27332f")))
+	legend.draw.connect(func() -> void: SKIN.draw_tape(legend, legend.size * 0.5, legend.size + Vector2(8, 8), 0.0, SKIN.SURFACE_CHALK))
 	_content.add_child(legend)
 	_queue_content_entrance()
 	_grab_button_focus_after_layout(_button_focus_chain[0], _entrance_generation)
@@ -1296,7 +1296,7 @@ func _on_bench_repair_pressed() -> void:
 		return
 	var new_wear := sess.run_state.get_car_wear(sess.current_car_id)
 	if await _finish_bench_confirmation(&"repair", "BenchRepair"):
-		var acknowledgement := SKIN.style_tape(RUN_UI.label("REPAIRED - %s -> %s" % [old_wear.to_upper(), new_wear.to_upper()]), SKIN.CREAM, 12)
+		var acknowledgement := SKIN.style_tape(RUN_UI.label("REPAIRED - %s -> %s" % [old_wear.to_upper(), new_wear.to_upper()]), SKIN.CREAM, SKIN.TYPE_CAPTION)
 		acknowledgement.name = "BenchRepairAcknowledgement"
 		_run_stop_card.add_child(acknowledgement)
 		_run_stop_card.move_child(acknowledgement, 0)
@@ -1431,7 +1431,7 @@ func _show_errand_acknowledgement(choice: int) -> void:
 		state_labels.custom_minimum_size.x = RUN_STATE_WIDTH
 		state_labels.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_run_board.add_child(state_labels)
-	var acknowledgement := RUN_UI.label("ERRAND DONE - " + String(resolutions[choice]), 12, SKIN.CREAM)
+	var acknowledgement := RUN_UI.label("ERRAND DONE - " + String(resolutions[choice]), SKIN.TYPE_CAPTION)
 	acknowledgement.name = "ErrandAcknowledgement"
 	acknowledgement.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	acknowledgement.add_theme_stylebox_override("normal", RUN_BOARD_SCENE.label_tape())
@@ -1785,7 +1785,7 @@ func _build_base() -> void:
 	add_child(_root)
 	_root.add_child(SKIN.workbench_backdrop())
 	_run_backdrop = ColorRect.new()
-	_run_backdrop.color = RUN_UI.BG
+	_run_backdrop.color = SKIN.SURFACE_TABLE
 	_run_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_run_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_run_backdrop.hide()
@@ -1856,16 +1856,6 @@ func _build_base() -> void:
 	_route.connect("return_chosen", _route_return)
 	_route.connect("focus_moved", _play_ui_move)
 	_root.add_child(_route)
-
-
-func _apply_compact_button_art(button: Button) -> void:
-	for state: String in SKIN.BUTTON_STATES:
-		var compact := button.get_theme_stylebox(state).duplicate() as StyleBox
-		compact.content_margin_left = 8.0
-		compact.content_margin_right = 8.0 + SKIN.SHADOW
-		compact.content_margin_top = 4.0
-		compact.content_margin_bottom = 4.0 + SKIN.SHADOW
-		button.add_theme_stylebox_override(state, compact)
 
 
 func _clear_content() -> void:
@@ -2170,14 +2160,14 @@ func _add_quick_race_seed_controls(seed_status: Label) -> Array[Control]:
 			Callable(self, "_adjust_quick_race_seed").bind(adjustment, seed_edit, seed_status)
 		)
 		button.custom_minimum_size = Vector2(48.0, 44.0)
-		button.add_theme_font_size_override("font_size", 12)
-		_apply_compact_button_art(button)
+		button.add_theme_font_size_override("font_size", SKIN.TYPE_CAPTION)
+		SKIN.compact_button(button)
 		row.add_child(button)
 		controls.append(button)
 	var reroll := _make_button("REROLL", Callable(self, "_reroll_quick_race_seed").bind(seed_edit, seed_status))
 	reroll.custom_minimum_size = Vector2(72.0, 44.0)
-	reroll.add_theme_font_size_override("font_size", 12)
-	_apply_compact_button_art(reroll)
+	reroll.add_theme_font_size_override("font_size", SKIN.TYPE_CAPTION)
+	SKIN.compact_button(reroll)
 	row.add_child(reroll)
 	controls.append(reroll)
 	row.add_child(seed_edit)
@@ -2544,7 +2534,7 @@ func _on_abandon_run() -> void:
 	var content := VBoxContainer.new()
 	content.add_theme_constant_override("separation", 16)
 	inset.add_child(content)
-	var warning := RUN_UI.label("THE NIGHT ENDS - CARS NOT BANKED ARE LOST", 13, Color("8d322a"), true)
+	var warning := RUN_UI.label("THE NIGHT ENDS - CARS NOT BANKED ARE LOST", SKIN.TYPE_LABEL, SKIN.DOWN_ON_CARD, true)
 	warning.name = "AbandonWarning"
 	warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	warning.size_flags_horizontal = Control.SIZE_EXPAND_FILL

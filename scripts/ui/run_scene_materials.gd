@@ -90,15 +90,6 @@ static func finish_panel(panel: PanelContainer, chalk: bool = false) -> void:
 		grain(panel, rect.grow(-7), chalk))
 
 
-static func finish_button(button: Button) -> void:
-	for state: String in ["normal", "hover", "pressed", "disabled"]:
-		(button.get_theme_stylebox(state) as StyleBoxFlat).shadow_size = 0
-	button.draw.connect(func() -> void:
-		var style := button.get_theme_stylebox("disabled" if button.disabled else "normal") as StyleBoxFlat
-		button.draw_texture_rect(SHADOW_STRIP, Rect2(Vector2(-3, button.size.y - 3), Vector2(button.size.x + 14, style.shadow_offset.y * 3 + 5)), false, SHADOW_TINT)
-		grain(button, Rect2(Vector2(4, 4), button.size - Vector2(8, 8))))
-
-
 ## A chalk/tape stroke. The brush is tiled at its own scale, so its alpha noise
 ## breaks the stroke up along its length, over a thin solid core that keeps the
 ## connection continuous.

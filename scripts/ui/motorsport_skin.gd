@@ -17,10 +17,52 @@ const INK_SOFT := Color(INK, 0.62)
 const SHADOW_TINT := Color(INK, 0.6)
 const TAPE := Color(YELLOW, 0.86)
 
+## Colour roles. Every screen reads these; none keeps a palette of its own.
+const SURFACE_TABLE := WOOD_DEEP
+const SURFACE_CARD := CREAM
+const SURFACE_CHALK := Color("27332f")
+const SURFACE_PAPER := Color("e3d8b6")
+const ACTION := YELLOW
+const FOCUS := ORANGE
+const DISABLED := WOOD_EDGE
+const DISABLED_INK := Color(INK, 0.55)
+const INFO := BLUE
+const ACCENT_ON_CARD := Color("a33f20")
+const UP_ON_CARD := Color("245342")
+const DOWN_ON_CARD := Color("8d322a")
+const UP_ON_DARK := Color("5fbf7f")
+const DOWN_ON_DARK := Color("e0605a")
+const CHALK_RULE := Color(CREAM, 0.14)
+const ROUTE_LIVE := Color("fff4dc")
+const ROUTE_IDLE := Color("a6a596")
+const ROUTE_BOSS := Color("674b29")
+
+## Type scale in pixels; nothing on screen is smaller than TYPE_CAPTION.
+const TYPE_HERO := 96
+const TYPE_DISPLAY := 64
+const TYPE_TITLE := 40
+const TYPE_HEADING := 28
+const TYPE_SUBHEAD := 20
+const TYPE_BODY := 16
+const TYPE_LABEL := 14
+const TYPE_CAPTION := 12
+const TYPE_SCALE: Array[int] = [TYPE_HERO, TYPE_DISPLAY, TYPE_TITLE, TYPE_HEADING, TYPE_SUBHEAD, TYPE_BODY, TYPE_LABEL, TYPE_CAPTION]
+
+## Spacing on a 4 px grid.
+const SPACE_1 := 4
+const SPACE_2 := 8
+const SPACE_3 := 12
+const SPACE_4 := 16
+const SPACE_5 := 24
+const SPACE_6 := 32
+const SPACE_7 := 48
+
 const SHADOW := 4.0
 const PRESS := SHADOW - 1.0
 const LINE := 3.0
 const RADIUS := 10
+const RADIUS_CHIP := 4
+const FOCUS_RING := 4
 const PLATE_SIZE := 48
 const PLATE_MARGIN := 13.0
 const PLANK_HEIGHT := 60.0
@@ -57,6 +99,16 @@ static func display_font() -> Font:
 	return _display_font
 
 
+## The next size down the type scale; labels and captions keep their size.
+static func smaller_type(font_size: int) -> int:
+	if font_size <= TYPE_LABEL:
+		return font_size
+	for step: int in TYPE_SCALE:
+		if step < font_size:
+			return step
+	return TYPE_CAPTION
+
+
 static func plate_texture(pressed: bool) -> Texture2D:
 	var inset := 1.5 + (PRESS if pressed else 0.0)
 	var side := PLATE_SIZE - SHADOW - 3.0
@@ -71,12 +123,12 @@ static func plate_texture(pressed: bool) -> Texture2D:
 static func plate_color(primary: bool, state: String) -> Color:
 	match state:
 		"hover":
-			return ORANGE if primary else CREAM.lerp(YELLOW, 0.55)
+			return FOCUS if primary else SURFACE_CARD.lerp(ACTION, 0.55)
 		"pressed", "hover_pressed":
-			return ORANGE.darkened(0.12) if primary else YELLOW.darkened(0.08)
+			return FOCUS.darkened(0.12) if primary else ACTION.darkened(0.08)
 		"disabled":
-			return WOOD_EDGE
-	return YELLOW if primary else CREAM
+			return DISABLED
+	return ACTION if primary else SURFACE_CARD
 
 
 static func panel(primary: bool, state: String = "normal") -> StyleBoxTexture:
@@ -89,6 +141,28 @@ static func panel(primary: bool, state: String = "normal") -> StyleBoxTexture:
 	style.content_margin_right = 18.0 + SHADOW - push
 	style.content_margin_top = 6.0 + push
 	style.content_margin_bottom = 6.0 + SHADOW - push
+	return style
+
+
+## The same plate as a StyleBoxFlat of its own, in the same footprint, for a
+## control that presses its contact shadow (`shadow_offset`) when it confirms.
+static func plate_flat(primary: bool, state: String = "normal") -> StyleBoxFlat:
+	var push := PRESS if state in ["pressed", "hover_pressed"] else 0.0
+	var reference := panel(primary, state)
+	var style := StyleBoxFlat.new()
+	style.bg_color = plate_color(primary, state)
+	style.border_color = INK
+	style.set_border_width_all(int(LINE))
+	style.set_corner_radius_all(RADIUS)
+	style.shadow_color = INK
+	style.shadow_size = 1
+	style.shadow_offset = Vector2.ONE * (SHADOW - push)
+	style.expand_margin_left = -push
+	style.expand_margin_top = -push
+	style.expand_margin_right = push - SHADOW
+	style.expand_margin_bottom = push - SHADOW
+	for side: Side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+		style.set_content_margin(side, reference.get_content_margin(side))
 	return style
 
 
@@ -119,8 +193,8 @@ static func tape_style(fill: Color = YELLOW) -> StyleBoxFlat:
 static func focus_style() -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.draw_center = false
-	style.border_color = ORANGE
-	style.set_border_width_all(4)
+	style.border_color = FOCUS
+	style.set_border_width_all(FOCUS_RING)
 	style.set_corner_radius_all(RADIUS + 5)
 	style.set_expand_margin_all(5.0)
 	style.expand_margin_right = 6.0 - SHADOW
@@ -138,11 +212,29 @@ static func apply_button(button: Button, primary: bool) -> void:
 	button.add_theme_color_override("font_pressed_color", INK)
 	button.add_theme_color_override("font_hover_color", CREAM if primary else ORANGE.darkened(0.3))
 	button.add_theme_color_override("font_hover_pressed_color", CREAM if primary else INK)
-	button.add_theme_color_override("font_disabled_color", Color(INK, 0.55))
+	button.add_theme_color_override("font_disabled_color", DISABLED_INK)
 	button.add_theme_constant_override("outline_size", 0)
 	button.add_theme_color_override("icon_disabled_color", Color(INK, 0.88))
 	if button.has_method("set_art_role"):
 		button.call("set_art_role", primary)
+
+
+## Tighter padding on a button's plates, for a row that has to share a narrow column.
+static func compact_button(button: Button) -> void:
+	for state: String in BUTTON_STATES:
+		var compact := button.get_theme_stylebox(state).duplicate() as StyleBox
+		compact.content_margin_left = SPACE_2
+		compact.content_margin_right = SPACE_2 + SHADOW
+		compact.content_margin_top = SPACE_1
+		compact.content_margin_bottom = SPACE_1 + SHADOW
+		button.add_theme_stylebox_override(state, compact)
+
+
+## A skin plate button whose plates can be stamped (see plate_flat).
+static func apply_stamp_button(button: Button, primary: bool) -> void:
+	apply_button(button, primary)
+	for state: String in BUTTON_STATES:
+		button.add_theme_stylebox_override(state, plate_flat(primary, state))
 
 
 static func style_label(label: Label, font_size: int, color: Color = CREAM, display: bool = false) -> Label:
@@ -191,7 +283,7 @@ static func make_theme() -> Theme:
 		theme.set_color("font_pressed_color", kind, INK)
 		theme.set_color("font_hover_color", kind, ORANGE.darkened(0.3))
 		theme.set_color("font_hover_pressed_color", kind, INK)
-		theme.set_color("font_disabled_color", kind, Color(INK, 0.55))
+		theme.set_color("font_disabled_color", kind, DISABLED_INK)
 		theme.set_constant("outline_size", kind, 0)
 	theme.set_icon("arrow", "OptionButton", _chevron())
 	theme.set_constant("arrow_margin", "OptionButton", 12)

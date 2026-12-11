@@ -305,7 +305,7 @@ func _draw_chalkboard() -> void:
 		return
 	MATERIALS.plate(self, rect, Color("71563c"), 5)
 	var face := rect.grow(-7)
-	draw_rect(face, Color("26362f"))
+	draw_rect(face, SKIN.SURFACE_CHALK)
 	draw_rect(face.grow(-3), Color("83927d"), false, 1)
 	MATERIALS.grain(self, face.grow(-3), true)
 	for line in 4:
@@ -327,7 +327,7 @@ func _draw_chalkboard() -> void:
 func _draw_refined_cards(chalk: Rect2, paper: Rect2) -> void:
 	MATERIALS.shadow(self, Rect2(chalk.position + Vector2(-5, -2), chalk.size + Vector2(12, 12)), false, 0.5)
 	draw_rect(chalk, Color("80694c"))
-	draw_rect(chalk.grow(-2), Color("213b33"))
+	draw_rect(chalk.grow(-2), SKIN.SURFACE_CHALK)
 	draw_rect(chalk.grow(-4), Color("849383"), false, 1)
 	draw_line(chalk.position + Vector2(2, 1), Vector2(chalk.end.x - 2, chalk.position.y + 1), Color("cab68d"), 1, true)
 	MATERIALS.grain(self, chalk.grow(-5), true)
@@ -355,7 +355,7 @@ static func compact_labels(host: Node) -> void:
 		if child is Label:
 			var label := child as Label
 			var font_size := label.get_theme_font_size("font_size")
-			label.add_theme_font_size_override("font_size", 28 if font_size >= 30 else 24 if font_size >= 24 else 16 if font_size >= 16 else font_size)
+			label.add_theme_font_size_override("font_size", SKIN.smaller_type(font_size))
 			if label.get_parent() is VBoxContainer and not label.get_parent().get_parent() is HBoxContainer:
 				label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		if child is GridContainer:
@@ -372,8 +372,8 @@ static func facts(rows: Array) -> VBoxContainer:
 			var stacked := VBoxContainer.new()
 			stacked.name = "CircuitFact"
 			stacked.add_theme_constant_override("separation", 3)
-			stacked.add_child(UI.label(String(row[0]), 11, UI.MUTED, true))
-			var value := UI.label(String(row[1]), 15)
+			stacked.add_child(UI.caption(String(row[0])))
+			var value := UI.label(String(row[1]))
 			value.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			stacked.add_child(value)
 			list.add_child(stacked)
@@ -397,17 +397,17 @@ static func chalk_labels(host: Node) -> void:
 		chalk_labels(child)
 
 
-## Mono captions (keys, states, metadata) step back behind the values they
-## label: same words, a quieter tone of the surface's ink.
+## Captions (keys, states, metadata) step back behind the values they label:
+## same words, a quieter tone of the surface's ink.
 static func quiet_captions(host: Node, ink: Color) -> void:
 	for child: Node in host.get_children():
-		if child is Label and (child as Label).get_theme_font("font") == UI.mono_font():
+		if child is Label and child.has_meta(UI.CAPTION):
 			(child as Label).add_theme_color_override("font_color", ink)
 		quiet_captions(child, ink)
 
 
 static func label_tape() -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color("27332f")
-	style.set_content_margin_all(4)
+	style.bg_color = SKIN.SURFACE_CHALK
+	style.set_content_margin_all(SKIN.SPACE_1)
 	return style
