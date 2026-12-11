@@ -1039,7 +1039,7 @@ func show_run_bench() -> void:
 			for action: Node in row.get_children():
 				var button := action as Button
 				button.custom_minimum_size.y = 64
-				button.add_theme_font_size_override("font_size", 20)
+				button.add_theme_font_size_override("font_size", SKIN.TYPE_SUBHEAD)
 	var legend := RUN_UI.legend(sess.current_map)
 	RUN_BOARD_SCENE.chalk_labels(legend)
 	legend.draw.connect(func() -> void: SKIN.draw_tape(legend, legend.size * 0.5, legend.size + Vector2(8, 8), 0.0, SKIN.SURFACE_CHALK))
@@ -2160,13 +2160,13 @@ func _add_quick_race_seed_controls(seed_status: Label) -> Array[Control]:
 			Callable(self, "_adjust_quick_race_seed").bind(adjustment, seed_edit, seed_status)
 		)
 		button.custom_minimum_size = Vector2(48.0, 44.0)
-		button.add_theme_font_size_override("font_size", 12)
+		button.add_theme_font_size_override("font_size", SKIN.TYPE_CAPTION)
 		SKIN.compact_button(button)
 		row.add_child(button)
 		controls.append(button)
 	var reroll := _make_button("REROLL", Callable(self, "_reroll_quick_race_seed").bind(seed_edit, seed_status))
 	reroll.custom_minimum_size = Vector2(72.0, 44.0)
-	reroll.add_theme_font_size_override("font_size", 12)
+	reroll.add_theme_font_size_override("font_size", SKIN.TYPE_CAPTION)
 	SKIN.compact_button(reroll)
 	row.add_child(reroll)
 	controls.append(reroll)
