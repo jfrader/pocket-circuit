@@ -171,7 +171,6 @@ func configure(session: RunSession, interactive: bool, token: Texture2D = null) 
 		_token.pivot_offset = _token.size * 0.5
 		_token.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		_token.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_token.z_index = 3 if tabletop else 0
 		add_child(_token)
 	resized.connect(_layout)
 	_layout()

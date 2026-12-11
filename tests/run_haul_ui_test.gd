@@ -37,9 +37,11 @@ func _run() -> void:
 	var destination := String(sess.available_nodes()[0]["id"])
 	var board := _shell.get("_run_board") as Control
 	var status_labels := board.get_node("RunStateLabels") as Control
-	for marker: Node in board.get_children():
-		if marker is Button:
-			_expect(not status_labels.get_global_rect().intersects((marker as Button).get_global_rect()), "pending state must not cover a route marker")
+	for tape: Node in status_labels.get_children():
+		_expect((tape as Label).get_theme_stylebox("normal") is StyleBoxFlat and ((tape as Label).get_theme_stylebox("normal") as StyleBoxFlat).bg_color == preload("res://scripts/ui/motorsport_skin.gd").YELLOW, "pending chase reads as a yellow skin tape")
+		for marker: Node in board.get_children():
+			if marker is Button:
+				_expect(not (tape as Control).get_global_rect().intersects((marker as Button).get_global_rect()), "pending state must not cover a route marker")
 	var token := board.get_node("CarToken") as Control
 	var token_position := token.position
 	_shell.call("_go_to_run_stop", destination, false)

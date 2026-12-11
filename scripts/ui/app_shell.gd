@@ -30,8 +30,11 @@ const PAGE_TOP := 28
 const BACK_HINT := "ESC / B  BACK"
 const STEAM_DROP_MARGIN := 24.0
 const STEAM_DROP_GAP := 8.0
-const RUN_STATE_POSITION := Vector2(24, 58)
-const RUN_STATE_WIDTH := 380.0
+## The board's state tapes sit under the act title, one either side of the
+## act rival's column.
+const RUN_STATE_POSITION := Vector2(24, 48)
+const RUN_STATE_WIDTH := 368.0
+const RUN_STATE_GAP := 104
 ## Night over: the column left clear for the tabletop's hero car, and the
 ## stage's height, which keeps the action row on the page's footer line.
 const NIGHT_HERO_WIDTH := 420.0
@@ -401,25 +404,11 @@ func show_run_board() -> void:
 	act_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	chalk_content.add_child(act_label)
 	_run_stats(chalk_content, sess)
-	var state_lines := {}
 	if sess.pending_chaser != null:
 		var hauled_car := String(sess.pending_chaser.get("haul_vehicle_id", sess.current_car_id))
-		state_lines["RunHaulStatus"] = "HAULING %s - CHASED ON THE NEXT CONNECTOR" % RUN_UI.car_name(hauled_car).to_upper()
+		_add_run_state_tape("RunHaulStatus", "HAULING %s - CHASED ON THE NEXT CONNECTOR" % RUN_UI.car_name(hauled_car).to_upper(), SKIN.YELLOW)
 	if sess.towed_to_bench:
-		state_lines["RunTowStatus"] = "TOWED - THE NEXT BENCH VISIT IS SPENT"
-	if not state_lines.is_empty():
-		var state_labels := VBoxContainer.new()
-		state_labels.name = "RunStateLabels"
-		state_labels.position = RUN_STATE_POSITION
-		state_labels.custom_minimum_size.x = RUN_STATE_WIDTH
-		state_labels.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		board.add_child(state_labels)
-		for node_name: String in state_lines:
-			var status := RUN_UI.label(state_lines[node_name], SKIN.TYPE_CAPTION)
-			status.name = node_name
-			status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			status.add_theme_stylebox_override("normal", RUN_BOARD_SCENE.label_tape())
-			state_labels.add_child(status)
+		_add_run_state_tape("RunTowStatus", "TOWED - THE NEXT BENCH VISIT IS SPENT", SKIN.ORANGE)
 	RUN_BOARD_SCENE.compact_labels(chalk_content)
 	RUN_BOARD_SCENE.chalk_labels(chalk_content)
 	RUN_BOARD_SCENE.quiet_captions(chalk_content, RUN_BOARD_SCENE.CHALK_CAPTION)
@@ -661,6 +650,30 @@ func _show_run_intro(tabletop: Control, board: Control) -> void:
 func _dismiss_run_intro() -> void:
 	if is_instance_valid(_run_intro):
 		_run_intro.call("dismiss")
+
+
+## A state the board is in, as a skin tape across the top of the map.
+func _add_run_state_tape(node_name: String, text: String, fill: Color) -> Label:
+	var tapes := _run_board.get_node_or_null("RunStateLabels") as HFlowContainer
+	if tapes == null:
+		tapes = HFlowContainer.new()
+		tapes.name = "RunStateLabels"
+		tapes.position = RUN_STATE_POSITION
+		tapes.custom_minimum_size.x = RUN_STATE_WIDTH * 2.0 + RUN_STATE_GAP
+		tapes.add_theme_constant_override("h_separation", RUN_STATE_GAP)
+		tapes.add_theme_constant_override("v_separation", SKIN.SPACE_1)
+		tapes.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_run_board.add_child(tapes)
+		# The car token crosses the top of the map over its tapes.
+		_run_board.move_child(tapes, 0)
+	var tape := SKIN.style_tape(Label.new(), fill, SKIN.TYPE_BODY)
+	tape.name = node_name
+	tape.text = text
+	tape.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tape.custom_minimum_size.x = RUN_STATE_WIDTH
+	tape.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tapes.add_child(tape)
+	return tape
 
 
 ## The run's stats, animating what changed since they were last shown.
@@ -1511,19 +1524,7 @@ func _show_errand_acknowledgement(choice: int) -> void:
 	}
 	if not is_instance_valid(_run_board):
 		return
-	var state_labels := _run_board.get_node_or_null("RunStateLabels") as VBoxContainer
-	if state_labels == null:
-		state_labels = VBoxContainer.new()
-		state_labels.name = "RunStateLabels"
-		state_labels.position = RUN_STATE_POSITION
-		state_labels.custom_minimum_size.x = RUN_STATE_WIDTH
-		state_labels.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_run_board.add_child(state_labels)
-	var acknowledgement := RUN_UI.label("ERRAND DONE - " + String(resolutions[choice]), SKIN.TYPE_CAPTION)
-	acknowledgement.name = "ErrandAcknowledgement"
-	acknowledgement.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	acknowledgement.add_theme_stylebox_override("normal", RUN_BOARD_SCENE.label_tape())
-	state_labels.add_child(acknowledgement)
+	var acknowledgement := _add_run_state_tape("ErrandAcknowledgement", "ERRAND DONE - " + String(resolutions[choice]), SKIN.CREAM)
 	var dismiss := acknowledgement.queue_free
 	_run_board.stop_selected.connect(dismiss.unbind(1), CONNECT_ONE_SHOT)
 	for action: Node in _content.find_children("*", "Button", true, false):
