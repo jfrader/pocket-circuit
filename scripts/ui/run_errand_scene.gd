@@ -13,7 +13,7 @@ const STAMP_TIME := 0.32
 const FADE_TIME := 0.18
 const NOTE_ORIGIN := Vector2(255, 430)
 const NOTE_ANGLE := -0.1
-const DISABLED_INK := Color("807b68")
+const DISABLED_INK := SKIN.DISABLED_INK
 const TASKS: Array[String] = [
 	"DELIVER A PART TO THE NEXT ROOM",
 	"RECOVER A CAR FROM THE SILL",
