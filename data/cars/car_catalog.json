@@ -18,7 +18,7 @@
       "collision_bounds": {"x": 9, "y": 5, "width": 30, "height": 54},
       "handling": [
         {"id": "grand_tourer", "display_name": "Grand Tourer", "description": "Stays tucked into long bends. Keep it rolling instead of sliding.", "traits": ["settled", "smooth", "confident"]},
-        {"id": "tail_happy", "display_name": "Tail Happy", "description": "Needs a handbrake nudge to swing the tail out. The tyres catch again quickly.", "traits": ["lively", "rear_biased", "dramatic"]},
+        {"id": "tail_happy", "display_name": "Tail Happy", "description": "A handbrake nudge swings the tail out. The tyres catch again quickly.", "traits": ["lively", "rear_biased", "dramatic"]},
         {"id": "precision_line", "display_name": "Precision Line", "description": "Brakes hard and hugs the inside. Loses ground on long straights.", "traits": ["precise", "focused", "low_slung"]}
       ]
     },

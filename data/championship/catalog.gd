@@ -216,7 +216,7 @@ const VEHICLES := [
 		"name": "Scrapjaw",
 		"archetype": "Heavy",
 		"strength": "Takes a shove and keeps pulling down the straight",
-		"tradeoff": "Needs room to turn and time to get moving again",
+		"tradeoff": "Needs room to turn and time to straighten after a slide",
 		"unlock": "Win Act II",
 		"tint": "db724d",
 		"car_art": {
