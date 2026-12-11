@@ -7,9 +7,9 @@
       "name_nouns": ["Comet", "Pico", "Metro"],
       "collision_bounds": {"x": 10, "y": 6, "width": 28, "height": 52},
       "handling": [
-        {"id": "city_nimble", "display_name": "City Nimble", "description": "Short-wheelbase responses with a playful urban character.", "traits": ["nimble", "light", "friendly"]},
-        {"id": "steady_runabout", "display_name": "Steady Runabout", "description": "Predictable turn-in and an easygoing everyday feel.", "traits": ["steady", "approachable", "tidy"]},
-        {"id": "pocket_sprinter", "display_name": "Pocket Sprinter", "description": "Eager direction changes and a cheeky toy-car attitude.", "traits": ["eager", "quick_turning", "playful"]}
+        {"id": "city_nimble", "display_name": "City Nimble", "description": "Tucks into tight bends. Straightens up quickly after a slide.", "traits": ["nimble", "light", "friendly"]},
+        {"id": "steady_runabout", "display_name": "Steady Runabout", "description": "Holds a bend without much fuss. Ease the wheel back as the road opens.", "traits": ["steady", "approachable", "tidy"]},
+        {"id": "pocket_sprinter", "display_name": "Pocket Sprinter", "description": "Nips through gaps and gets moving again after a knock.", "traits": ["eager", "quick_turning", "playful"]}
       ]
     },
     "coupe": {
@@ -17,9 +17,9 @@
       "name_nouns": ["Apex", "Veloce", "Arrow"],
       "collision_bounds": {"x": 9, "y": 5, "width": 30, "height": 54},
       "handling": [
-        {"id": "grand_tourer", "display_name": "Grand Tourer", "description": "Long, settled arcs with an assured road-going personality.", "traits": ["settled", "smooth", "confident"]},
-        {"id": "tail_happy", "display_name": "Tail Happy", "description": "A lively rear-biased identity intended for expressive driving.", "traits": ["lively", "rear_biased", "dramatic"]},
-        {"id": "precision_line", "display_name": "Precision Line", "description": "Clean turn-in and a deliberate, technical demeanor.", "traits": ["precise", "focused", "low_slung"]}
+        {"id": "grand_tourer", "display_name": "Grand Tourer", "description": "Stays tucked into long bends. Keep it rolling instead of sliding.", "traits": ["settled", "smooth", "confident"]},
+        {"id": "tail_happy", "display_name": "Tail Happy", "description": "Needs a handbrake nudge to swing the tail out. The tyres catch again quickly.", "traits": ["lively", "rear_biased", "dramatic"]},
+        {"id": "precision_line", "display_name": "Precision Line", "description": "Brakes hard and hugs the inside. Loses ground on long straights.", "traits": ["precise", "focused", "low_slung"]}
       ]
     },
     "muscle": {
@@ -27,9 +27,9 @@
       "name_nouns": ["Rumbler", "Hammer", "Thunder"],
       "collision_bounds": {"x": 8, "y": 6, "width": 32, "height": 52},
       "handling": [
-        {"id": "straight_line_bruiser", "display_name": "Straight-Line Bruiser", "description": "A planted, heavyweight identity with theatrical power delivery.", "traits": ["heavy", "planted", "theatrical"]},
-        {"id": "street_brawler", "display_name": "Street Brawler", "description": "Broad-shouldered responses and a rough-edged cornering style.", "traits": ["bold", "rough_edged", "wide_stance"]},
-        {"id": "cruiser_torque", "display_name": "Cruiser Torque", "description": "Relaxed steering paired with an unmistakably forceful presence.", "traits": ["relaxed", "forceful", "rumbling"]}
+        {"id": "straight_line_bruiser", "display_name": "Straight-Line Bruiser", "description": "Pulls away down the straight. Brake early; it takes room to turn.", "traits": ["heavy", "planted", "theatrical"]},
+        {"id": "street_brawler", "display_name": "Street Brawler", "description": "Shrugs off side bumps. Needs a wide swing into tight corners.", "traits": ["bold", "rough_edged", "wide_stance"]},
+        {"id": "cruiser_torque", "display_name": "Cruiser Torque", "description": "Carries its weight through a shove. Slow it down before asking it to turn.", "traits": ["relaxed", "forceful", "rumbling"]}
       ]
     },
     "buggy": {
@@ -37,9 +37,9 @@
       "name_nouns": ["Dune Hopper", "Trail Beetle", "Dust Skipper"],
       "collision_bounds": {"x": 5, "y": 5, "width": 38, "height": 54},
       "handling": [
-        {"id": "dirt_dancer", "display_name": "Dirt Dancer", "description": "Loose-surface agility with an intentionally lively chassis identity.", "traits": ["agile", "loose_surface", "buoyant"]},
-        {"id": "trail_climber", "display_name": "Trail Climber", "description": "A high-clearance, obstacle-ready character with measured responses.", "traits": ["high_clearance", "measured", "rugged"]},
-        {"id": "sand_skimmer", "display_name": "Sand Skimmer", "description": "Light-footed direction changes and a breezy off-road personality.", "traits": ["light_footed", "adventurous", "responsive"]}
+        {"id": "dirt_dancer", "display_name": "Dirt Dancer", "description": "Swings sideways easily. Hold the slide to build boost for the exit.", "traits": ["agile", "loose_surface", "buoyant"]},
+        {"id": "trail_climber", "display_name": "Trail Climber", "description": "The tail steps out in bends. Steer against the slide before it gets away.", "traits": ["high_clearance", "measured", "rugged"]},
+        {"id": "sand_skimmer", "display_name": "Sand Skimmer", "description": "Flicks into a slide with little effort. Unwind the wheel as it straightens.", "traits": ["light_footed", "adventurous", "responsive"]}
       ]
     }
   },
