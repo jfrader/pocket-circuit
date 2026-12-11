@@ -30,10 +30,10 @@ const PINNED_AVATAR_PIXELS: Dictionary = {
 	"cass": "b6419be0d91a4785e567b5b5658665b75a84e49d220d6967411401aab5bca62b",
 }
 const PINNED_CAR_PAYLOADS: Dictionary = {
-	"rustbug": "8c0f4560b370a657c9ddfd48bd482649541d556f4d9b686c4bb633b143c4ba5a",
-	"pinbolt": "9696556dcd4a8b305af87836230c5d0eae3c6f3f059e277876582612d3d6d47a",
-	"scrapjaw": "bf3dcd56c006369eb1f9c55c4082351c6aa7743d3efd6e0f6bb9954dfc8ce680",
-	"flicker": "2410a1e21a60d599207c8717bdd2f227dbeddf3769752e2107355e1af72de2e2",
+	"rustbug": "52d4fb2af72bcde52d082b4553b7e3fcfc4b08e200d39115cc709cbf8148f1d6",
+	"pinbolt": "e5c3340134ec650b381c2e6cede5bf8497e4a851a1fea7abf7d51ea9b75cf96b",
+	"scrapjaw": "cce6e838c7284f68e06bf04ac95ac92853760ab7d11b86259d787b1c41888a25",
+	"flicker": "b7ec9c0e5a75af052619a2dc37dbe3609ca92d8c2eb0357b5b73e9a5b068f6f0",
 }
 const PINNED_CAR_PIXELS: Dictionary = {
 	"rustbug": "97fd1bf7966acc1b69231ee9759ca570e6431d811aa2d3afdf63cef6bfd150a3",
