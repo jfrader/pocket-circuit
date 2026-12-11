@@ -148,6 +148,7 @@ const TOW_RIDE_SECONDS := 2.6
 const REDUCED_BEAT_SECONDS := 0.25
 const GRID_ROW_SPACING := 120.0
 const COUNTDOWN_STEP_SECONDS := 0.65
+const GO_CALL := "GO!"
 ## The HUD is a readout, not an animation: redrawing its plates and text every
 ## rendered frame costs several milliseconds on the main thread. 30 Hz is
 ## visually indistinguishable at speed and leaves the frame budget to the race.
@@ -196,8 +197,9 @@ var _finished: bool = false
 ## Set when the player leaves the results screen (continue/retry/abandon) so the
 ## queued menu phase cannot fire after the scene has moved on.
 var _left_results := false
-var _countdown_label: Label
-var _race_flash_label: Label
+var _countdown_label: RaceCallout
+var _race_flash_label: RaceCallout
+var _racer_tags: RacerTagLayer
 var _race_hud: RaceHUD
 var _hud_refresh_remaining := 0.0
 var _position_label: Label
@@ -1055,9 +1057,9 @@ func _run_countdown() -> void:
 		# process_in_physics keeps the countdown on the fixed physics step so the
 		# race start is deterministic instead of drifting with rendered frame rate.
 		await get_tree().create_timer(COUNTDOWN_STEP_SECONDS, false, true).timeout
-	_present_countdown("GO!")
+	_present_countdown(GO_CALL)
 	_play_sfx(&"go", 0.92)
-	race_manager.report_countdown_tick("GO!")
+	race_manager.report_countdown_tick(GO_CALL)
 	race_manager.start_race()
 	if "--media-capture" in OS.get_cmdline_user_args():
 		print("MEDIA_RACE_READY %s %s" % [String(_session.get("event_id", "unknown")), String(_session.get("vehicle_id", "unknown"))])
@@ -1170,8 +1172,9 @@ func _on_lap_completed(lap: int) -> void:
 		_last_lap_elapsed = elapsed
 	if lap >= race_manager.laps_to_finish:
 		return
-	_race_flash_label.text = "FINAL LAP" if lap == race_manager.laps_to_finish - 1 else "LAP %d" % (lap + 1)
-	if lap == race_manager.laps_to_finish - 1:
+	var final_lap := lap == race_manager.laps_to_finish - 1
+	_race_flash_label.present("FINAL LAP" if final_lap else "LAP %d" % (lap + 1), final_lap, _player_screen_rect())
+	if final_lap:
 		var director := _audio_director()
 		if director != null and director.has_method("stop_live_rotation"):
 			director.call("stop_live_rotation")
@@ -1182,7 +1185,6 @@ func _on_lap_completed(lap: int) -> void:
 		# Re-evaluate the running order at each lap boundary instead of holding
 		# one section through the whole race.
 		_advance_live_rotation()
-	_race_flash_label.visible = true
 	_race_flash_label.modulate.a = 1.0
 	if _race_flash_tween and _race_flash_tween.is_valid():
 		_race_flash_tween.kill()
@@ -1414,18 +1416,29 @@ func _set_paused(paused: bool) -> void:
 
 
 func _present_countdown(value: String) -> void:
-	_countdown_label.text = value
-	_countdown_label.visible = true
+	_countdown_label.present(value, value == GO_CALL, _player_screen_rect())
 	if _countdown_tween and _countdown_tween.is_valid():
 		_countdown_tween.kill()
-	_countdown_label.pivot_offset = _countdown_label.size * 0.5
 	if _reduced_motion_enabled():
 		_countdown_label.scale = Vector2.ONE
 		return
-	_countdown_label.scale = Vector2(1.24, 1.24)
+	_countdown_label.scale = Vector2.ONE * RaceCallout.STAMP_SCALE
 	_countdown_tween = create_tween()
 	_countdown_tween.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_countdown_tween.tween_property(_countdown_label, "scale", Vector2.ONE, 0.2)
+
+
+func _player_screen_rect() -> Rect2:
+	return _player_vehicle.screen_rect() if is_instance_valid(_player_vehicle) else Rect2()
+
+
+func _racer_tag_reserved_rects() -> Array[Rect2]:
+	var rects: Array[Rect2] = []
+	rects.assign(_race_hud.drawn_rects())
+	for callout: RaceCallout in [_countdown_label, _race_flash_label]:
+		if callout.visible:
+			rects.append(callout.get_global_rect())
+	return rects
 
 
 func _reduced_motion_enabled() -> bool:
@@ -1506,31 +1519,17 @@ func _create_phase_one_ui() -> void:
 	_race_hud.name = "RaceHUD"
 	hud.add_child(_race_hud)
 
-	_countdown_label = Label.new()
-	_countdown_label.name = "CountdownLabel"
-	_countdown_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_countdown_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_countdown_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_countdown_label.add_theme_font_size_override("font_size", 88)
-	_countdown_label.add_theme_color_override("font_color", Color(1.0, 0.86, 0.25))
-	_countdown_label.add_theme_color_override("font_outline_color", Color(0.08, 0.09, 0.12))
-	_countdown_label.add_theme_constant_override("outline_size", 10)
-	_countdown_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud.add_child(_countdown_label)
+	_racer_tags = RacerTagLayer.new()
+	_racer_tags.name = "RacerTags"
+	# Behind the HUD cards, which it also keeps clear of.
+	_racer_tags.show_behind_parent = true
+	_racer_tags.reserved_rects = _racer_tag_reserved_rects
+	_racer_tags.reduced_motion_enabled = _reduced_motion_enabled
+	_race_hud.add_child(_racer_tags)
 
-	_race_flash_label = Label.new()
-	_race_flash_label.name = "RaceFlashLabel"
-	_race_flash_label.offset_left = 440.0
-	_race_flash_label.offset_top = 92.0
-	_race_flash_label.offset_right = 840.0
-	_race_flash_label.offset_bottom = 144.0
-	_race_flash_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_race_flash_label.add_theme_font_size_override("font_size", 30)
-	_race_flash_label.add_theme_color_override("font_color", Color(1.0, 0.86, 0.25))
-	_race_flash_label.add_theme_color_override("font_outline_color", Color(0.08, 0.09, 0.12))
-	_race_flash_label.add_theme_constant_override("outline_size", 6)
-	_race_flash_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_race_flash_label.visible = false
+	_countdown_label = RaceCallout.new().configure("CountdownLabel", MENU_SKIN.TYPE_COUNTDOWN)
+	hud.add_child(_countdown_label)
+	_race_flash_label = RaceCallout.new().configure("RaceFlashLabel", MENU_SKIN.TYPE_DISPLAY)
 	hud.add_child(_race_flash_label)
 
 	_position_label = Label.new()
@@ -1835,9 +1834,8 @@ func _present_wear_out() -> void:
 	await get_tree().create_timer(REDUCED_BEAT_SECONDS if reduced else WEAR_HOLD_SECONDS).timeout
 	if not _wear_out_towed:
 		_set_wear_out_beat("run_over")
-		_race_flash_label.text = "RUN OVER"
+		_race_flash_label.present("RUN OVER", false, _player_screen_rect())
 		_race_flash_label.modulate.a = 1.0
-		_race_flash_label.show()
 		await get_tree().create_timer(REDUCED_BEAT_SECONDS if reduced else WEAR_HOLD_SECONDS).timeout
 	else:
 		var pickup := TowPickup.new()
@@ -1875,9 +1873,8 @@ func _present_wear_out() -> void:
 		bench.global_position = pickup.global_position + forward * 170.0
 		camera.global_position = bench.global_position
 		_set_wear_out_beat("bench")
-		_race_flash_label.text = "THE NEXT BENCH"
+		_race_flash_label.present("THE NEXT BENCH", false, _player_screen_rect())
 		_race_flash_label.modulate.a = 1.0
-		_race_flash_label.show()
 		await get_tree().create_timer(REDUCED_BEAT_SECONDS if reduced else WEAR_HOLD_SECONDS).timeout
 	_wear_out_active = false
 	request_return()

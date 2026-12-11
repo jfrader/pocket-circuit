@@ -4,6 +4,8 @@ extends RefCounted
 const CATALOG_PATH := "res://data/household_material_patterns.json"
 const SURFACE_SHADER := preload("res://assets/shaders/household_surface.gdshader")
 const COURSE := preload("res://scripts/race/handmade_course_materials.gd")
+## The floor the room stands on, painted under it to the edge of the camera's reach.
+const BACKDROP_NODE := &"Floor"
 static var _catalog: Dictionary = {}
 
 
@@ -17,7 +19,7 @@ static func resolve(theme: StringName, material_seed: int, family: String = "", 
 	var data := catalog()
 	var definition: Dictionary = data["themes"][String(theme)]
 	var result := {"version": int(data["version"]), "theme": String(theme), "seed": material_seed,"family":family,"palette":palette}
-	for role: String in ["floor", "island"]:
+	for role: String in ["floor", "island", "backdrop"]:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = ("%s:surface-v%d:%s:%d:%s:%s" % [theme, int(data["version"]), role, material_seed, family, palette]).hash()
 		var pool: Array = definition[role].duplicate()
@@ -44,8 +46,11 @@ static func resolve(theme: StringName, material_seed: int, family: String = "", 
 static func apply(track: Node2D, resolved: Dictionary) -> ImageTexture:
 	var floor_material := _material(resolved["floor"])
 	var island_material := _material(resolved["island"])
+	var backdrop_material := _material(resolved["backdrop"])
 	for node: Node in track.find_children("*", "CanvasItem", true, false):
-		if node.name == "RoomSurface":
+		if node.name == BACKDROP_NODE:
+			_paint(node, resolved["backdrop"], backdrop_material)
+		elif node.name == "RoomSurface":
 			_paint(node, resolved["floor"], floor_material)
 		elif node.name in ["IslandProp", "RaisedPad"]:
 			_paint(node, resolved["island"], island_material)

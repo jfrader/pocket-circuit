@@ -23,6 +23,10 @@
       ]},
       "grain_floor":"res://assets/textures/world_materials/basement_concrete.png",
       "grain_island":"res://assets/textures/world_materials/basement_concrete.png",
+      "grain_backdrop":"res://assets/textures/world_materials/basement_concrete.png",
+      "backdrop":[
+        {"id":"basement_footing","pattern":"plain","colors":["272b2c","222628","1b1e20"],"cell_mm":[[500,800],[500,800]],"line_mm":[1.5,2.5],"contrast":[0.04,0.08],"angles":[0,90]}
+      ],
       "floor":[
         {"id":"stained_concrete","pattern":"plain","colors":["414643","363b38","292f2d"],"cell_mm":[[350,600],[350,600]],"line_mm":[0.8,1.2],"contrast":[0.06,0.12],"angles":[0,90]},
         {"id":"cold_concrete","pattern":"plain","colors":["454b50","3b4147","2b3137"],"cell_mm":[[350,650],[350,650]],"line_mm":[0.8,1.2],"contrast":[0.04,0.10],"angles":[0,90]},
@@ -46,6 +50,10 @@
       },
       "grain_floor":"res://assets/textures/world_materials/kitchen_counter.png",
       "grain_island":"res://assets/textures/world_materials/kitchen_board.png",
+      "grain_backdrop":"res://assets/textures/world_materials/kitchen_counter.png",
+      "backdrop":[
+        {"id":"kitchen_floor_below","pattern":"ceramic","colors":["5a4438","4e3a30","3a2a23"],"cell_mm":[[300,420],[300,420]],"line_mm":[3.0,5.0],"contrast":[0.08,0.14],"angles":[0,45]}
+      ],
       "floor":[
         {"id":"ivory_ceramic","pattern":"ceramic","colors":["e8dfc8","dbcfb5","b5a486"],"cell_mm":[[145,210],[145,210]],"line_mm":[1.5,2.5],"contrast":[0.08,0.16],"angles":[0,45]},
         {"id":"sage_tiles","pattern":"ceramic","colors":["c5d0b4","d8dfc6","929f83"],"cell_mm":[[130,180],[130,180]],"line_mm":[1.2,2.0],"contrast":[0.12,0.22],"angles":[0,45]},
@@ -69,6 +77,10 @@
       },
       "grain_floor":"res://assets/textures/world_materials/workshop_bench.png",
       "grain_island":"res://assets/textures/world_materials/workshop_mat.png",
+      "grain_backdrop":"res://assets/textures/world_materials/workshop_bench.png",
+      "backdrop":[
+        {"id":"workshop_slab_below","pattern":"plain","colors":["4c4945","44413d","34312e"],"cell_mm":[[600,900],[600,900]],"line_mm":[2.0,3.0],"contrast":[0.05,0.10],"angles":[0,90]}
+      ],
       "floor":[
         {"id":"bench_boards","pattern":"planks","colors":["c5ab82","ad9068","8c7759"],"cell_mm":[[450,720],[140,220]],"line_mm":[1.2,2.0],"contrast":[0.10,0.20],"angles":[0,90]},
         {"id":"oiled_bench","pattern":"planks","colors":["ad8962","997653","735b42"],"cell_mm":[[500,850],[165,250]],"line_mm":[1.0,1.8],"contrast":[0.08,0.18],"angles":[0,90]},
@@ -84,24 +96,29 @@
     "office": {
       "course":{
         "kind":"painted_surface",
+        "min_floor_contrast":3.0,
         "palettes":[
-          {"id":"office_paint_slate","pigment":"303539","edge":"c9cecc"},
+          {"id":"office_paint_slate","pigment":"404549","edge":"c9cecc"},
           {"id":"office_paint_pearl","pigment":"f2f2ec","edge":"636963"},
           {"id":"office_paint_silver","pigment":"e9eeee","edge":"626b6b"}
         ]
       },
       "grain_floor":"res://assets/textures/world_materials/office_desk.png",
       "grain_island":"res://assets/textures/world_materials/office_pad.png",
+      "grain_backdrop":"res://assets/textures/world_materials/office_desk.png",
+      "backdrop":[
+        {"id":"office_carpet_below","pattern":"weave","colors":["3e434c","474c56","30343b"],"cell_mm":[[10,14],[10,14]],"line_mm":[0.6,0.9],"contrast":[0.05,0.09],"angles":[0,45]}
+      ],
       "floor":[
         {"id":"ivory_desktop","pattern":"plain","colors":["dddace","d2cfc3","b0aba0"],"cell_mm":[[200,350],[200,350]],"line_mm":[0.7,1.0],"contrast":[0.02,0.05],"angles":[0,90]},
-        {"id":"ash_veneer","pattern":"planks","colors":["c6bba6","b6aa93","9c917d"],"cell_mm":[[650,950],[220,350]],"line_mm":[0.5,0.9],"contrast":[0.05,0.10],"angles":[0,90]},
-        {"id":"walnut_herringbone","pattern":"herringbone","colors":["b19a7e","c4b198","8e7960"],"cell_mm":[[95,145],[95,145]],"line_mm":[0.7,1.2],"contrast":[0.07,0.13],"angles":[0,45]},
-        {"id":"cool_laminate","pattern":"plain","colors":["c5c6c7","b5b8bd","989da7"],"cell_mm":[[200,400],[200,400]],"line_mm":[0.7,1.0],"contrast":[0.02,0.05],"angles":[0,90]}
+        {"id":"ash_veneer","pattern":"planks","colors":["e2d5bd","cfc2a8","b2a58e"],"cell_mm":[[650,950],[220,350]],"line_mm":[0.5,0.9],"contrast":[0.05,0.10],"angles":[0,90]},
+        {"id":"walnut_herringbone","pattern":"herringbone","colors":["7c6c58","897c6a","635543"],"cell_mm":[[95,145],[95,145]],"line_mm":[0.7,1.2],"contrast":[0.07,0.13],"angles":[0,45]},
+        {"id":"cool_laminate","pattern":"plain","colors":["e1e2e3","ced2d7","adb3be"],"cell_mm":[[200,400],[200,400]],"line_mm":[0.7,1.0],"contrast":[0.02,0.05],"angles":[0,90]}
       ],
       "island":[
-        {"id":"ink_blue_pad","pattern":"weave","colors":["404b70","535f82","303851"],"cell_mm":[[5,8],[5,8]],"line_mm":[0.35,0.55],"contrast":[0.04,0.08],"angles":[0,45]},
-        {"id":"oxblood_desk_pad","pattern":"plain","colors":["785053","8c6565","563d43"],"cell_mm":[[120,180],[120,180]],"line_mm":[0.5,0.8],"contrast":[0.025,0.045],"angles":[0,90]},
-        {"id":"indigo_twill","pattern":"herringbone","colors":["505873","646b84","3c415a"],"cell_mm":[[12,18],[12,18]],"line_mm":[0.4,0.6],"contrast":[0.04,0.075],"angles":[0,90]}
+        {"id":"ink_blue_pad","pattern":"weave","colors":["2a3149","363e54","1f2435"],"cell_mm":[[5,8],[5,8]],"line_mm":[0.35,0.55],"contrast":[0.04,0.08],"angles":[0,45]},
+        {"id":"oxblood_desk_pad","pattern":"plain","colors":["4e3436","5b4242","38282c"],"cell_mm":[[120,180],[120,180]],"line_mm":[0.5,0.8],"contrast":[0.025,0.045],"angles":[0,90]},
+        {"id":"indigo_twill","pattern":"herringbone","colors":["34394b","414656","272a3a"],"cell_mm":[[12,18],[12,18]],"line_mm":[0.4,0.6],"contrast":[0.04,0.075],"angles":[0,90]}
       ]
     }
   }

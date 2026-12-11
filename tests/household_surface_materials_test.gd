@@ -27,6 +27,7 @@ func _run() -> void:
 			constructions[str([course["grain_seed"], course["brush_period_mm"], course["brush_phase"], course["edge_width_mm"]])] = true
 			if not _expect(course["contrast_safe"], "authored course/floor/island combinations must have a readable palette"): return
 			if not _expect(float(course["min_surface_contrast"]) >= 1.5, "contrast policy must not be weakened"): return
+			if not _expect(MATERIALS.COURSE.course_contrast(course, result["floor"], result["floor"]) >= float(course["min_floor_contrast"]), "the road must stand off its room's floor"): return
 			if not _expect(float(course["paint_opacity"]) > 0.0 and float(course["paint_opacity"]) <= 0.90, "paint must remain translucent"): return
 			if not _expect((course["pigment_color"] as Color).s <= 0.3, "pigments must remain restrained rather than saturated"): return
 			for neighbor: String in ["floor", "island"]:
@@ -57,8 +58,10 @@ func _run() -> void:
 				if not _expect(identity["known"], "contrast coverage must exercise actual curated palettes"): return
 				var resolved := MATERIALS.resolve(theme, sample, family, identity["palette_id"], identity["floor_modulate"])
 				if not _expect(resolved["course"]["contrast_safe"], "curated story tints must preserve course contrast"): return
+				if not _expect(MATERIALS.COURSE.course_contrast(resolved["course"], resolved["floor"], resolved["floor"]) >= float(resolved["course"]["min_floor_contrast"]), "curated story roads must stand off their floor"): return
 				for neighbor: String in ["floor", "island"]:
 					if not _expect(MATERIALS.COURSE.course_contrast(resolved["course"], resolved["floor"], resolved[neighbor]) >= float(resolved["course"]["min_surface_contrast"]), "curated story paint must differ from " + neighbor): return
+		if theme == &"office" and not _expect(float(MATERIALS.resolve(theme, 0)["course"]["min_floor_contrast"]) >= 3.0, "the office road must keep 3:1 against its floor"): return
 		print("SURFACE_RANGE ", theme, " seeds=", SAMPLE_COUNT, " floor=", floors.size(), " island=", islands.size(), " pairs=", pairs.size(), " structures=", structures.size())
 	var first := CORE.prepare_layout(&"workshop", &"wide", 246810, {"material_seed": 1})
 	var second := CORE.prepare_layout(&"workshop", &"wide", 246810, {"material_seed": 2})

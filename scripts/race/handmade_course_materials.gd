@@ -14,16 +14,24 @@ static func resolve(theme: StringName, seed_value: int, definition: Dictionary, 
 	var candidates: Array[Dictionary] = []
 	var best: Dictionary = {}
 	var best_contrast := 0.0
+	var best_meets_floor := false
+	# The floor borders the road along its whole length, so a room may require
+	# more of the paint against its floor than against its other surfaces. That
+	# floor contrast is a hard requirement; the others are met where they can be.
+	var floor_minimum := float(definition.get("min_floor_contrast", 0.0))
+	var floor_profile := neighboring_surfaces[0]
 	for palette: Dictionary in definition["palettes"]:
 		for opacity: float in settings["opacity_steps"]:
 			var candidate := {"id":palette["id"], "pigment_color":Color(palette["pigment"]), "edge_color":Color(palette["edge"]), "paint_opacity":opacity, "brush_min_coverage":float(settings["brush_min_coverage"])}
 			var minimum := INF
 			for neighbor: Dictionary in neighboring_surfaces:
-				minimum = minf(minimum, course_contrast(candidate, neighboring_surfaces[0], neighbor))
-			if minimum > best_contrast:
+				minimum = minf(minimum, course_contrast(candidate, floor_profile, neighbor))
+			var meets_floor := course_contrast(candidate, floor_profile, floor_profile) >= floor_minimum
+			if (meets_floor and not best_meets_floor) or (meets_floor == best_meets_floor and minimum > best_contrast):
 				best = candidate
 				best_contrast = minimum
-			if minimum >= float(settings["min_surface_contrast"]):
+				best_meets_floor = meets_floor
+			if meets_floor and minimum >= float(settings["min_surface_contrast"]):
 				candidates.append(candidate)
 				break
 	var chosen: Dictionary = best if candidates.is_empty() else candidates[rng.randi_range(0, candidates.size() - 1)]
@@ -35,6 +43,7 @@ static func resolve(theme: StringName, seed_value: int, definition: Dictionary, 
 		"grain_seed": rng.randi(),
 		"brush_phase": rng.randf(),
 		"contrast_safe": not candidates.is_empty(),
+		"min_floor_contrast": floor_minimum,
 	}, true)
 	for key: String in ["grain_frequency", "brush_period_mm", "edge_width_mm"]:
 		result[key] = rng.randf_range(float(settings[key][0]), float(settings[key][1]))

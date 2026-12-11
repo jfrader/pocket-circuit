@@ -42,8 +42,7 @@ func _ready() -> void:
 	var definition: Dictionary = pilot_art.manifest["themes"][pilot_theme]
 	_session = {"mode": "pilot", "vehicle_id": "rustbug", "event": {"name": definition["story"], "theme": pilot_theme, "circuit": "generated", "laps": 3}}
 	_configure_session()
-	_countdown_label.text = "Loading"
-	_countdown_label.show()
+	_countdown_label.present("Loading", false, Rect2())
 	await get_tree().process_frame
 	var preparation := PREPARATION_SCRIPT.new()
 	add_child(preparation)
