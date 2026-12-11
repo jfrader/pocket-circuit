@@ -102,9 +102,13 @@ func _run() -> void:
 			return
 		shell.call("show_run_lockup")
 		await process_frame
+		await process_frame
 		if not _expect((shell.find_child("LockupOpen", true, false) as Button).disabled, "used lockup offers no second opening"):
 			return
-	print("RUN_LOCKUP_SCENE_TEST PASS door=sliding padlock=spring chain=present car=hero rollout=clear_sill offer=preserved reduced_motion=fade_only")
+		var reopened_focus := root.gui_get_focus_owner() as Button
+		if not _expect(reopened_focus != null and not reopened_focus.disabled and reopened_focus.is_visible_in_tree() and reopened_focus == shell.find_child("ActionBack", true, false), "a used lockup opens on its enabled BACK"):
+			return
+	print("RUN_LOCKUP_SCENE_TEST PASS door=sliding padlock=spring chain=present car=hero rollout=clear_sill offer=preserved reopen_focus=back reduced_motion=fade_only")
 	quit(0)
 
 
