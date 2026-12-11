@@ -2314,16 +2314,10 @@ func _queue_content_entrance() -> void:
 func _run_content_entrance(generation: int) -> void:
 	if generation != _entrance_generation or not is_instance_valid(_content):
 		return
-	if _reduced_motion_enabled():
-		_content.modulate = Color.WHITE
+	var reduced_motion := _reduced_motion_enabled()
+	_content_tween = RUN_UI.slide_in(_content, reduced_motion)
+	if reduced_motion:
 		return
-	var resting_position := _content.position
-	_content.position = resting_position + Vector2(-18.0, 0.0)
-	_content.modulate = Color(1.0, 1.0, 1.0, 0.0)
-	_content_tween = create_tween().set_parallel(true)
-	_content_tween.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	_content_tween.tween_property(_content, "position", resting_position, 0.18)
-	_content_tween.tween_property(_content, "modulate:a", 1.0, 0.16)
 	RUN_UI.stagger_in(_button_focus_chain, false)
 
 

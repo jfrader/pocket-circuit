@@ -37,6 +37,9 @@ const FLASH_FADE := 0.5
 ## Seconds between staggered entries, and each one's fade.
 const STAGGER := 0.035
 const STAGGER_TIME := 0.16
+const ENTRANCE_OFFSET := Vector2(-18.0, 0.0)
+const ENTRANCE_TIME := 0.18
+const ENTRANCE_FADE_TIME := 0.16
 ## Where a won car came from, as the garage and the run's car offer say it.
 const ORIGIN_COPY := {"rival": "WON IN A DUEL · ACT {act}", "lockup": "FOUND IN A LOCKUP · ACT {act}", "steam": "IN YOUR STEAM INVENTORY"}
 ## The right-hand card of a run screen: the map, or a stop's parts.
@@ -149,6 +152,7 @@ static func stats(host: VBoxContainer, session: RunSession, previous: Dictionary
 		var fitted_line := label("FITTED · %s" % ", ".join(PackedStringArray(fitted)).to_upper(), 11, MUTED, true)
 		fitted_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		parent.add_child(fitted_line)
+		_fitted_entrance(fitted_line, reduced_motion)
 	spacer(parent, 6)
 	divider(parent)
 
@@ -267,6 +271,33 @@ static func facts(rows: Array) -> GridContainer:
 		value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		grid.add_child(value)
 	return grid
+
+
+static func _fitted_entrance(summary: Label, reduced_motion: bool) -> void:
+	if reduced_motion:
+		return
+	summary.modulate.a = 0.0
+	var tree := summary.get_tree()
+	# Wrapped text can trigger a second container layout pass.
+	await tree.process_frame
+	await tree.process_frame
+	if is_instance_valid(summary) and summary.is_inside_tree():
+		slide_in(summary, false)
+
+
+## Run-screen entrance, after containers have placed the control at rest.
+static func slide_in(control: Control, reduced_motion: bool) -> Tween:
+	if reduced_motion:
+		control.modulate = Color.WHITE
+		return null
+	var resting_position := control.position
+	control.position = resting_position + ENTRANCE_OFFSET
+	control.modulate = Color(1.0, 1.0, 1.0, 0.0)
+	var tween := control.create_tween().set_parallel(true)
+	tween.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(control, "position", resting_position, ENTRANCE_TIME)
+	tween.tween_property(control, "modulate:a", 1.0, ENTRANCE_FADE_TIME)
+	return tween
 
 
 ## Fades and lifts controls in one after another; nothing moves with reduced motion.
