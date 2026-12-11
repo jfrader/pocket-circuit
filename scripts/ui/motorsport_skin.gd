@@ -33,6 +33,9 @@ const DOWN_ON_CARD := Color("8d322a")
 const UP_ON_DARK := Color("5fbf7f")
 const DOWN_ON_DARK := Color("e0605a")
 const CHALK_RULE := Color(CREAM, 0.14)
+const ROUTE_LIVE := Color("fff4dc")
+const ROUTE_IDLE := Color("a6a596")
+const ROUTE_BOSS := Color("674b29")
 
 ## Type scale in pixels; nothing on screen is smaller than TYPE_CAPTION.
 const TYPE_HERO := 96

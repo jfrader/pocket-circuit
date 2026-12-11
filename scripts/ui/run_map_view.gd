@@ -51,8 +51,6 @@ const NIGHT_GAP := 18.0
 ## alpha and width, then the ink underlay's alpha and width. Routes the player
 ## can take now are brightest and widest, so width carries the order as well
 ## as tone.
-const ROUTE_LIVE := Color("fff4dc")
-const BOSS_ROUTE := Color("674b29")
 const ROUTE_TIERS := {
 	&"live": [1.0, 7.0, 0.42, 10.0],
 	&"near": [0.78, 6.0, 0.22, 6.0],
@@ -407,11 +405,11 @@ func _draw() -> void:
 		for child: Dictionary in _map.get_children(id):
 			var child_id := String(child["id"])
 			var live := id == _current and child_id in _available
-			var color := Color("a6a596") if tabletop else SKIN.CHALK_RULE
+			var color := SKIN.ROUTE_IDLE if tabletop else SKIN.CHALK_RULE
 			if String(child["type"]) == "act_rival":
-				color = BOSS_ROUTE
+				color = SKIN.ROUTE_BOSS
 			if live:
-				color = ROUTE_LIVE if tabletop else SKIN.CREAM_DIM
+				color = SKIN.ROUTE_LIVE if tabletop else SKIN.CREAM_DIM
 			var from: Vector2 = _centres[id]
 			var to: Vector2 = from.lerp(_centres[child_id] as Vector2, shown)
 			var flowing := live and child_id == _selected
