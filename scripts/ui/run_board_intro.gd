@@ -21,8 +21,9 @@ func _ready() -> void:
 	size = NOTE_RECT.size
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	focus_mode = Control.FOCUS_NONE
-	var copy := UI.label(COPY, 12, SKIN.INK, true)
+	var copy := UI.label(COPY, SKIN.TYPE_CAPTION, SKIN.INK)
 	copy.name = "RunIntroCopy"
+	copy.add_theme_constant_override("line_spacing", 0)
 	copy.position = Vector2(12, 9)
 	copy.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(copy)
@@ -97,23 +98,19 @@ class ControlsScreen extends Control:
 		name = "RunDrivingIntro"
 		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		mouse_filter = Control.MOUSE_FILTER_STOP
-		_heading = UI.label("BEFORE YOU RACE", 32, SKIN.INK, true)
+		_heading = UI.label("BEFORE YOU RACE", SKIN.TYPE_TITLE, SKIN.INK, true)
 		add_child(_heading)
-		_copy = UI.label(DRIVING_COPY, 18, SKIN.INK, true)
+		_copy = UI.label(DRIVING_COPY, SKIN.TYPE_SUBHEAD, SKIN.INK, true)
 		_copy.name = "RunDrivingCopy"
-		_copy.add_theme_constant_override("line_spacing", 12)
+		_copy.add_theme_constant_override("line_spacing", SKIN.SPACE_3)
 		add_child(_copy)
-		_ready_button = Button.new()
+		_ready_button = UI.action("READY", true)
 		_ready_button.name = "DrivingReady"
-		_ready_button.text = "READY"
-		SKIN.apply_button(_ready_button, true)
 		_ready_button.pressed.connect(_accept)
 		add_child(_ready_button)
-		_back_button = Button.new()
+		_back_button = UI.action("BACK")
 		_back_button.name = "DrivingBack"
-		_back_button.text = "BACK"
 		_back_button.focus_mode = Control.FOCUS_NONE
-		SKIN.apply_button(_back_button, false)
 		_back_button.pressed.connect(cancel)
 		add_child(_back_button)
 		resized.connect(_layout)
@@ -136,8 +133,7 @@ class ControlsScreen extends Control:
 
 
 	func _draw() -> void:
-		draw_rect(Rect2(Vector2.ZERO, size), Color("213b33"))
-		MATERIALS.grain(self, Rect2(Vector2.ZERO, size))
+		SKIN.draw_workbench(self, Rect2(Vector2.ZERO, size))
 		MATERIALS.shadow(self, _paper.grow(10), false, 0.5)
 		draw_rect(Rect2(_paper.position + Vector2(3, 4), _paper.size), Color("bdae89"))
 		draw_rect(_paper, Color("eee1be"))

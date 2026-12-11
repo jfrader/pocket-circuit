@@ -153,30 +153,9 @@ func confirm(button: Button, kind: StringName, part_id: String = "") -> float:
 	return CONFIRM_TIME
 
 
+## A stop's action as the skin's plate, ready to be stamped when it confirms.
 static func dress_button(button: Button, primary: bool = false) -> void:
-	for state: String in ["normal", "hover", "pressed", "disabled", "focus"]:
-		var style := StyleBoxFlat.new()
-		style.bg_color = SKIN.YELLOW if primary else Color("eee3c6")
-		style.border_color = SKIN.INK
-		style.set_border_width_all(2)
-		style.set_corner_radius_all(4)
-		style.set_content_margin_all(12)
-		style.shadow_color = Color(0.01, 0.02, 0.04, 0.5)
-		style.shadow_size = 3
-		style.shadow_offset = Vector2(4, 5)
-		if state == "focus":
-			style.bg_color = Color.TRANSPARENT
-			style.border_color = Color("fff8dc")
-			style.set_border_width_all(3)
-			style.shadow_size = 0
-		if state == "hover" or state == "pressed":
-			style.bg_color = style.bg_color.lightened(0.1)
-		button.add_theme_stylebox_override(state, style)
-	for state: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color", "font_disabled_color"]:
-		button.add_theme_color_override(state, SKIN.INK)
-	if button.disabled:
-		button.modulate.a = 0.6
-	MATERIALS.finish_button(button)
+	SKIN.apply_stamp_button(button, primary)
 
 
 static func dress_part(button: Button, part: Dictionary) -> void:
@@ -189,8 +168,8 @@ static func dress_part(button: Button, part: Dictionary) -> void:
 		var label := lines.get_child(index) as Label
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		label.add_theme_font_override("font", ThemeDB.fallback_font)
-		label.add_theme_font_size_override("font_size", 15 if index == 0 else 14)
-		label.add_theme_color_override("font_color", SKIN.INK if index == 0 else Color("245342") if index == 1 else Color("8d322a"))
+		label.add_theme_font_size_override("font_size", SKIN.TYPE_BODY if index == 0 else SKIN.TYPE_LABEL)
+		label.add_theme_color_override("font_color", SKIN.INK if index == 0 else SKIN.UP_ON_CARD if index == 1 else SKIN.DOWN_ON_CARD)
 	var title := lines.get_child(0) as Label
 	var price_at := title.text.find(" · ")
 	if price_at >= 0:
@@ -199,12 +178,12 @@ static func dress_part(button: Button, part: Dictionary) -> void:
 		printed.fit_content = true
 		printed.scroll_active = false
 		printed.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		printed.add_theme_font_size_override("normal_font_size", 15)
+		printed.add_theme_font_size_override("normal_font_size", SKIN.TYPE_BODY)
 		printed.add_theme_color_override("default_color", SKIN.INK)
 		printed.push_font(ThemeDB.fallback_font)
 		printed.add_text(title.text.substr(0, price_at))
 		printed.pop()
-		printed.push_font(preload("res://scripts/ui/run_ui.gd").mono_font())
+		printed.push_font(SKIN.display_font())
 		printed.add_text(title.text.substr(price_at))
 		printed.pop()
 		title.hide()

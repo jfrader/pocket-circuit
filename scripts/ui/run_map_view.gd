@@ -43,8 +43,8 @@ const TRAVEL_TIME := 2.4
 const PULSE_PERIOD := 1.4
 const DASH := 7.0
 const DASH_SPEED := 22.0
-const HEADER_SIZE := 22
-const NIGHT_SIZE := 13
+const HEADER_SIZE := SKIN.TYPE_SUBHEAD
+const NIGHT_SIZE := SKIN.TYPE_LABEL
 const NIGHT_TONE := Color(SKIN.CREAM, 0.58)
 const NIGHT_GAP := 18.0
 ## Tabletop routes by how close they are to the player's next move: chalk
@@ -52,6 +52,7 @@ const NIGHT_GAP := 18.0
 ## can take now are brightest and widest, so width carries the order as well
 ## as tone.
 const ROUTE_LIVE := Color("fff4dc")
+const BOSS_ROUTE := Color("674b29")
 const ROUTE_TIERS := {
 	&"live": [1.0, 7.0, 0.42, 10.0],
 	&"near": [0.78, 6.0, 0.22, 6.0],
@@ -95,7 +96,7 @@ func configure(session: RunSession, interactive: bool, token: Texture2D = null) 
 	_done = session.resolved_nodes.duplicate()
 	custom_minimum_size = map_extent
 	mouse_filter = Control.MOUSE_FILTER_PASS
-	_header = UI.label("ACT %d · %s · SEED %d" % [_map.act, String(UI.ROOMS[_map.act]).to_upper(), _map.run_seed], 10, UI.MUTED, true)
+	_header = UI.caption("ACT %d · %s · SEED %d" % [_map.act, String(UI.ROOMS[_map.act]).to_upper(), _map.run_seed])
 	if tabletop:
 		_header.add_theme_color_override("font_color", SKIN.CREAM)
 		if _interactive:
@@ -154,11 +155,10 @@ func configure(session: RunSession, interactive: bool, token: Texture2D = null) 
 			_buttons[id] = button
 			result.append(button)
 			if kind == "act_rival":
-				# On the table it is a small tag rather than another mono caption.
-				_boss_label = UI.label("ACT RIVAL", 11 if tabletop else 10, UI.AMBER, not tabletop)
+				_boss_label = UI.caption("ACT RIVAL", SKIN.ACTION)
 				_boss_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 				var plate := StyleBoxFlat.new()
-				plate.bg_color = Color(SKIN.INK, 0.72) if tabletop else UI.PANEL
+				plate.bg_color = Color(SKIN.INK, 0.72) if tabletop else SKIN.SURFACE_CHALK
 				plate.set_corner_radius_all(3 if tabletop else 0)
 				_boss_label.add_theme_stylebox_override("normal", plate)
 				add_child(_boss_label)
@@ -387,8 +387,8 @@ func _draw() -> void:
 	if not route_visuals_visible:
 		return
 	if not tabletop:
-		draw_rect(Rect2(Vector2.ZERO, size), UI.PANEL)
-		draw_rect(Rect2(Vector2.ONE * 0.5, size - Vector2.ONE), UI.LINE, false, 1.0)
+		draw_rect(Rect2(Vector2.ZERO, size), SKIN.SURFACE_CHALK)
+		draw_rect(Rect2(Vector2.ONE * 0.5, size - Vector2.ONE), SKIN.CHALK_RULE, false, 1.0)
 	else:
 		if _interactive:
 			# The header tape ends just after the night's number.
@@ -407,11 +407,11 @@ func _draw() -> void:
 		for child: Dictionary in _map.get_children(id):
 			var child_id := String(child["id"])
 			var live := id == _current and child_id in _available
-			var color := Color("a6a596") if tabletop else UI.LINE
+			var color := Color("a6a596") if tabletop else SKIN.CHALK_RULE
 			if String(child["type"]) == "act_rival":
-				color = UI.BOSS_EDGE
+				color = BOSS_ROUTE
 			if live:
-				color = ROUTE_LIVE if tabletop else UI.LIVE_EDGE
+				color = ROUTE_LIVE if tabletop else SKIN.CREAM_DIM
 			var from: Vector2 = _centres[id]
 			var to: Vector2 = from.lerp(_centres[child_id] as Vector2, shown)
 			var flowing := live and child_id == _selected
@@ -431,13 +431,13 @@ func _draw() -> void:
 	if _interactive:
 		for id: String in _available:
 			if id != _selected and _centres.has(id):
-				draw_circle(_centres[id] as Vector2, RING_RADIUS * marker_scale * (0.8 + 0.2 * pulse), Color(UI.AMBER, 0.06 + 0.1 * pulse))
+				draw_circle(_centres[id] as Vector2, RING_RADIUS * marker_scale * (0.8 + 0.2 * pulse), Color(SKIN.FOCUS, 0.06 + 0.1 * pulse))
 				if tabletop:
 					# The chip covers the glow; a thin ring breathes just outside its rim.
 					var rim := (BOARD_TOKEN.CHIP_RADIUS + 3.0 + 2.0 * pulse) * marker_scale
-					draw_arc(_centres[id] as Vector2, rim, 0.0, TAU, 40, Color(UI.AMBER, 0.45 + 0.4 * pulse), 2.0, true)
+					draw_arc(_centres[id] as Vector2, rim, 0.0, TAU, 40, Color(SKIN.FOCUS, 0.45 + 0.4 * pulse), 2.0, true)
 	if _centres.has(_selected):
-		var ring := UI.AMBER if _selected in _available else UI.MUTED
+		var ring := SKIN.FOCUS if _selected in _available else SKIN.CREAM_DIM
 		draw_arc(_centres[_selected] as Vector2, RING_RADIUS * marker_scale * SELECTED_SCALE, 0.0, TAU, 40, ring, 2.0, true)
 	if _centres.has(_current):
 		var centre: Vector2 = _centres[_current]
@@ -461,13 +461,13 @@ func _draw_flow(from: Vector2, to: Vector2, width: float = 6.0) -> void:
 		var end := minf(at + DASH, length)
 		if end > start:
 			if tabletop:
-				MATERIALS.chalk_line(self, from + direction * start, from + direction * end, UI.AMBER, width)
+				MATERIALS.chalk_line(self, from + direction * start, from + direction * end, SKIN.FOCUS, width)
 			else:
-				draw_line(from + direction * start, from + direction * end, UI.AMBER, 2.0, true)
+				draw_line(from + direction * start, from + direction * end, SKIN.FOCUS, 2.0, true)
 		at += DASH * 2.0
 
 
 ## A raced or visited stop: a small tick under its marker.
 func _draw_done(centre: Vector2) -> void:
 	var tick := PackedVector2Array([centre + Vector2(9, 12), centre + Vector2(12, 15), centre + Vector2(18, 8)])
-	draw_polyline(tick, UI.AMBER, 2.0, true)
+	draw_polyline(tick, SKIN.FOCUS, 2.0, true)

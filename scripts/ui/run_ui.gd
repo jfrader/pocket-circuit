@@ -1,16 +1,7 @@
 extends RefCounted
 
-const BG := Color("0a0c10")
-const PANEL := Color("0e1218")
-const LINE := Color("232d3a")
-const INK := Color("e9ecf1")
-const MUTED := Color("8b95a5")
-const DIM := Color("5a6577")
-const AMBER := Color("f2a53c")
-const UPSIDE := Color("5fbf7f")
-const DOWNSIDE := Color("e0605a")
-const BOSS_EDGE := Color("674b29")
-const LIVE_EDGE := Color("657587")
+const SKIN := preload("res://scripts/ui/motorsport_skin.gd")
+const BUTTON_SCRIPT := preload("res://scripts/ui/motorsport_button.gd")
 const CATALOG := preload("res://data/championship/catalog.gd")
 const ROOMS := {1: "Kitchen Counter", 2: "Workshop Bench", 3: "Office Desk"}
 const TYPES := {
@@ -46,14 +37,15 @@ const ORIGIN_COPY := {"rival": "WON IN A DUEL · ACT {act}", "lockup": "FOUND IN
 const CARD_SIZE := Vector2(520, 516)
 const PART_BUTTON_HEIGHT := 92.0
 const CURRENT_RING := preload("res://assets/ui/run_map/ring_current.svg")
+## Marks a caption (a key, state or metadata line) so a surface can quiet it.
+const CAPTION := &"run_caption"
 
-static var _mono: FontVariation
 
-
-static func label(text: String, font_size: int = 16, color: Color = INK, mono: bool = false) -> Label:
+## Text on a run screen. `display` sets it in the skin's bold face.
+static func label(text: String, font_size: int = SKIN.TYPE_BODY, color: Color = SKIN.CREAM, display: bool = false) -> Label:
 	var result := Label.new()
 	result.text = text
-	result.add_theme_font_override("font", mono_font() if mono else ThemeDB.fallback_font)
+	result.add_theme_font_override("font", SKIN.display_font() if display else ThemeDB.fallback_font)
 	result.add_theme_font_size_override("font_size", font_size)
 	result.add_theme_color_override("font_color", color)
 	result.add_theme_constant_override("outline_size", 0)
@@ -62,14 +54,11 @@ static func label(text: String, font_size: int = 16, color: Color = INK, mono: b
 	return result
 
 
-static func mono_font() -> Font:
-	if _mono == null:
-		var base := SystemFont.new()
-		base.font_names = PackedStringArray(["DejaVu Sans Mono", "Consolas", "Menlo", "monospace"])
-		_mono = FontVariation.new()
-		_mono.base_font = base
-		_mono.spacing_glyph = 1
-	return _mono
+## A caption: the type scale's smallest size, in the bold face.
+static func caption(text: String, color: Color = SKIN.CREAM_DIM) -> Label:
+	var result := label(text, SKIN.TYPE_CAPTION, color, true)
+	result.set_meta(CAPTION, true)
+	return result
 
 
 static func spacer(parent: Node, height: float) -> void:
@@ -81,7 +70,7 @@ static func spacer(parent: Node, height: float) -> void:
 
 static func divider(parent: Node) -> void:
 	var line := ColorRect.new()
-	line.color = LINE
+	line.color = SKIN.CHALK_RULE
 	line.custom_minimum_size.y = 1
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(line)
@@ -127,29 +116,29 @@ static func stats(host: VBoxContainer, session: RunSession, previous: Dictionary
 		var column := VBoxContainer.new()
 		column.add_theme_constant_override("separation", 4)
 		row.add_child(column)
-		column.add_child(label(key, 11, MUTED, true))
+		column.add_child(caption(key))
 		var value_row := HBoxContainer.new()
 		value_row.add_theme_constant_override("separation", 8)
 		column.add_child(value_row)
-		var value := label(str(now[key]), 28)
+		var value := label(str(now[key]), SKIN.TYPE_HEADING)
 		value_row.add_child(value)
 		if animate and int(previous.get(key, now[key])) != int(now[key]):
 			_tick(value, value_row, int(previous[key]), int(now[key]))
 	spacer(parent, 6)
-	parent.add_child(label("CURRENT CAR", 11, MUTED, true))
+	parent.add_child(caption("CURRENT CAR"))
 	var wear := "?"
 	if session.run_state != null:
 		wear = session.run_state.get_car_wear(session.current_car_id)
-	var car_line := label("%s · %s" % [car_name(session.current_car_id), wear], 18)
+	var car_line := label("%s · %s" % [car_name(session.current_car_id), wear])
 	parent.add_child(car_line)
 	if animate and (previous.get("wear") != now["wear"] or previous.get("car") != now["car"]):
-		car_line.add_theme_color_override("font_color", AMBER)
+		car_line.add_theme_color_override("font_color", SKIN.ACTION)
 		var flash := car_line.create_tween()
 		flash.tween_interval(FLASH_HOLD)
-		flash.tween_method(func(at: float) -> void: car_line.add_theme_color_override("font_color", AMBER.lerp(INK, at)), 0.0, 1.0, FLASH_FADE)
+		flash.tween_method(func(at: float) -> void: car_line.add_theme_color_override("font_color", SKIN.ACTION.lerp(SKIN.CREAM, at)), 0.0, 1.0, FLASH_FADE)
 	var fitted := session.fitted_parts(session.current_car_id).map(func(part: Dictionary) -> String: return RunParts.part_name(part))
 	if not fitted.is_empty():
-		var fitted_line := label("FITTED · %s" % ", ".join(PackedStringArray(fitted)).to_upper(), 11, MUTED, true)
+		var fitted_line := caption("FITTED · %s" % ", ".join(PackedStringArray(fitted)).to_upper())
 		fitted_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		parent.add_child(fitted_line)
 		_fitted_entrance(fitted_line, reduced_motion)
@@ -162,16 +151,11 @@ static func stats(host: VBoxContainer, session: RunSession, previous: Dictionary
 static func parts_card(header: String) -> Array[Control]:
 	var card := PanelContainer.new()
 	card.custom_minimum_size = CARD_SIZE
-	var style := StyleBoxFlat.new()
-	style.bg_color = PANEL
-	style.border_color = LINE
-	style.set_border_width_all(1)
-	style.set_content_margin_all(22)
-	card.add_theme_stylebox_override("panel", style)
+	card.add_theme_stylebox_override("panel", SKIN.card_style(SKIN.SURFACE_PAPER, 22.0))
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 14)
 	card.add_child(column)
-	column.add_child(label(header, 10, MUTED, true))
+	column.add_child(caption(header, SKIN.INK))
 	var scroll := ScrollContainer.new()
 	scroll.follow_focus = true
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -197,7 +181,7 @@ static func part_button(part: Dictionary, title: String, disabled: bool) -> Butt
 	lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lines.modulate.a = 0.45 if disabled else 1.0
 	button.add_child(lines)
-	for line: Label in [label(title, 13, INK, true), label("+ " + RunParts.upside_copy(part), 13, UPSIDE, true), label("− " + RunParts.downside_copy(part), 13, DOWNSIDE, true)]:
+	for line: Label in [label(title, SKIN.TYPE_BODY, SKIN.INK), label("+ " + RunParts.upside_copy(part), SKIN.TYPE_LABEL, SKIN.UP_ON_CARD), label("− " + RunParts.downside_copy(part), SKIN.TYPE_LABEL, SKIN.DOWN_ON_CARD)]:
 		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		lines.add_child(line)
 	return button
@@ -205,7 +189,7 @@ static func part_button(part: Dictionary, title: String, disabled: bool) -> Butt
 
 ## Counts a value from `from` to `to`, with the difference floating beside it.
 static func _tick(value: Label, row: HBoxContainer, from: int, to: int) -> void:
-	var delta := label(("+%d" if to > from else "%d") % (to - from), 16, AMBER if to > from else DOWNSIDE, true)
+	var delta := label(("+%d" if to > from else "%d") % (to - from), SKIN.TYPE_BODY, SKIN.UP_ON_DARK if to > from else SKIN.DOWN_ON_DARK, true)
 	row.add_child(delta)
 	var tween := value.create_tween()
 	tween.tween_method(func(at: float) -> void: value.text = str(roundi(lerpf(from, to, at))), 0.0, 1.0, TICK_TIME)
@@ -265,8 +249,8 @@ static func facts(rows: Array) -> GridContainer:
 	grid.add_theme_constant_override("h_separation", 18)
 	grid.add_theme_constant_override("v_separation", 4)
 	for row: Array in rows:
-		grid.add_child(label(String(row[0]), 11, MUTED, true))
-		var value := label(String(row[1]), 15)
+		grid.add_child(caption(String(row[0])))
+		var value := label(String(row[1]))
 		value.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		grid.add_child(value)
@@ -334,38 +318,15 @@ static func car_name(vehicle_id: String) -> String:
 	return String(CATALOG.get_vehicle(vehicle_id).get("name", vehicle_id))
 
 
+## A run screen's button: the skin's plate, as on the title.
 static func action(text: String, primary: bool = false, disabled: bool = false) -> Button:
-	var button := Button.new()
+	var button := BUTTON_SCRIPT.new() as Button
 	button.text = text
 	button.disabled = disabled
-	if disabled:
-		button.focus_mode = Control.FOCUS_NONE
-	button.custom_minimum_size.y = 44
-	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	button.add_theme_font_override("font", mono_font())
-	button.add_theme_font_size_override("font_size", 13)
-	button.add_theme_constant_override("outline_size", 0)
-	for state: String in ["normal", "hover", "pressed", "disabled", "focus"]:
-		var style := StyleBoxFlat.new()
-		style.bg_color = AMBER if primary else PANEL
-		style.border_color = LINE
-		style.set_border_width_all(1)
-		style.set_corner_radius_all(3)
-		style.content_margin_left = 18
-		style.content_margin_right = 18
-		if state == "hover" or state == "pressed":
-			style.bg_color = AMBER.lightened(0.12) if primary else Color("1a222d")
-			style.border_color = AMBER
-		if state == "focus":
-			style.bg_color = Color.TRANSPARENT
-			style.border_color = INK
-			style.set_border_width_all(2)
-		if state == "disabled":
-			style.bg_color = PANEL
-		button.add_theme_stylebox_override(state, style)
-		button.add_theme_color_override("font_" + ("color" if state == "normal" else state + "_color"), BG if primary and state != "disabled" else INK)
-	button.add_theme_color_override("font_disabled_color", DIM)
-	button.add_theme_color_override("font_hover_pressed_color", BG if primary else INK)
+	button.focus_mode = Control.FOCUS_NONE if disabled else Control.FOCUS_ALL
+	button.custom_minimum_size.y = SKIN.PLATE_SIZE
+	button.add_theme_font_size_override("font_size", SKIN.TYPE_BODY)
+	SKIN.apply_button(button, primary)
 	return button
 
 
@@ -390,9 +351,9 @@ static func marker(kind: String, current: bool, interactive: bool) -> Button:
 		style.set_corner_radius_all(19)
 		style.set_content_margin_all(5)
 		if state in ["hover", "pressed", "focus"]:
-			style.bg_color = Color(AMBER, 0.08)
+			style.bg_color = Color(SKIN.FOCUS, 0.08)
 			# The map draws the picked stop's ring; focus adds none of its own.
-			style.border_color = MUTED
+			style.border_color = SKIN.CREAM_DIM
 			style.set_border_width_all(0 if state == "focus" else 1)
 		button.add_theme_stylebox_override(state, style)
 	return button
@@ -417,6 +378,6 @@ static func legend(map: RunMap) -> HBoxContainer:
 		var text := VBoxContainer.new()
 		text.add_theme_constant_override("separation", 1)
 		item.add_child(text)
-		text.add_child(label(String(TYPES[kind]["name"]), 14))
-		text.add_child(label(String(TYPES[kind]["cost"]), 11, MUTED))
+		text.add_child(label(String(TYPES[kind]["name"]), SKIN.TYPE_LABEL))
+		text.add_child(label(String(TYPES[kind]["cost"]), SKIN.TYPE_CAPTION, SKIN.CREAM_DIM))
 	return row

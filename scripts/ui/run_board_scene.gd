@@ -355,7 +355,7 @@ static func compact_labels(host: Node) -> void:
 		if child is Label:
 			var label := child as Label
 			var font_size := label.get_theme_font_size("font_size")
-			label.add_theme_font_size_override("font_size", 28 if font_size >= 30 else 24 if font_size >= 24 else 16 if font_size >= 16 else font_size)
+			label.add_theme_font_size_override("font_size", SKIN.smaller_type(font_size))
 			if label.get_parent() is VBoxContainer and not label.get_parent().get_parent() is HBoxContainer:
 				label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		if child is GridContainer:
@@ -372,8 +372,8 @@ static func facts(rows: Array) -> VBoxContainer:
 			var stacked := VBoxContainer.new()
 			stacked.name = "CircuitFact"
 			stacked.add_theme_constant_override("separation", 3)
-			stacked.add_child(UI.label(String(row[0]), 11, UI.MUTED, true))
-			var value := UI.label(String(row[1]), 15)
+			stacked.add_child(UI.caption(String(row[0])))
+			var value := UI.label(String(row[1]))
 			value.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			stacked.add_child(value)
 			list.add_child(stacked)
@@ -397,17 +397,17 @@ static func chalk_labels(host: Node) -> void:
 		chalk_labels(child)
 
 
-## Mono captions (keys, states, metadata) step back behind the values they
-## label: same words, a quieter tone of the surface's ink.
+## Captions (keys, states, metadata) step back behind the values they label:
+## same words, a quieter tone of the surface's ink.
 static func quiet_captions(host: Node, ink: Color) -> void:
 	for child: Node in host.get_children():
-		if child is Label and (child as Label).get_theme_font("font") == UI.mono_font():
+		if child is Label and child.has_meta(UI.CAPTION):
 			(child as Label).add_theme_color_override("font_color", ink)
 		quiet_captions(child, ink)
 
 
 static func label_tape() -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color("27332f")
-	style.set_content_margin_all(4)
+	style.bg_color = SKIN.SURFACE_CHALK
+	style.set_content_margin_all(SKIN.SPACE_1)
 	return style
