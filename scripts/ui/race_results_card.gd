@@ -8,18 +8,21 @@ extends PanelContainer
 ## `notes`, `status` and `unsaved`.
 
 const SKIN := preload("res://scripts/ui/motorsport_skin.gd")
+const RESULTS_TABLE := preload("res://scripts/ui/results_table.gd")
 const CONTENT_WIDTH := 640.0
-const POSITION_WIDTH := 44.0
-const CAR_WIDTH := 176.0
-const TIME_WIDTH := 96.0
-const COLUMNS := ["POS", "DRIVER", "CAR", "TIME"]
+const COLUMNS: Array[Dictionary] = [
+	{"title": "POS", "width": 44.0},
+	{"title": "DRIVER", "width": 0.0},
+	{"title": "CAR", "width": 176.0},
+	{"title": "TIME", "width": 96.0},
+]
 
 ## The card's action row; the race scene adds its buttons here.
 var actions: HBoxContainer
 var _headline: Label
 var _title: Label
 var _explanation: Label
-var _table: VBoxContainer
+var _table: RESULTS_TABLE
 var _notes: VBoxContainer
 var _status: Label
 
@@ -49,9 +52,8 @@ func _init() -> void:
 	_explanation.name = "ResultsExplanation"
 	_explanation.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	titles.add_child(_explanation)
-	_table = VBoxContainer.new()
+	_table = RESULTS_TABLE.new(COLUMNS)
 	_table.name = "ResultsTable"
-	_table.add_theme_constant_override("separation", 2)
 	column.add_child(_table)
 	_notes = VBoxContainer.new()
 	_notes.name = "ResultsNotes"
@@ -95,51 +97,15 @@ func present(view: Dictionary) -> void:
 
 
 func _fill_table(rows: Array) -> void:
-	for row: Node in _table.get_children():
-		_table.remove_child(row)
-		row.queue_free()
-	_table.visible = not rows.is_empty()
-	if rows.is_empty():
-		return
-	_table.add_child(_row(COLUMNS, false, SKIN.TYPE_CAPTION, SKIN.INK_SOFT))
+	var table_rows: Array[Dictionary] = []
 	for result: Dictionary in rows:
-		var cells := [str(result["position"]), String(result["driver"]), String(result["car"]), String(result["time"])]
-		var row := _row(cells, bool(result.get("player", false)), SKIN.TYPE_BODY, SKIN.INK)
-		row.name = "ResultsPlayerRow" if bool(result.get("player", false)) else "ResultsRow%d" % int(result["position"])
-		_table.add_child(row)
-
-
-## One table row. Every row has the same insets, so the columns line up
-## whether or not it carries the player's band.
-func _row(cells: Array, player: bool, font_size: int, color: Color) -> PanelContainer:
-	var band := StyleBoxFlat.new()
-	band.bg_color = SKIN.YELLOW
-	band.draw_center = player
-	band.set_corner_radius_all(SKIN.RADIUS_CHIP)
-	band.content_margin_left = SKIN.SPACE_3
-	band.content_margin_right = SKIN.SPACE_3
-	band.content_margin_top = SKIN.SPACE_1
-	band.content_margin_bottom = SKIN.SPACE_1
-	var row := PanelContainer.new()
-	row.add_theme_stylebox_override("panel", band)
-	var line := HBoxContainer.new()
-	line.add_theme_constant_override("separation", SKIN.SPACE_3)
-	row.add_child(line)
-	var widths := [POSITION_WIDTH, 0.0, CAR_WIDTH, TIME_WIDTH]
-	for index: int in cells.size():
-		var cell := _label(font_size, color, player or font_size == SKIN.TYPE_CAPTION)
-		cell.text = String(cells[index])
-		cell.custom_minimum_size.x = widths[index]
-		cell.clip_text = true
-		cell.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		if widths[index] == 0.0:
-			cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		if index == 0 or index == cells.size() - 1:
-			cell.add_theme_font_override("font", SKIN.figures_font())
-		if index == cells.size() - 1:
-			cell.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		line.add_child(cell)
-	return row
+		var player := bool(result.get("player", false))
+		table_rows.append({
+			"cells": [str(result["position"]), String(result["driver"]), String(result["car"]), String(result["time"])],
+			"highlight": player,
+			"name": "ResultsPlayerRow" if player else "ResultsRow%d" % int(result["position"]),
+		})
+	_table.fill(table_rows)
 
 
 func _label(font_size: int, color: Color, display: bool) -> Label:
