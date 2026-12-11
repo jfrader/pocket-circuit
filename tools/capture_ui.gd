@@ -21,6 +21,8 @@ const SHELL_SCREENS := {
 }
 const RACE_SCREENS := ["hud", "results", "results_unsaved"]
 const RACE_READY_TIMEOUT_MSEC := 30000
+const PREVIEW_TIMEOUT_MSEC := 30000
+const CIRCUIT_CARD := preload("res://scripts/ui/circuit_card.gd")
 
 class FailingSaveStore extends SaveStore:
 	func _init(path: String) -> void:
@@ -184,6 +186,14 @@ func _run() -> void:
 		return
 	# Let entrance motion finish before the shot.
 	await create_timer(1.0).timeout
+	# A circuit card draws its route when its preview job lands.
+	var preview_deadline := Time.get_ticks_msec() + PREVIEW_TIMEOUT_MSEC
+	for preview: Node in root.find_children("CircuitRoutePreview", "", true, false):
+		while String(preview.get("waiting_text")) == CIRCUIT_CARD.PREPARING and (preview.get("points") as PackedVector2Array).size() < 3 and Time.get_ticks_msec() < preview_deadline:
+			await process_frame
+	# The route lands as a redraw; let it reach the screen.
+	await process_frame
+	await process_frame
 	if OS.get_environment("PC_SHOT_TRANSITION") == "1":
 		app.set("_test_mode", false)
 		var tween: Tween
