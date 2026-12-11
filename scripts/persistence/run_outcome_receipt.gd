@@ -1,5 +1,6 @@
 extends RefCounted
 
+const RUN_MAP := preload("res://scripts/progression/run_map.gd")
 ## The enclosing save holds the exact pre-outcome run. Consuming this receipt
 ## and replacing that run (including terminal garage settlement) is one write.
 static func create(session: RunSession, node: String, position: int, dnf: bool, field: int) -> Dictionary:
@@ -30,8 +31,10 @@ static func valid(value: Variant, run: Variant) -> bool:
 		and value.get("act") == session.current_map.act
 		and value.get("node") == session.current_node_id
 		and not session.resolved_nodes.has(session.current_node_id)
+		and not session.is_failed() and not session.is_complete()
+		and (String(session.current_node().get("type", "")) != "rival" or session.pending_offer.is_empty())
 		and String(session.current_node().get("type", "")) in ["race", "rival", "act_rival"]
-		and _integer(value.get("field"), 1, 64)
+		and _integer(value.get("field"), 1, RUN_MAP.HASH_MASK)
 		and _integer(value.get("position"), 1, int(value.get("field", 0))))
 
 

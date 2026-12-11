@@ -323,22 +323,27 @@ func _read_candidate(path: String) -> Dictionary:
 		if version > CURRENT_VERSION:
 			return {"status": "future", "version": version, "diagnostic": "Unsupported save version %d" % version}
 	var normalized := _normalize(raw)
-	if not RECEIPT.valid(raw.get("pending_outcome", {}), raw.get("current_run", {})):
+	var invalid_run := _invalid_run(raw.get("current_run", {}))
+	if not invalid_run and not RECEIPT.valid(raw.get("pending_outcome", {}), raw.get("current_run", {})):
 		return {"status": "invalid", "diagnostic": "Invalid outcome receipt at %s" % path}
 	if path == save_path + ".tmp":
 		var staged := raw.duplicate(true)
 		staged.erase("_generation")
+		# Receipts are additive: pre-receipt staging files remain recoverable.
+		if not staged.has("pending_outcome"):
+			staged["pending_outcome"] = {}
 		var canonical: Variant = JSON.parse_string(JSON.stringify(normalized))
 		if staged != canonical or _invalid_run(raw.get("current_run", {})):
 			return {"status": "invalid", "diagnostic": "Invalid staged save at %s" % path}
 	var stored_run: Variant = raw.get("current_run", {})
-	if _invalid_run(stored_run):
+	if invalid_run:
 		var cars: Array = normalized["garage_cars"]
 		if stored_run is Dictionary:
 			cars.append_array(RUN_SESSION.salvage_won_cars(stored_run))
 		normalized["garage_cars"] = _normalize_cars(cars, [RUN_SESSION.CAR_ORIGIN_RIVAL, RUN_SESSION.CAR_ORIGIN_LOCKUP])
 		normalized["current_run"] = {}
-		return {"status": "ok", "data": normalized, "run_recovered": true, "diagnostic": "Unreadable active run at %s; remaining save data preserved" % path}
+		normalized["pending_outcome"] = {}
+		return {"status": "ok", "data": normalized, "generation": int(raw.get("_generation", 0)), "run_recovered": true, "diagnostic": "Unreadable active run at %s; remaining save data preserved" % path}
 	return {"status": "ok", "data": normalized, "generation": int(raw.get("_generation", 0))}
 
 

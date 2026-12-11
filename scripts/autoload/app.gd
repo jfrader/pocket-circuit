@@ -128,6 +128,7 @@ var audio_director: Node
 
 var _save_store: SaveStore
 var _pending_outcome_applied := false
+var _run_drop_pending := false
 var outcome_barrier: Callable
 var _save_data: Dictionary
 var _shell: CanvasLayer
@@ -1257,6 +1258,12 @@ func report_race_result(player_position: int, total_time: float, results: Array,
 			if not _record_run_outcome(node_id, pos, dnf_flag, racer_count):
 				current_race_session["save_error"] = last_run_error
 				return false
+			var receipt: Dictionary = _save_data["pending_outcome"]
+			pos = int(receipt["position"])
+			dnf_flag = bool(receipt["dnf"])
+			racer_count = int(receipt["field"])
+			res["position"] = pos
+			res["dnf"] = dnf_flag
 			if not _commit_run_result(node_id, pos, dnf_flag, racer_count):
 				current_race_session["save_error"] = last_run_error
 				return false
@@ -1275,9 +1282,7 @@ func report_race_result(player_position: int, total_time: float, results: Array,
 			return false
 		current_race_session["result_committed"] = true
 		_outcome_barrier("acknowledgement")
-		if bool(current_race_session.get("steam_drop_pending", false)):
-			steam.trigger_car_drop()
-			current_race_session.erase("steam_drop_pending")
+		_deliver_run_drop()
 		current_race_session.erase("save_error")
 		return true
 
@@ -1855,7 +1860,7 @@ func _commit_run_result(node_id: String, position: int, dnf: bool, field_size: i
 			last_run_error = String(duel["error"])
 			return false
 		if not (duel.get("car", {}) as Dictionary).is_empty():
-			current_race_session["steam_drop_pending"] = true
+			_run_drop_pending = true
 	else:
 		var outcome: Dictionary = _current_run_session.resolve_race(node_id, position, field_size)
 		if outcome.has("error"):
@@ -1867,10 +1872,14 @@ func _commit_run_result(node_id: String, position: int, dnf: bool, field_size: i
 
 
 func _record_run_outcome(node: String, position: int, dnf: bool, field: int) -> bool:
-	if not (_save_data.get("pending_outcome", {}) as Dictionary).is_empty():
-		return true
 	if _current_run_session == null:
 		last_run_error = "no active run race"
+		return false
+	var pending: Dictionary = _save_data.get("pending_outcome", {})
+	if not pending.is_empty():
+		if pending["node"] == node and OUTCOME_RECEIPT.valid(pending, RUN_SESSION.serialize(_current_run_session)):
+			return true
+		last_run_error = "another outcome is pending"
 		return false
 	var candidate := _save_data.duplicate(true)
 	candidate["current_run"] = RUN_SESSION.serialize(_current_run_session)
@@ -1892,7 +1901,16 @@ func _replay_run_outcome() -> bool:
 			return false
 		_pending_outcome_applied = true
 	persist_current_run()
-	return run_save_error.is_empty()
+	if not run_save_error.is_empty():
+		return false
+	_deliver_run_drop()
+	return true
+
+
+func _deliver_run_drop() -> void:
+	if _run_drop_pending:
+		_run_drop_pending = false
+		steam.trigger_car_drop()
 
 
 func _outcome_barrier(point: String) -> void:

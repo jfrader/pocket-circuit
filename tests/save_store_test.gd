@@ -216,7 +216,16 @@ func _test_interrupted_staging(store: SaveStore) -> bool:
 	_write_raw(TEST_PATH + ".tmp", JSON.stringify(staged))
 	if not _expect(store.load_data()["pending_outcome"].is_empty(), "invalid receipt staging is rejected"):
 		return false
-	return _expect(not store.save_data(staged), "invalid receipts cannot be recorded")
+	if not _expect(not store.save_data(staged), "invalid receipts cannot be recorded"):
+		return false
+	staged = _read_json(TEST_PATH)
+	staged["current_run"] = {"schema_version": -1}
+	staged["pending_outcome"] = {"id": "old-schema-receipt"}
+	staged["difficulty"] = "clockwork"
+	staged["garage_cars"] = [{"id": "pinbolt", "seed": 92002, "type": "coupe", "roll": {}, "won_from": "rival", "act": 1}]
+	_write_raw(TEST_PATH, JSON.stringify(staged))
+	var salvaged := store.load_data()
+	return _expect(salvaged["current_run"].is_empty() and salvaged["pending_outcome"].is_empty() and salvaged["difficulty"] == "clockwork" and salvaged["garage_cars"].size() == 1, "an unreadable run with a receipt still preserves unrelated settings and garage")
 
 
 func _test_legacy_vehicle_selections(store: SaveStore) -> bool:
