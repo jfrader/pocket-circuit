@@ -155,12 +155,12 @@ func _attempt_result_commit(results: Array) -> void:
 	_update_results(results)
 
 
-func _update_results(results: Array) -> void:
-	var lines := PackedStringArray(["PILOT RESULTS", ""])
+func _results_view(results: Array) -> Dictionary:
+	var rows: Array[Dictionary] = []
 	for result: Dictionary in results:
 		var status := "DNF" if bool(result.get("dnf", false)) else (_format_time(float(result["time"])) if bool(result.get("finished", false)) else "RACING")
-		lines.append("%d. %s · %s" % [int(result["position"]), String(result["driver_name"]), status])
-	_results_label.text = "\n".join(lines)
+		rows.append({"position": int(result["position"]), "driver": String(result["driver_name"]), "car": "", "time": status})
+	return {"title": "PILOT RESULTS", "rows": rows}
 
 
 func restart_race() -> void:

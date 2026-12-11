@@ -312,10 +312,11 @@ func _race() -> void:
 	continue_button.disabled = false
 	(race.get("_retry_button") as Button).hide()
 	await _settle()
-	var label := race.get("_results_label") as Label
-	_expect(not label.get_global_rect().intersects(continue_button.get_global_rect()), "six-car results text does not overlap CONTINUE")
+	var table := panel.find_child("ResultsTable", true, false) as Control
+	var status := panel.find_child("ResultsStatus", true, false) as Label
+	_expect(not table.get_global_rect().intersects(continue_button.get_global_rect()) and not status.get_global_rect().intersects(continue_button.get_global_rect()), "six-car results text does not overlap CONTINUE")
 	_expect(root.get_visible_rect().encloses(panel.get_global_rect()), "six-car results panel and consequences fit 1280x720")
-	_expect(label.text.ends_with("RESULT SAVED") and not label.text.contains("CONTINUE"), "results prompt retains RESULT SAVED without repeating CONTINUE")
+	_expect(status.text == "RESULT SAVED", "results prompt retains RESULT SAVED without repeating CONTINUE")
 	await _focus(continue_button)
 	await _capture("results")
 	await _activate(continue_button)

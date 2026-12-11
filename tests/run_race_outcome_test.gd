@@ -264,12 +264,13 @@ func _run_test() -> void:
 	var continue_action := race.get("_continue_button") as Button
 	continue_action.disabled = true
 	race.call("_update_results", [])
-	var result_copy := (race.get("_results_label") as Label).text.to_upper()
+	var result_copy := "\n".join(_card_lines(race)).to_upper()
 	if not _expect(result_copy.contains("RETRY SAVE") and not result_copy.contains("CONTINUE"), "unsaved results must not offer a disabled continue action"):
 		return
 	continue_action.disabled = false
 	race.call("_update_results", [])
-	if not _expect((race.get("_results_label") as Label).text.to_upper().contains("NOT SAVED") and not (race.get("_results_label") as Label).text.to_upper().contains("CONTINUE"), "unsaved results retain save status without duplicating the continue button"):
+	result_copy = "\n".join(_card_lines(race)).to_upper()
+	if not _expect(result_copy.contains("NOT SAVED") and not result_copy.contains("CONTINUE"), "unsaved results retain save status without duplicating the continue button"):
 		return
 	var copy_run: RunSession = app.call("start_run", 51515) as RunSession
 	app.call("start_run_race", copy_run.current_node_id)
@@ -278,7 +279,7 @@ func _run_test() -> void:
 		return
 	race.call("_update_results", [])
 	var win_award := 6 if String(copy_run.current_node().get("type", "")) == "rival" else int(RunSession.RUN_POINTS_BY_FINISH[1])
-	if not _expect((race.get("_results_label") as Label).text.split("\n").has("+%d POINTS" % win_award), "the results panel displays the exact night consequences line"):
+	if not _expect(_card_lines(race).has("+%d POINTS" % win_award), "the results panel displays the exact night consequences line"):
 		return
 	var copy_applied := RunSession.serialize(copy_run)
 	if not _expect(bool(race.call("_report_result_to_app", scripted_results)) and RunSession.serialize(copy_run) == copy_applied and String(race.get("_night_consequences")) == "+%d POINTS" % win_award, "repeated reports retain the first consequences without applying twice"):
@@ -345,6 +346,15 @@ func _run_circuit(app: Object, stop_id: String) -> Dictionary:
 		return {}
 	var event: Dictionary = (app.get("current_race_session") as Dictionary).get("event", {})
 	return event.get("generated_circuit_identity", {})
+
+
+## Every line the results card shows, in reading order.
+func _card_lines(race: Node) -> Array[String]:
+	var lines: Array[String] = []
+	for label: Label in (race.get("_results_panel") as Node).find_children("*", "Label", true, false):
+		if label.visible:
+			lines.append(label.text)
+	return lines
 
 
 func _expect(condition: bool, message: String) -> bool:

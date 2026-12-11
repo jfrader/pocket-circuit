@@ -2,6 +2,7 @@ extends SceneTree
 
 const TRANSITION := preload("res://scripts/ui/night_transition.gd")
 const RACE := preload("res://scripts/race/prototype_race.gd")
+const RESULTS_CARD := preload("res://scripts/ui/race_results_card.gd")
 
 
 func _initialize() -> void:
@@ -62,7 +63,7 @@ func _run_test() -> void:
 	await create_timer(TRANSITION.FADE_SECONDS + 0.05).timeout
 	if not _expect(not overlay.visible, "reduced-motion crossfade ends on its own"):
 		return
-	var panel := PanelContainer.new()
+	var panel := RESULTS_CARD.new()
 	panel.size = Vector2(620, 300)
 	panel.hide()
 	root.add_child(panel)
