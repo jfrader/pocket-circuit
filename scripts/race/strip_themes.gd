@@ -3,7 +3,6 @@ extends RefCounted
 const SURFACES := preload("res://scripts/race/household_surface_materials.gd")
 const RULES := preload("res://scripts/race/generated_circuit_rules.gd")
 const MATERIALS := preload("res://scripts/race/generated_world_materials.gd")
-const CATALOG := preload("res://scripts/race/track_builder_catalog.gd")
 
 
 static func second_theme(theme: StringName, requested: String = "") -> StringName:
@@ -37,7 +36,8 @@ static func spec_for(theme: StringName, source: Dictionary, base: Dictionary, ki
 	spec["palette_id"] = source.get("palette_id", "") if inherit_material else ""
 	spec["environment_theme"] = theme
 	spec["story_id"] = RULES.story_id(theme, int(spec["dressing_seed"]))
-	spec["story_kit"] = CATALOG.prepare_story_kit(kits[RULES.story_index(theme, int(spec["dressing_seed"]))], spec["story_id"])
+	spec["story_kit"] = (kits[RULES.story_index(theme, int(spec["dressing_seed"]))] as Dictionary).duplicate(true)
+	spec["story_kit"]["id"] = spec["story_id"]
 	MATERIALS.apply_to_spec(spec, MATERIALS.resolve(theme, spec["story_id"], int(spec["material_seed"]), spec["material_id"], spec["palette_id"]))
 	var surface := SURFACES.resolve(theme, int(spec["material_seed"]), spec["material_id"], spec["palette_id"], spec.get("floor_modulate", Color.WHITE))
 	spec["surface_identity"] = surface

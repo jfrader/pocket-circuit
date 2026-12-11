@@ -2,7 +2,7 @@ extends RefCounted
 ## Disk front for the builder's data-only prepared layouts, never packed scenes.
 
 # Bump when generation rules, authored content or the engine's Variant format change.
-const CONTENT_VERSION := 1
+const CONTENT_VERSION := 2
 const DIRECTORY := "user://circuit_cache"
 const MAX_ENTRIES := 32
 const MAX_BYTES := 64 * 1024 * 1024

@@ -298,8 +298,9 @@ static func prepare_route(theme: StringName, room_shape: StringName, seed: int, 
 		spec["palette_id"] = String(generation_options.get("palette_id", ""))
 		var kits: Array = ROOM_COMPOSITIONS.get(theme, ROOM_COMPOSITIONS[&"kitchen"])
 		var kit_index := GENERATED_RULES.story_index(theme, int(spec["dressing_seed"]))
+		spec["story_kit"] = (kits[kit_index] as Dictionary).duplicate(true)
 		spec["story_id"] = GENERATED_RULES.story_id(theme, int(spec["dressing_seed"]))
-		spec["story_kit"] = TRACK_BUILDER_CATALOG.prepare_story_kit(kits[kit_index], spec["story_id"])
+		spec["story_kit"]["id"] = spec["story_id"]
 		WORLD_MATERIALS.apply_to_spec(
 			spec,
 			WORLD_MATERIALS.resolve(
@@ -351,6 +352,12 @@ static func prepare_layout(theme: StringName, room_shape: StringName, seed: int,
 		return cached
 	var prepared := _prepare_layout_uncached(theme, room_shape, seed, generation_options)
 	if not prepared.is_empty():
+		var containers: Array[Dictionary] = [prepared]
+		containers.append_array(prepared.get("strip_regions", []))
+		for container: Dictionary in containers:
+			var spec: Dictionary = container["spec"].duplicate(true)
+			TRACK_BUILDER_CATALOG.normalize_surface_lists(spec)
+			container["spec"] = spec
 		CIRCUIT_CACHE.store_layout(identity, prepared)
 	return prepared
 

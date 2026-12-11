@@ -13,6 +13,7 @@ const SLOPPY_CARRY := {"build_rate": 2.0, "decay_rate": 0.6, "grip_penalty": 0.1
 const OIL_CARRY := {"build_rate": 1.8, "decay_rate": 0.4, "grip_penalty": 0.14, "steering_noise": 0.14, "color": Color("615849")}
 const STICKY_CARRY := {"build_rate": 0.35, "decay_rate": 0.28, "grip_penalty": 0.42, "steering_noise": 0.025, "color": Color("b47539")}
 const CLEAN_CARRY := {"build_rate": 0.0, "decay_rate": 0.0, "grip_penalty": 0.0, "steering_noise": 0.0, "color": Color.WHITE}
+const SURFACE_LIST_FIELDS := ["surfaces", "grip_patches", "signature_hazards"]
 
 
 static var GENERATED_OBSTACLE_TYPES := {
@@ -911,12 +912,15 @@ static var LAYOUTS := {
 }
 
 
-static func prepare_story_kit(source: Dictionary, story_id: StringName) -> Dictionary:
-	var story := source.duplicate(true)
-	story["id"] = story_id
-	for surface: Dictionary in story.get("surfaces", []):
-		surface["carry"] = (surface.get("carry", CLEAN_CARRY) as Dictionary).duplicate(true)
-	return story
+static func normalize_surface_lists(spec: Dictionary) -> void:
+	var records: Array[Dictionary] = [spec]
+	if spec.has("story_kit"):
+		records.append(spec["story_kit"])
+	for record: Dictionary in records:
+		for field: String in SURFACE_LIST_FIELDS:
+			for surface: Dictionary in record.get(field, []):
+				if not surface.has("carry"):
+					surface["carry"] = CLEAN_CARRY.duplicate(true)
 
 
 static func catalog() -> Dictionary:
