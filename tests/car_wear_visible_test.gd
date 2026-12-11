@@ -17,6 +17,8 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	if not _test_small_rust_contrast():
+		return
 	if not _test_small_body_tint():
 		return
 	if not _test_minimum_marks() or not _test_native_pins():
@@ -78,8 +80,63 @@ func _run() -> void:
 	var cosmetic_worn := IDENTITIES.car_texture_with_wear_for_key(key, "dented")
 	if not _expect(cosmetic_worn.get_image().get_data() != cosmetic_base and IDENTITIES.car_texture_for_key(key).get_image().get_data() == cosmetic_base, "resolved race livery receives separate wear"):
 		return
-	print("CAR_WEAR_VISIBLE_TEST PASS vehicles=8 scales=1..6 levels=4 heights=28,32,43,55 minimum_marks=32px body_tint=small_only native_43_55=unchanged body_clip=native_exact legacy=unchanged")
+	print("CAR_WEAR_VISIBLE_TEST PASS vehicles=8 scales=1..6 levels=4 heights=28,32,43,55 minimum_marks=32px rust_chip_pixels>=8 contrast>=2 delta_L>=0.18 red_dark_blue_grey_orange old_dark_rim=no_regression body_tint=small_only native_43_55=unchanged body_clip=native_exact legacy=unchanged")
 	quit(0)
+
+
+func _test_small_rust_contrast() -> bool:
+	# Count resolved pixels, not high-resolution marks that disappear at race zoom.
+	var fixtures := {
+		"red_fixture": ["701414", "c02020", "ec4949"],
+		"dark_fixture": ["101216", "20242c", "363e4a"],
+		"mid_blue_fixture": ["24445e", "377fb0", "75b2d5"],
+		"mid_grey_fixture": ["505050", "808080", "aaaaaa"],
+		"orange_fixture": ["994000", "ff8000", "ffb040"],
+	}
+	# Qualifying pixels rendered by the original dark rim, before the pale-rim fix.
+	var old_dark_rim_pixels := {
+		"mid_blue_fixture": {28: 17, 32: 16},
+		"mid_grey_fixture": {28: 17, 32: 16},
+		"orange_fixture": {28: 25, 32: 28},
+	}
+	for id: String in ["scrapjaw", "spindle"] + fixtures.keys():
+		for height in [28, 32]:
+			var base: Image
+			var rusty: Image
+			if id.ends_with("_fixture"):
+				var payload := IDENTITIES.car_payload("scrapjaw")
+				var colors: Array = fixtures[id]
+				for index in 3:
+					payload["palette"][["body_dark", "body_mid", "body_light"][index]] = "#" + colors[index]
+				base = SPRITES.car_image(payload, 2)
+				rusty = base.duplicate() as Image
+				rusty.blend_rect(WEAR.overlay_image(payload, "rusty", 2, height), Rect2i(Vector2i.ZERO, base.get_size()), Vector2i.ZERO)
+			else:
+				base = IDENTITIES.car_texture(id).get_image().duplicate() as Image
+				rusty = IDENTITIES.car_texture_with_wear(id, "rusty", 2, height).get_image().duplicate() as Image
+			var size := Vector2i(roundi(float(height) * base.get_width() / base.get_height()), height)
+			base.resize(size.x, size.y, Image.INTERPOLATE_NEAREST)
+			rusty.resize(size.x, size.y, Image.INTERPOLATE_NEAREST)
+			var separated := 0
+			for y in size.y:
+				for x in size.x:
+					var paint := base.get_pixel(x, y)
+					if paint.a < 1.0:
+						continue
+					var before := paint.srgb_to_linear().get_luminance()
+					var after := rusty.get_pixel(x, y).srgb_to_linear().get_luminance()
+					var contrast := (maxf(before, after) + 0.05) / (minf(before, after) + 0.05)
+					var difference := after - before
+					# Preserve the light-chip guarantee on red/dark paints; mid-tones
+					# may use either rim polarity but must meet the same separation.
+					if id in ["mid_blue_fixture", "mid_grey_fixture", "orange_fixture"]:
+						difference = absf(difference)
+					if contrast >= 2.0 and difference >= 0.18:
+						separated += 1
+			var minimum := int(old_dark_rim_pixels[id][height]) if old_dark_rim_pixels.has(id) else 8
+			if not _expect(separated >= minimum, "%s %dpx rust retains %d chip pixels at >=2:1 and delta-L >=0.18 without regressing the old dark rim (actual=%d)" % [id, height, minimum, separated]):
+				return false
+	return true
 
 
 func _test_patterns() -> bool:
