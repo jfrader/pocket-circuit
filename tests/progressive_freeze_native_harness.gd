@@ -89,6 +89,15 @@ func _run_test() -> void:
 
 	_print_report()
 
+	if DisplayServer.get_name() == "headless":
+		print("SKIP PROGRESSIVE_FREEZE_NATIVE_HARNESS renderer=headless")
+	elif not _check_warm_native_bounds():
+		return
+	print("PROGRESSIVE_FREEZE_NATIVE_HARNESS PASS races=%d" % NUM_RACES)
+	quit(0)
+
+
+func _check_warm_native_bounds() -> bool:
 	# Exclude cold initialization: compare the last two warmed races.
 	var baseline: Dictionary = _race_results[1]
 	var final: Dictionary = _race_results[-1]
@@ -97,13 +106,10 @@ func _run_test() -> void:
 	var final_fps := float(final["drive"]["fps_avg"])
 	print("NATIVE_FREEZE_BOUNDS object_growth=%d max=%d fps_baseline=%.1f fps_final=%.1f min_ratio=%.2f" % [object_growth, MAX_WARM_OBJECT_GROWTH, baseline_fps, final_fps, MIN_WARM_FPS_RATIO])
 	if not _expect(object_growth <= MAX_WARM_OBJECT_GROWTH, "warmed native object growth exceeds bound: %d > %d" % [object_growth, MAX_WARM_OBJECT_GROWTH]):
-		return
+		return false
 	if not _expect(baseline_fps > 0.0 and final_fps >= baseline_fps * MIN_WARM_FPS_RATIO, "warmed native FPS must retain at least %.0f%% of baseline" % (MIN_WARM_FPS_RATIO * 100.0)):
-		return
-	if DisplayServer.get_name() == "headless":
-		print("SKIP PROGRESSIVE_FREEZE_NATIVE_HARNESS renderer=headless")
-	print("PROGRESSIVE_FREEZE_NATIVE_HARNESS PASS races=%d" % NUM_RACES)
-	quit(0)
+		return false
+	return true
 
 
 func _run_long_trace(app: Node) -> void:
