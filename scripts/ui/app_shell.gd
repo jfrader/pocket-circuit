@@ -284,14 +284,13 @@ func show_discovery() -> void:
 	_event_id = ""
 	_reset_quick_race_state()
 	_clear_content()
-	_configure_stage(&"map", _selected_vehicle(_app.call("get_save_data")), "rae", "office")
 	_discovery_panel = DISCOVERY_PANEL.new() as CircuitDiscoveryPanel
 	_discovery_panel.name = "CircuitDiscoveryPanel"
 	_discovery_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_discovery_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_discovery_panel.back_requested.connect(show_title)
 	_content.add_child(_discovery_panel)
-	_discovery_panel.configure(_app)
+	_discovery_panel.configure(_app, _show_aside(), _current_quick_identity())
 	_footer.text = BACK_HINT
 
 func show_run_board() -> void:
