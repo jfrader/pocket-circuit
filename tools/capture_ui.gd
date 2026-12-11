@@ -4,7 +4,7 @@ extends SceneTree
 ## Usage:
 ##   PC_SHOT_SCREEN=board PC_SHOT_PATH=/tmp/shot.png \
 ##     xvfb-run -a godot --path . --script res://tools/capture_ui.gd
-## Screens: title, garage, garage_won, offer, board, bench, van, lockup, errand,
+## Screens: title, title_run, garage, garage_won, offer, board, bench, van, lockup, errand,
 ## discovery, quick_race, quick_strip, settings, driver, map, briefing, ending,
 ## save_error, loading, hud, results, results_unsaved, night_won, night_lost,
 ## driving_intro.
@@ -18,7 +18,6 @@ const WALK := {"bench": "bench", "van": "parts_van", "lockup": "lockup", "errand
 const SHELL_SCREENS := {
 	"quick_race": "show_quick_race", "quick_strip": "show_quick_strip",
 	"settings": "show_settings", "driver": "show_driver", "map": "show_map",
-	"ending": "show_ending",
 }
 const RACE_SCREENS := ["hud", "results", "results_unsaved"]
 const RACE_READY_TIMEOUT_MSEC := 30000
@@ -53,6 +52,17 @@ func _run() -> void:
 		return
 	if shot == "title":
 		shell.call("show_title")
+	elif shot == "title_run":
+		app.call("start_run", 424242)
+		shell.call("show_title")
+	elif shot == "ending":
+		# The ending a player reaches: every act won, a mixed set of finishes.
+		var progress: Dictionary = app.call("get_save_data")
+		for event: Dictionary in CATALOG.EVENTS:
+			var finish := 1 if bool(event["finale"]) else 1 + int(String(event["id"]).length()) % 3
+			progress = CATALOG.apply_event_result(progress, String(event["id"]), finish)["save"]
+		app.set("_save_data", progress)
+		shell.call("show_ending")
 	elif SHELL_SCREENS.has(shot):
 		shell.call(SHELL_SCREENS[shot])
 	elif shot == "briefing":
