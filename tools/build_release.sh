@@ -51,6 +51,7 @@ if ! command -v sha256sum >/dev/null 2>&1 || ! command -v ffprobe >/dev/null 2>&
 fi
 
 source "$PROJECT_ROOT/tools/godot_gate.sh"
+export PC_RELEASE_GATE=1
 
 # Default 4 (not 6) on an 8-core shared host so the longest serial and parallel
 # tests still have CPU headroom under load; PC_GATE_PARALLELISM overrides.
@@ -131,7 +132,7 @@ POCKET_CIRCUIT_EXPECT_OUTPUT="RELEASE_RACE_SMOKE PASS" \
 	run_godot_checked timeout 180 "$godot_bin" --path "$PROJECT_ROOT" --headless --scene res://scenes/boot/boot.tscn -- --release-smoke
 
 printf 'Smoke-testing the race scene...\n'
-run_godot_checked "$godot_bin" --path "$PROJECT_ROOT" --headless --scene res://scenes/race/prototype_race.tscn --quit-after 600
+run_godot_test_checked "$PROJECT_ROOT" "$godot_bin" tests/standalone_race_smoke_test.gd
 
 data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
 templates_dir="$data_home/godot/export_templates/$TEMPLATE_VERSION"

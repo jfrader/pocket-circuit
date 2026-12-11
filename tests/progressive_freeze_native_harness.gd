@@ -29,6 +29,9 @@ const RACE_MANAGER_SCRIPT := preload("res://scripts/race/race_manager.gd")
 const NUM_RACES := 3
 const BASE_SEED := 424242
 const DRIVE_SECONDS := 5.5  # real driving time per race to exercise per-tick costs
+const REQUIRES_RENDERING := true
+const MAX_WARM_OBJECT_GROWTH := 256
+const MIN_WARM_FPS_RATIO := 0.5
 
 ## Long single-race trace (PC_LONG_TRACE=1): drive one race for a minute+ and
 ## sample ~once per second so we can see exactly what grows (or does not) over a
@@ -86,9 +89,19 @@ func _run_test() -> void:
 
 	_print_report()
 
-	# For native harness we do not assert (gate runs are headless only); we only
-	# measure and name what grows. The progressive_freeze_harness.gd is extended
-	# separately to regress the bounded-object part.
+	# Exclude cold initialization: compare the last two warmed races.
+	var baseline: Dictionary = _race_results[1]
+	var final: Dictionary = _race_results[-1]
+	var object_growth := int(final["after"]["object_count"]) - int(baseline["after"]["object_count"])
+	var baseline_fps := float(baseline["drive"]["fps_avg"])
+	var final_fps := float(final["drive"]["fps_avg"])
+	print("NATIVE_FREEZE_BOUNDS object_growth=%d max=%d fps_baseline=%.1f fps_final=%.1f min_ratio=%.2f" % [object_growth, MAX_WARM_OBJECT_GROWTH, baseline_fps, final_fps, MIN_WARM_FPS_RATIO])
+	if not _expect(object_growth <= MAX_WARM_OBJECT_GROWTH, "warmed native object growth exceeds bound: %d > %d" % [object_growth, MAX_WARM_OBJECT_GROWTH]):
+		return
+	if not _expect(baseline_fps > 0.0 and final_fps >= baseline_fps * MIN_WARM_FPS_RATIO, "warmed native FPS must retain at least %.0f%% of baseline" % (MIN_WARM_FPS_RATIO * 100.0)):
+		return
+	if DisplayServer.get_name() == "headless":
+		print("SKIP PROGRESSIVE_FREEZE_NATIVE_HARNESS renderer=headless")
 	print("PROGRESSIVE_FREEZE_NATIVE_HARNESS PASS races=%d" % NUM_RACES)
 	quit(0)
 

@@ -13,7 +13,7 @@ run_godot_checked() (
 		return 1
 	fi
 	if grep -Eq '(^|[[:space:]])(SCRIPT ERROR|ERROR|FAIL):|Assertion failed|WARNING: ObjectDB instances leaked at exit' "$command_log"; then
-		printf 'Godot reported a script error or failed assertion despite returning success.\n' >&2
+		printf 'Godot reported a script error, failed assertion or ObjectDB leak despite returning success.\n' >&2
 		rm -f -- "$command_log"
 		return 1
 	fi

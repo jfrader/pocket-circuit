@@ -4,6 +4,7 @@ const MATERIALS := preload("res://scripts/race/household_surface_materials.gd")
 const CORE := preload("res://scripts/race/track_builder_core.gd")
 const VIEW_SIZE := Vector2i(512, 384)
 const PIXEL_TOLERANCE := 2
+const REQUIRES_RENDERING := true
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -51,7 +52,7 @@ func _run() -> void:
 		viewport.free()
 		await process_frame
 	if DisplayServer.get_name() == "headless":
-		print("PAINTED_PIXELS skipped=headless; run natively for framebuffer assertions")
+		print("SKIP PAINTED_COURSE_RENDER_TEST framebuffer=headless")
 	if _failed:
 		return
 	print("PAINTED_COURSE_RENDER_TEST PASS shared_substrate_visible_pigment")

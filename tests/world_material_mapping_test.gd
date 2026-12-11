@@ -2,6 +2,7 @@ extends SceneTree
 
 const BUILDER := preload("res://scripts/race/track_builder_core.gd")
 const FLOOR_TEXTURE := "res://assets/textures/imagine/floor_cloth.png"
+const REQUIRES_RENDERING := true
 
 
 func _initialize() -> void:
@@ -77,6 +78,8 @@ func _run_test() -> void:
 		return
 	world.queue_free()
 	await process_frame
+	if DisplayServer.get_name() == "headless":
+		print("SKIP WORLD_MATERIAL_MAPPING_TEST framebuffer=headless")
 	print("WORLD_MATERIAL_MAPPING_TEST PASS pixel_space_repeat_phase_scale_and_geometry")
 	quit(0)
 
