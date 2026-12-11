@@ -22,7 +22,8 @@
 - Quick Strip: a one-off strip battle from the title screen. Sweepers and chicanes run north along a four-lane printed fabric runner between two household rooms. Civilian toy cars share the northbound lanes; sparser oncoming cars and delivery trucks approach on the left, with headlights and amber truck markers. Traffic yields before merging and recovers after bumps. One rival chases from behind, with a capture arc when it closes in. Reach the finish to win; get caught or run past the time limit and the attempt ends. Results do not save.
 
 ### Changed
-- Race results lead with your place in big type, then list the field with positions, drivers, cars and aligned times, your row on a yellow band, on the same cream card as the pause menu. Strip results use the same card, and Quick Strip says its result is not saved. Night endings show the verdict as a headline, the haul as the garage's car tiles, and NEW RUN, VIEW GARAGE and BACK in one row.
+- Race results lead with your place in big type, then list the field with positions, drivers, cars and aligned times, your row on a yellow band, on the same cream card as the pause menu. Strip results use the same card, and Quick Strip says its result is not saved. Night endings show the verdict as a headline, the haul as the garage's car tiles, with lost and impounded cars faded under their fate, and NEW RUN, VIEW GARAGE and BACK in one row.
+- Disabled buttons sit on a pale paper plate with dark wood lettering that stays readable.
 - The Run board, every Run stop, night endings and the driving controls use the same cream and yellow buttons, bold type and orange focus ring as the title screen, and no longer depend on a system monospace font.
 - Finished Run races keep their result after a crash, including act advances and won cars. Interrupted saves recover without turning a recorded win into a DNF.
 - Starting a new championship keeps Steam inventory and progress belonging to other modes.
