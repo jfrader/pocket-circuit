@@ -2,6 +2,7 @@ extends SceneTree
 
 const APP_SHELL_SCRIPT := preload("res://scripts/ui/app_shell.gd")
 const GENERATED_CIRCUITS := preload("res://scripts/race/generated_circuit_identity.gd")
+const CIRCUIT_CARD := preload("res://scripts/ui/circuit_card.gd")
 const SKIN := preload("res://scripts/ui/motorsport_skin.gd")
 const CATALOG := preload("res://data/championship/catalog.gd")
 
@@ -304,6 +305,14 @@ func _run_test() -> void:
 		return
 	new_run.pressed.emit()
 	await process_frame
+	shell.call("go_back")
+	await process_frame
+	if shell.find_child("AbandonConfirm", true, false) != null or root.get_viewport().gui_get_focus_owner() != new_run or not app.run_calls.is_empty():
+		push_error("APP_SHELL_FOCUS_TEST FAIL: ESC / B on the title's question keeps the night, like KEEP DRIVING")
+		quit(1)
+		return
+	new_run.pressed.emit()
+	await process_frame
 	(shell.find_child("ActionConfirmAbandon", true, false) as Button).pressed.emit()
 	await process_frame
 	if app.run_calls != ["abandon_run", "start_new_run"] or String(shell.get("_screen")) != "run_board":
@@ -340,6 +349,21 @@ func _run_test() -> void:
 	var route_preview := shell.find_child("CircuitRoutePreview", true, false) as Control
 	if not aside.is_visible_in_tree() or route_preview == null or not aside.is_ancestor_of(route_preview) or (shell.get("_stage") as Control).visible:
 		push_error("APP_SHELL_FOCUS_TEST FAIL: Quick Race shows its real route in the right column, not the championship art")
+		quit(1)
+		return
+	var card := CIRCUIT_CARD.new()
+	card.show_identity({"fingerprint": "shown", "theme": "office"})
+	var card_route := card.find_child("CircuitRoutePreview", true, false) as Control
+	var drawn := {"identity_fingerprint": "shown", "points": PackedVector2Array([Vector2.ZERO, Vector2.RIGHT, Vector2.ONE])}
+	card.land_route("earlier", drawn)
+	var stale_ignored := (card_route.get("points") as PackedVector2Array).is_empty() and String(card_route.get("waiting_text")) == CIRCUIT_CARD.PREPARING
+	card.land_route("shown", {})
+	var failure_shown := String(card_route.get("waiting_text")) == CIRCUIT_CARD.FAILED
+	card.land_route("shown", drawn)
+	var route_drawn := (card_route.get("points") as PackedVector2Array).size() == 3
+	card.free()
+	if not stale_ignored or not failure_shown or not route_drawn:
+		push_error("APP_SHELL_FOCUS_TEST FAIL: a circuit card ignores another circuit's route, says when its own preview fails, and draws it when it lands")
 		quit(1)
 		return
 	var difficulty_picker := shell.find_child("Difficulty", true, false) as OptionButton
