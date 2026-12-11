@@ -71,9 +71,12 @@ func _run_test() -> void:
 	if not _expect(not rival_id.is_empty(), "fixture has a rival"):
 		return
 	run.current_node_id = rival_id
+	run.run_state.row = int(run.current_node()["row"])
 	run.run_points = 2
 	run.run_state.set_car_wear(run.current_car_id, "rusty")
 	if not _expect(bool(app.call("start_run_rival", rival_id)), "fatal duel starts through the app"):
+		return
+	if not _expect(RunSession.deserialize(RunSession.serialize(run)) != null, "fatal duel fixture must be persistable before reporting its result"):
 		return
 	var race := preload("res://scenes/race/prototype_race.tscn").instantiate()
 	race.set_script(FeedbackRace)
