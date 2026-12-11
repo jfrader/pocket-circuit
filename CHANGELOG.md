@@ -22,6 +22,7 @@
 
 ### Changed
 - Finished Run races keep their result after a crash, including act advances and won cars. Interrupted saves recover without turning a recorded win into a DNF.
+- Starting a new championship keeps Steam inventory and progress belonging to other modes.
 - Small red, dark and mid-tone cars show clearer chipped rust edges. The basement pipe coil keeps a dark copper outline on light floors, with missing highlight pixels restored.
 - Races spend their frame budget on driving: the HUD redraws 30 times a second, background car-art uploads pause until the next menu or loading screen, and a drained engine voice refills in short chunks instead of one long frame.
 - PLAY now starts or resumes the Run. Championship is a secondary title action beside Quick Race and Quick Strip.

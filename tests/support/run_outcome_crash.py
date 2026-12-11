@@ -57,7 +57,7 @@ def run(mode, root, scenario, point):
         process.stdout.close()
 
 
-with tempfile.TemporaryDirectory(prefix="pc-outcome-crash-", dir=os.environ["TMPDIR"]) as scratch:
+with tempfile.TemporaryDirectory(prefix="pc-outcome-crash-", dir=os.environ.get("TMPDIR")) as scratch:
     for scenario in scenarios:
         fixture = Path(scratch) / f"{scenario}-fixture"
         fixture.mkdir()
@@ -91,3 +91,14 @@ with tempfile.TemporaryDirectory(prefix="pc-outcome-crash-", dir=os.environ["TMP
         run("reader", root, scenario, "receipt")
         run("reader", root, scenario, "receipt")
         print(f"KILL_MATRIX PASS {scenario} championship_reset restarts=2", flush=True)
+        if scenario == "race":
+            for primary in ("intact_primary", "missing_primary", "unlink_denied"):
+                for kind in ("settings", "championship", "receipt"):
+                    root = Path(scratch) / f"failed-{primary}-{kind}"
+                    root.mkdir()
+                    for source in fixture.glob("*.json"):
+                        shutil.copyfile(source, root / source.name)
+                    run("failed_writer", root, primary, kind)
+                    run("failure_reader", root, primary, kind)
+                    run("failure_reader", root, primary, kind)
+                    print(f"SAVE_FAILURE_RESTART PASS {primary} {kind} restarts=2", flush=True)

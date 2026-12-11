@@ -1892,6 +1892,8 @@ func _replay_run_outcome() -> bool:
 
 
 func _deliver_run_drop() -> void:
+	# At most once after local commit, not an external delivery outbox. A crash
+	# between committing and this call can miss a Steam drop; replay cannot retry it.
 	if _run_drop_pending:
 		_run_drop_pending = false
 		steam.trigger_car_drop()

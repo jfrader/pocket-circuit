@@ -6,6 +6,19 @@ var directory: String
 var cut: String
 var app: Node
 
+class PromotionFailureStore extends SaveStore:
+	var lose_primary := false
+
+	func _promote_staged(_source: String, _destination: String) -> Error:
+		if lose_primary:
+			_remove_if_present(save_path)
+		return ERR_CANT_CREATE
+
+class UnlinkDeniedStore extends PromotionFailureStore:
+	func _remove_if_present(path: String) -> void:
+		if path != save_path + ".tmp":
+			super(path)
+
 class ResetShell extends CanvasLayer:
 	func show_map() -> void:
 		pass
@@ -61,7 +74,20 @@ func _run() -> void:
 		var data := store.load_data()
 		app.set("_save_data", data)
 		app.set("_current_run_session", RunSession.deserialize(data["current_run"]) if not data["current_run"].is_empty() else null)
-		if args[0] == "writer":
+		if args[0] == "failed_writer":
+			var failing := UnlinkDeniedStore.new(store.save_path) if args[2] == "unlink_denied" else PromotionFailureStore.new(store.save_path)
+			failing.lose_primary = args[2] == "missing_primary"
+			var candidate := data.duplicate(true)
+			match cut:
+				"settings": candidate["difficulty"] = "clockwork"
+				"championship": candidate["championship_started"] = true
+				"receipt": candidate["pending_outcome"] = preload("res://scripts/persistence/run_outcome_receipt.gd").create(app.get("_current_run_session"), String(data["current_run"]["current_node_id"]), 1, false, 6)
+			_check(not failing.save_data(candidate), "promotion failure is reported to caller")
+			_check(not failing.last_save_error.is_empty(), "promotion failure has a diagnostic")
+		elif args[0] == "failure_reader":
+			var expected: Dictionary = store.call("_normalize", _read("before.json"))
+			_check(data == expected, "reported failure never becomes live after restart")
+		elif args[0] == "writer":
 			app.set("current_race_session", _read("race.json"))
 			app.set("outcome_barrier", _barrier)
 			# Storage cuts target finalization, after the receipt is already saved.

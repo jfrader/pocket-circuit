@@ -1,6 +1,7 @@
 class_name SaveStore
 extends RefCounted
 
+## One game process owns a save root. Concurrent writers are not supported.
 const CURRENT_VERSION := 6
 ## Player portrait seed. 91001 is the shipped driver-cast seed, so an untouched
 ## save keeps rendering the original player portrait.
@@ -152,28 +153,21 @@ func save_data(data: Dictionary) -> bool:
 		var backup_temp_path := backup_path + ".tmp"
 		_remove_if_present(backup_temp_path)
 		if not _copy_file(save_path, backup_temp_path):
-			last_save_error = "Could not stage the previous save backup"
-			_remove_if_present(temp_path)
-			return false
+			return _fail_staged_write(temp_path, "Could not stage the previous save backup")
 		var staged_backup := _read_candidate(backup_temp_path)
 		if String(staged_backup["status"]) != "ok" or staged_backup["data"] != primary_candidate["data"]:
-			last_save_error = "Previous save backup failed validation"
 			_remove_if_present(backup_temp_path)
-			_remove_if_present(temp_path)
-			return false
+			return _fail_staged_write(temp_path, "Previous save backup failed validation")
 		var backup_error := DirAccess.rename_absolute(_absolute_path(backup_temp_path), backup_absolute)
 		if backup_error != OK:
-			last_save_error = "Could not finalize save backup: %s" % error_string(backup_error)
 			_remove_if_present(backup_temp_path)
-			_remove_if_present(temp_path)
-			return false
+			return _fail_staged_write(temp_path, "Could not finalize save backup: %s" % error_string(backup_error))
 	_barrier("backup")
 
 	_barrier("promotion")
-	var replace_error := DirAccess.rename_absolute(temp_absolute, save_absolute)
+	var replace_error := _promote_staged(temp_absolute, save_absolute)
 	if replace_error != OK:
-		last_save_error = "Could not finalize save: %s" % error_string(replace_error)
-		return false
+		return _fail_staged_write(temp_path, "Could not finalize save: %s" % error_string(replace_error))
 	_barrier("promoted")
 	var saved_candidate := _read_candidate(save_path)
 	if String(saved_candidate["status"]) != "ok" or saved_candidate["data"] != normalized:
@@ -324,8 +318,12 @@ func _read_candidate(path: String) -> Dictionary:
 			return {"status": "future", "version": version, "diagnostic": "Unsupported save version %d" % version}
 	var normalized := _normalize(raw)
 	var invalid_run := _invalid_run(raw.get("current_run", {}))
+	var receipt_recovered := false
 	if not invalid_run and not RECEIPT.valid(raw.get("pending_outcome", {}), raw.get("current_run", {})):
-		return {"status": "invalid", "diagnostic": "Invalid outcome receipt at %s" % path}
+		if path == save_path + ".tmp" or not RECEIPT.is_pre_outcome(raw.get("current_run", {})):
+			return {"status": "invalid", "diagnostic": "Invalid outcome receipt at %s" % path}
+		normalized["pending_outcome"] = {}
+		receipt_recovered = true
 	if path == save_path + ".tmp":
 		var staged := raw.duplicate(true)
 		staged.erase("_generation")
@@ -344,7 +342,7 @@ func _read_candidate(path: String) -> Dictionary:
 		normalized["current_run"] = {}
 		normalized["pending_outcome"] = {}
 		return {"status": "ok", "data": normalized, "generation": int(raw.get("_generation", 0)), "run_recovered": true, "diagnostic": "Unreadable active run at %s; remaining save data preserved" % path}
-	return {"status": "ok", "data": normalized, "generation": int(raw.get("_generation", 0))}
+	return {"status": "ok", "data": normalized, "generation": int(raw.get("_generation", 0)), "receipt_recovered": receipt_recovered}
 
 
 func _newest_candidate() -> Dictionary:
@@ -366,6 +364,37 @@ func _barrier(point: String) -> void:
 		write_barrier.call(point)
 
 
+func _promote_staged(source: String, destination: String) -> Error:
+	return DirAccess.rename_absolute(source, destination)
+
+
+## A reported failure must never leave this write eligible for recovery.
+## If storage denies both removal and invalidation, the validated recovery
+## candidate is already committed: report success so RAM adopts it as well.
+## This rule is identical for receipts, settings and all other save types.
+func _fail_staged_write(path: String, message: String) -> bool:
+	if not _discard_staged_save(path) and _read_candidate(path)["status"] == "ok":
+		last_save_error = ""
+		recovery_message = "Save committed to recovery file"
+		return true
+	if not FileAccess.file_exists(save_path):
+		_restore_backup(save_path + ".bak")
+	last_save_error = message
+	return false
+
+
+func _discard_staged_save(path: String) -> bool:
+	_remove_if_present(path)
+	if not FileAccess.file_exists(path):
+		return true
+	# A read-only directory may prevent unlink while its file remains writable.
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file != null:
+		file.flush()
+		file.close()
+	return _read_candidate(path)["status"] != "ok"
+
+
 func _invalid_run(value: Variant) -> bool:
 	if value is not Dictionary:
 		return true
@@ -373,6 +402,10 @@ func _invalid_run(value: Variant) -> bool:
 
 
 func _report_run_recovery(candidate: Dictionary) -> void:
+	if candidate.get("receipt_recovered", false):
+		last_load_error = "Invalid outcome receipt removed; unfinished run preserved"
+		recovery_message = "Invalid outcome receipt removed; unfinished run preserved"
+		return
 	if not candidate.get("run_recovered", false):
 		return
 	var diagnostic: String = candidate["diagnostic"]

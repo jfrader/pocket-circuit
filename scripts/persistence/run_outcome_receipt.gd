@@ -1,6 +1,6 @@
 extends RefCounted
 
-const RUN_MAP := preload("res://scripts/progression/run_map.gd")
+const MAX_FIELD_SIZE := RunSession.FIELD_OPPONENTS + 1
 ## The enclosing save holds the exact pre-outcome run. Consuming this receipt
 ## and replacing that run (including terminal garage settlement) is one write.
 static func create(session: RunSession, node: String, position: int, dnf: bool, field: int) -> Dictionary:
@@ -34,9 +34,20 @@ static func valid(value: Variant, run: Variant) -> bool:
 		and not session.is_failed() and not session.is_complete()
 		and (String(session.current_node().get("type", "")) != "rival" or session.pending_offer.is_empty())
 		and String(session.current_node().get("type", "")) in ["race", "rival", "act_rival"]
-		and _integer(value.get("field"), 1, RUN_MAP.HASH_MASK)
+		and _integer(value.get("field"), 1, MAX_FIELD_SIZE)
 		and _integer(value.get("position"), 1, int(value.get("field", 0))))
 
 
 static func _integer(value: Variant, minimum: int, maximum: int) -> bool:
 	return (value is int or value is float) and value == int(value) and value >= minimum and value <= maximum
+
+
+## Only an unresolved, durably marked attempt proves no outcome was applied.
+static func is_pre_outcome(run: Variant) -> bool:
+	if run is not Dictionary:
+		return false
+	var session := RunSession.deserialize(run)
+	return (session != null and not session.is_failed() and not session.is_complete()
+		and session.is_race_pending() and not session.race_in_flight.is_empty()
+		and session.race_in_flight.get("node") == session.current_node_id
+		and _integer(session.race_in_flight.get("field"), 1, MAX_FIELD_SIZE))
