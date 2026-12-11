@@ -190,11 +190,11 @@ func _run_test() -> void:
 	if not _expect(String(saved_run.get("current_node_id", "")) == target_id, "the save must persist the entered node"):
 		return
 
-	# Node screens must retain their action and description without clipping the
-	# legend; the bench with a full pile of parts is its tallest. The van is
-	# checked on a real van in run_parts_test.
+	# Node screens must retain their action and description, with BACK in the
+	# footer slot and no board legend; the bench with a full pile of parts is
+	# its tallest. The van is checked on a real van in run_parts_test.
 	sess.parts_held = RunParts.deal(7, sess.car_stats(sess.current_car_id))
-	# A long night of fits wraps under the car instead of widening the column.
+	# A long night of fits trims inside the run ticket instead of growing it.
 	var night_of_fits: Array = []
 	for stop_roll: int in 3:
 		night_of_fits.append_array(RunParts.deal(8 + stop_roll, sess.car_stats(sess.current_car_id)))
@@ -210,12 +210,15 @@ func _run_test() -> void:
 			await process_frame
 		var action := shell.find_child(String(screen[1]), true, false) as Button
 		var back := shell.find_child("ActionBack", true, false) as Button
-		legend = shell.find_child("RunLegend", true, false) as Control
+		var footer := shell.find_child("RunStopFooter", true, false) as Control
+		var ticket := shell.find_child("RunTicket", true, false) as Control
 		if not _expect(action != null and back != null, "%s must retain its actions" % screen[0]):
 			return
 		if not _expect(_has_label(shell, String(screen[2])), "%s must show its node description" % screen[0]):
 			return
-		if not _expect(legend != null and legend.get_global_rect().end.y <= root.get_visible_rect().end.y and back.get_global_rect().end.y < legend.get_global_rect().position.y, "%s must keep actions and legend inside the logical viewport" % screen[0]):
+		if not _expect(shell.find_child("RunLegend", true, false) == null and back.get_parent() == footer and footer.get_child(0) == back and back.get_global_rect().end.y <= root.get_visible_rect().end.y, "%s must lead its footer slot with BACK inside the viewport and draw no legend" % screen[0]):
+			return
+		if not _expect(ticket != null and ticket.size == RUN_UI.TICKET_SIZE and ticket.get_index() == 0 and is_equal_approx(ticket.get_global_rect().position.x, back.get_global_rect().position.x), "%s must pin the run ticket at its fixed size in the top-left corner, over BACK" % screen[0]):
 			return
 		var side := shell.find_child("BenchParts", true, false) as Control
 		if side == null:

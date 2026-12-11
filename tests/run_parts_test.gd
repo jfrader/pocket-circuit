@@ -162,7 +162,7 @@ func _check_screens() -> void:
 			return
 		if not _expect(_has_label(shell, "+ " + RunParts.upside_copy(part)) and _has_label(shell, "− " + RunParts.downside_copy(part)), "the van prints what %s gives and takes" % part["part"]):
 			return
-	if not _expect(_fits(shell, "VanParts"), "the van keeps its parts and legend inside the viewport"):
+	if not _expect(_fits(shell, "VanParts"), "the van keeps its parts above its footer, without a legend"):
 		return
 	if not _expect(root.gui_get_focus_owner() == shell.find_child("VanBuy_" + String(stock[0]["part"]), true, false), "the van opens on its first part"):
 		return
@@ -198,7 +198,7 @@ func _check_screens() -> void:
 	var fit := shell.find_child("BenchFit_0", true, false) as Button
 	if not _expect(fit != null and not fit.disabled and _has_label(shell, "− " + RunParts.downside_copy(stock[0])), "the bench offers the held part with its downside"):
 		return
-	if not _expect(_fits(shell, "BenchParts"), "the bench keeps its parts and legend inside the viewport"):
+	if not _expect(_fits(shell, "BenchParts"), "the bench keeps its parts above its footer, without a legend"):
 		return
 	fit.pressed.emit()
 	await process_frame
@@ -219,14 +219,16 @@ func _check_screens() -> void:
 	app.call("abandon_run")
 
 
+## A stop draws no board legend; its parts card ends above the footer slot,
+## and BACK sits in that slot inside the viewport.
 func _fits(shell: Node, card_name: String) -> bool:
-	var legend := shell.find_child("RunLegend", true, false) as Control
+	var footer := shell.find_child("RunStopFooter", true, false) as Control
 	var back := shell.find_child("ActionBack", true, false) as Control
 	var card := shell.find_child(card_name, true, false) as Control
-	if legend == null or back == null or card == null:
+	if shell.find_child("RunLegend", true, false) != null or footer == null or back == null or card == null:
 		return false
-	var top := legend.get_global_rect().position.y
-	return legend.get_global_rect().end.y <= root.get_visible_rect().end.y and back.get_global_rect().end.y < top and card.get_global_rect().end.y < top
+	var top := footer.get_global_rect().position.y
+	return back.get_parent() == footer and back.get_global_rect().end.y <= root.get_visible_rect().end.y and card.get_global_rect().end.y < top
 
 
 func _has_label(node: Node, text: String) -> bool:

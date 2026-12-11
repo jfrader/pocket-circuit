@@ -9,6 +9,11 @@ const STAMP_TIME := 0.24
 const SWING_TIME := 0.25
 const FADE_TIME := 0.18
 const OFF_PEG_OFFSET := Vector2(18, 34)
+## The parts rack hangs inside the open rear door.
+const SIDE_X := 578.0
+const RACK_TOP := 64.0
+## The work lamp stands on the table between the stop's heading and its footer.
+const LAMP_OFFSET := Vector2(0, 36)
 
 var act := 1
 var reduced_motion := false
@@ -85,7 +90,8 @@ func _draw_door() -> void:
 
 
 func _draw_lamp() -> void:
-	_lamp.draw_set_transform(Vector2.ZERO, 0, size / REFERENCE_SIZE)
+	var ratio := size / REFERENCE_SIZE
+	_lamp.draw_set_transform(LAMP_OFFSET * ratio, 0, ratio)
 	MATERIALS.plate(_lamp, Rect2(102, 503, 175, 32), Color("334542"), 16)
 	_lamp.draw_line(Vector2(197, 510), Vector2(304, 407), Color("1a292d"), 16, true)
 	_lamp.draw_line(Vector2(304, 407), Vector2(377, 325), Color("586a61"), 14, true)
@@ -93,7 +99,7 @@ func _draw_lamp() -> void:
 	for joint: Vector2 in [Vector2(197, 510), Vector2(304, 407), Vector2(377, 325)]:
 		_lamp.draw_circle(joint, 13, Color("263a39"))
 		_lamp.draw_circle(joint - Vector2(2, 2), 5, Color("bdc8b5"))
-	_lamp.draw_set_transform(Vector2(397, 330), 0.55, size / REFERENCE_SIZE)
+	_lamp.draw_set_transform((Vector2(397, 330) + LAMP_OFFSET) * ratio, 0.55, ratio)
 	_lamp.draw_colored_polygon(PackedVector2Array([Vector2(-30, -37), Vector2(26, -37), Vector2(55, 18), Vector2(-55, 18)]), Color("d99d49"))
 	MATERIALS.paint_wear(_lamp, Rect2(-22, -32, 44, 42), 24265)
 	_lamp.draw_line(Vector2(-53, 20), Vector2(53, 20), SKIN.INK, 8, true)
@@ -139,14 +145,3 @@ func confirm(button: Button) -> float:
 	motion.parallel().tween_property(button, "modulate:a", 0.0, SWING_TIME * 0.6)
 	return STAMP_TIME + SWING_TIME
 
-
-static func header_style() -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = SKIN.SURFACE_CHALK
-	style.border_color = Color("806446")
-	style.set_border_width_all(5)
-	style.set_content_margin_all(14)
-	style.shadow_color = Color(0.01, 0.02, 0.04, 0.55)
-	style.shadow_size = 4
-	style.shadow_offset = Vector2(5, 7)
-	return style

@@ -9,6 +9,8 @@ const REFERENCE_SIZE := Vector2(1280, 720)
 const HERO_RECT := Rect2(748, 47, 204, 272)
 const RIVAL_RECT := Rect2(1045, 132, 108, 144)
 const TURNTABLE_CENTER := Vector2(850, 252)
+## Where the offer's choices start, clear of the turntable's lamp base.
+const SIDE_X := 560.0
 const SHAPE_SIZE := Vector2(420, 300)
 const SHAPE_BOTTOM_PADDING := 16.0
 const REVEAL_SCALE := 0.4

@@ -63,8 +63,10 @@ func _run() -> void:
 		var next := back if tune.disabled else tune
 		if not _expect(pay.get_node(pay.focus_neighbor_bottom) == next and back.get_node(back.focus_neighbor_top) == (pay if tune.disabled else tune), "existing directional focus chain is preserved"):
 			return
-		var legend := shell.find_child("RunLegend", true, false) as Control
-		if not _expect(back.get_global_rect().end.y < legend.get_global_rect().position.y and legend.get_global_rect().end.y <= root.get_visible_rect().end.y and tune.get_global_rect().end.x <= root.get_visible_rect().end.x, "choices, BACK and legend fit the viewport"):
+		var footer := shell.find_child("RunStopFooter", true, false) as Control
+		if not _expect(shell.find_child("RunLegend", true, false) == null and back.get_parent() == footer and tune.get_global_rect().end.y < footer.get_global_rect().position.y and back.get_global_rect().end.y <= root.get_visible_rect().end.y and tune.get_global_rect().end.x <= root.get_visible_rect().end.x, "choices sit above the footer slot, BACK sits in it, all inside the viewport and without a legend"):
+			return
+		if not _expect(pay.get_global_rect().get_area() > back.get_global_rect().get_area() and back.size.y >= UI.FOOTER_HEIGHT, "taking the pay is the largest control and BACK keeps the footer height"):
 			return
 		var button := pay if choice == 0 else tune
 		button.pressed.emit()

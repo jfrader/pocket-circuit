@@ -9,6 +9,11 @@ const REFERENCE_SIZE := Vector2(1280, 720)
 const CAR_CENTER := Vector2(318, 421)
 const CAR_LENGTH := 240.0
 const CONFIRM_TIME := 0.32
+## The parts sheet stands right of the repair mat.
+const SIDE_X := 644.0
+const SHEET_WIDTH := 420.0
+const SHEET_HEIGHT := 516.0
+const SWAP_SHEET_HEIGHT := 240.0
 const FADE_TIME := 0.18
 
 var act := 1
