@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Tyres pick up spills and loose debris, carrying a fading grip penalty and surface-specific steering wander after exit. Coating colours the car and leaves fading cosmetic tyre trails. Overlapping coatings apply only the strongest contribution; sticky carry clears within four seconds of exit. Rivals anticipate carried grip, and coating and trails stop at the finish.
 - Run points pay 6 / 4 / 3 / 2 / 1 / 0 for first through sixth. Parts vans sell one part, a 10-point tow, a 5-point nitro or a 10-point ransom per visit. Errands offer 6 points, a tune-up or a tow.
 - Run benches offer one repair, part fitting, car swap or haul bank per visit. Clean cars cannot spend the visit on a repair.
 - The first Run has a board intro and driving controls; controls can be reopened. Night endings include VIEW GARAGE and show which cars were secured or lost.
@@ -17,6 +18,7 @@
 - Quick Strip: a one-off strip battle from the title screen. Sweepers and chicanes run north along a four-lane printed fabric runner between two household rooms. Civilian toy cars share the northbound lanes; sparser oncoming cars and delivery trucks approach on the left, with headlights and amber truck markers. Traffic yields before merging and recovers after bumps. One rival chases from behind, with a capture arc when it closes in. Reach the finish to win; get caught or run past the time limit and the attempt ends. Results do not save.
 
 ### Changed
+- Races spend their frame budget on driving: the HUD redraws 30 times a second, background car-art uploads pause until the next menu or loading screen, and a drained engine voice refills in short chunks instead of one long frame.
 - PLAY now starts or resumes the Run. Championship is a secondary title action beside Quick Race and Quick Strip.
 - Run races resolve once, with no retry. Quitting after countdown counts as a last-place DNF. Optional rival losses cost points and can add wear; losing a mandatory act rival ends the night.
 - Run screens are now illustrated toy-world scenes. The run board is a tabletop route drawn in chalk and tape, with each stop a physical toy token and the act's room visible in the surface. The bench parks your car on a repair mat, the parts van opens its rear door over the counter, the lockup's padlock springs and its garage door slides up to roll out the car, errands live on a desk with a folded note and clipboard, and won-car offers turn on a lit turntable. Night endings are their own scenes: a sunrise victory or a moonlit, solitary defeat. Textured surfaces, painted props, soft shadows and higher-resolution car art finish the set, and reduced motion keeps every screen readable at rest.
@@ -46,6 +48,8 @@
 - The rolling fruit, sliding socket and parked cable that crossed the road are gone. Cars drove through them and were shoved sideways on a fixed timer with no warning.
 
 ### Fixed
+- Leaving a strip's road and rejoining beyond a gate no longer leaves WRONG WAY on for the rest of the race, blocks the finish, or stops the chaser from sharing your section; the checkpoint catches up with the car.
+- Strip traffic looks prepare in under a second instead of spending tens of seconds on wheel poses before the race.
 - Abandoning a run presents reachable confirmation choices; KEEP DRIVING restores focus to ABANDON RUN.
 - Six-car race results keep the save status and points above CONTINUE without overlapping or repeating the action.
 - Parts vans expose tow and nitro purchases and save the inventory change.
