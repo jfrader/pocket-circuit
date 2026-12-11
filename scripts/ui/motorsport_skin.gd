@@ -37,6 +37,7 @@ const DOWN_ON_CARD := Color("8d322a")
 const UP_ON_DARK := Color("5fbf7f")
 const DOWN_ON_DARK := Color("e0605a")
 const CHALK_RULE := Color(CREAM, 0.14)
+const CARD_RULE := Color(INK, 0.14)
 const ROUTE_LIVE := Color("fff4dc")
 const ROUTE_IDLE := Color("a6a596")
 const ROUTE_BOSS := Color("674b29")
@@ -479,7 +480,15 @@ static func draw_text(
 		alignment: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT,
 		display: bool = true
 ) -> void:
-	var font := display_font() if display else ThemeDB.fallback_font
+	_draw_text_in(item, display_font() if display else ThemeDB.fallback_font, text_position, text, font_size, color, width, alignment, display)
+
+
+## draw_text in tabular figures, so changing numbers keep their width.
+static func draw_figures(item: CanvasItem, text_position: Vector2, text: String, font_size: int, color: Color, width: float = -1.0, alignment: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT) -> void:
+	_draw_text_in(item, figures_font(), text_position, text, font_size, color, width, alignment, true)
+
+
+static func _draw_text_in(item: CanvasItem, font: Font, text_position: Vector2, text: String, font_size: int, color: Color, width: float, alignment: HorizontalAlignment, display: bool) -> void:
 	if color.get_luminance() > 0.45:
 		var outline := _outline_for(font_size)
 		if display and font_size >= 24:
