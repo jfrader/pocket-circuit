@@ -77,10 +77,10 @@ func _run() -> void:
 	var contrast := _contrast(ink, plate.modulate_color)
 	if not _expect(contrast >= MIN_BODY_CONTRAST, "disabled ink reads at %.2f:1 on its plate" % contrast):
 		return
-	if not _expect(plate.modulate_color != SKIN.plate_color(true, "normal") and plate.texture == SKIN.plate_texture(true), "a disabled plate differs from a live one and sits flat"):
-		return
-	var stamp := SKIN.plate_flat(true, "disabled")
-	if not _expect(stamp.bg_color == plate.modulate_color and stamp.shadow_offset == Vector2.ONE * (SKIN.SHADOW - SKIN.PRESS), "the stamped disabled plate matches the textured one"):
+	for live: bool in [true, false]:
+		if not _expect(plate.modulate_color != SKIN.plate_color(live, "normal") and ink != action.get_theme_color("font_color"), "a disabled plate and its ink differ from a live one"):
+			return
+	if not _expect(SKIN.plate_flat(true, "disabled").bg_color == plate.modulate_color, "the stamped disabled plate shares the textured one's colour"):
 		return
 	action.free()
 	opponent.free()

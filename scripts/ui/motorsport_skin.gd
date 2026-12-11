@@ -24,8 +24,8 @@ const SURFACE_CHALK := Color("27332f")
 const SURFACE_PAPER := Color("e3d8b6")
 const ACTION := YELLOW
 const FOCUS := ORANGE
-## A disabled control sits flat on a paper plate; its ink stays readable
-## (at least 4.5:1 on the plate) and the missing lift says it cannot be pressed.
+## A disabled control is a paper plate in wood ink: quieter than a live
+## plate, and still at least 4.5:1 so its label reads.
 const DISABLED := SURFACE_PAPER
 const DISABLED_INK := WOOD
 ## Something that is no longer the player's, faded into the card it sits on.
@@ -74,8 +74,6 @@ const BENCH_LIP := 30.0
 const RULER_TICK := 16.0
 const FLAG_STRIP := 12.0
 const BUTTON_STATES: Array[String] = ["normal", "hover", "pressed", "hover_pressed", "disabled"]
-## States whose plate sits down on its shadow: pressed, and disabled, which has no lift.
-const SUNK_STATES: Array[String] = ["pressed", "hover_pressed", "disabled"]
 const TOGGLE_ICONS := {
 	"checked": [true, false],
 	"checked_mirrored": [true, false],
@@ -161,7 +159,7 @@ static func plate_color(primary: bool, state: String) -> Color:
 
 
 static func panel(primary: bool, state: String = "normal") -> StyleBoxTexture:
-	var push := PRESS if state in SUNK_STATES else 0.0
+	var push := PRESS if state in ["pressed", "hover_pressed"] else 0.0
 	var style := StyleBoxTexture.new()
 	style.texture = plate_texture(push > 0.0)
 	_set_plate_margins(style)
@@ -176,7 +174,7 @@ static func panel(primary: bool, state: String = "normal") -> StyleBoxTexture:
 ## The same plate as a StyleBoxFlat of its own, in the same footprint, for a
 ## control that presses its contact shadow (`shadow_offset`) when it confirms.
 static func plate_flat(primary: bool, state: String = "normal") -> StyleBoxFlat:
-	var push := PRESS if state in SUNK_STATES else 0.0
+	var push := PRESS if state in ["pressed", "hover_pressed"] else 0.0
 	var reference := panel(primary, state)
 	var style := StyleBoxFlat.new()
 	style.bg_color = plate_color(primary, state)
