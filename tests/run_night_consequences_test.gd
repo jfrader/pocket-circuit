@@ -82,9 +82,11 @@ func _run_test() -> void:
 	app.call("abandon_run")
 	shell.call("show_run_board")
 	_expect(_label(shell, "HaulSummary") == "BANKED: 1 CAR - IMPOUNDED: 1 CAR - LOST: 1 CAR", "haul counts are disjoint and omit the starter")
-	_expect(_label(shell, "HaulRecap_" + banked).begins_with("BANKED · "), "banked car retains its named recap")
-	_expect(_label(shell, "HaulRecap_" + impounded).begins_with("IMPOUNDED · "), "impounded car is not mislabeled lost")
-	_expect(_label(shell, "HaulRecap_" + dropped).begins_with("LOST · "), "unbanked car is lost")
+	_expect(_label(shell, "HaulRecap_" + banked).split("\n")[0] == "BANKED", "banked car retains its named recap")
+	var banked_tile := shell.find_child("HaulRecap_" + banked, true, false).get_parent().get_child(0) as Button
+	_expect(banked_tile != null and banked_tile.text == String(CATALOG.get_vehicle(banked).get("name", "")).to_upper() and banked_tile.icon != null, "banked recap sits under the car's garage tile")
+	_expect(_label(shell, "HaulRecap_" + impounded).split("\n")[0] == "IMPOUNDED", "impounded car is not mislabeled lost")
+	_expect(_label(shell, "HaulRecap_" + dropped).split("\n")[0] == "LOST", "unbanked car is lost")
 
 	var complete: RunSession = app.call("start_run", 33333)
 	complete._advance_to_act(RunSession.FINAL_ACT)

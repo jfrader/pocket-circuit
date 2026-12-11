@@ -32,6 +32,10 @@ const STEAM_DROP_MARGIN := 24.0
 const STEAM_DROP_GAP := 8.0
 const RUN_STATE_POSITION := Vector2(24, 58)
 const RUN_STATE_WIDTH := 380.0
+## Night over: the column left clear for the tabletop's hero car, and the
+## stage's height, which keeps the action row on the page's footer line.
+const NIGHT_HERO_WIDTH := 420.0
+const NIGHT_STAGE_HEIGHT := 440.0
 const TRANSITION_KICKERS := {
 	"title": "POCKET CIRCUIT", "vehicle_select": "THE GARAGE",
 	"run_bench": "THE BENCH", "run_parts_van": "PARTS VAN",
@@ -323,12 +327,6 @@ func show_run_board() -> void:
 		return
 	_run_surface()
 	var night_over := sess.is_failed() or sess.is_complete()
-	if not night_over:
-		_page.add_theme_constant_override("margin_left", roundi(RUN_BOARD_SCENE.PAGE_INSET.x))
-		_page.add_theme_constant_override("margin_right", roundi(RUN_BOARD_SCENE.PAGE_INSET.x))
-		_page.add_theme_constant_override("margin_top", roundi(RUN_BOARD_SCENE.PAGE_INSET.y))
-		_page.add_theme_constant_override("margin_bottom", 8)
-		_content.add_theme_constant_override("separation", 8)
 	var tabletop := RUN_BOARD_SCENE.new()
 	tabletop.name = "RunTabletop"
 	tabletop.act = sess.current_map.act
@@ -341,8 +339,18 @@ func show_run_board() -> void:
 		var hero := tabletop.get_node("WinnerCar" if sess.is_complete() else "SolitaryCar") as TextureRect
 		hero.texture = IDENTITIES.car_texture_with_wear(sess.current_car_id, sess.run_state.get_car_wear(sess.current_car_id), RUN_MATERIALS.HERO_PIXEL_SCALE, int(RUN_BOARD_SCENE.HERO_LENGTH[tabletop.scene_mode]))
 	tabletop.arrive()
+	if _app.has_method("prewarm_run_stops"):
+		_app.call("prewarm_run_stops")
+	if night_over:
+		_show_night_over(sess)
+		return
+	_page.add_theme_constant_override("margin_left", roundi(RUN_BOARD_SCENE.PAGE_INSET.x))
+	_page.add_theme_constant_override("margin_right", roundi(RUN_BOARD_SCENE.PAGE_INSET.x))
+	_page.add_theme_constant_override("margin_top", roundi(RUN_BOARD_SCENE.PAGE_INSET.y))
+	_page.add_theme_constant_override("margin_bottom", 8)
+	_content.add_theme_constant_override("separation", 8)
 	var columns := HBoxContainer.new()
-	columns.add_theme_constant_override("separation", 76 if night_over else RUN_BOARD_SCENE.COLUMN_GAP)
+	columns.add_theme_constant_override("separation", RUN_BOARD_SCENE.COLUMN_GAP)
 	_content.add_child(columns)
 	var left := VBoxContainer.new()
 	left.add_theme_constant_override("separation", 8)
@@ -350,43 +358,33 @@ func show_run_board() -> void:
 	var board := RUN_MAP_VIEW.new()
 	board.name = "RunBoard"
 	board.tabletop = true
-	if not night_over:
-		board.map_extent = RUN_BOARD_SCENE.MAP_SIZE
-		board.marker_scale = RUN_BOARD_SCENE.MARKER_SCALE
+	board.map_extent = RUN_BOARD_SCENE.MAP_SIZE
+	board.marker_scale = RUN_BOARD_SCENE.MARKER_SCALE
 	board.reduced_motion = _reduced_motion_enabled()
 	left.add_child(board)
-	if not night_over:
-		var instructions := RUN_UI.label(RUN_UI.BOARD_CONTROLS, SKIN.TYPE_CAPTION, RUN_BOARD_SCENE.CHALK_CAPTION)
-		instructions.add_theme_stylebox_override("normal", RUN_BOARD_SCENE.label_tape())
-		left.add_child(instructions)
-		board.focus_changed.connect(tabletop.set_focus)
-	board.configure(sess, not night_over, IDENTITIES.car_texture(sess.current_car_id))
-	if night_over:
-		board.hide_route_visuals()
+	var instructions := RUN_UI.label(RUN_UI.BOARD_CONTROLS, SKIN.TYPE_CAPTION, RUN_BOARD_SCENE.CHALK_CAPTION)
+	instructions.add_theme_stylebox_override("normal", RUN_BOARD_SCENE.label_tape())
+	left.add_child(instructions)
+	board.focus_changed.connect(tabletop.set_focus)
+	board.configure(sess, true, IDENTITIES.car_texture(sess.current_car_id))
 	_run_board = board
-	if _app.has_method("prewarm_run_stops"):
-		_app.call("prewarm_run_stops")
+	var slot := MarginContainer.new()
+	slot.name = "RunDetailSlot"
+	slot.custom_minimum_size.x = RUN_BOARD_SCENE.DETAIL_WIDTH
+	for edge: String in ["left", "right"]:
+		slot.add_theme_constant_override("margin_" + edge, RUN_BOARD_SCENE.DETAIL_OUTSET)
+	columns.add_child(slot)
 	var detail := VBoxContainer.new()
 	detail.name = "RunDetail"
-	detail.custom_minimum_size.x = 420 if night_over else RUN_BOARD_SCENE.DETAIL_WIDTH
+	detail.custom_minimum_size.x = RUN_BOARD_SCENE.DETAIL_WIDTH - RUN_BOARD_SCENE.DETAIL_OUTSET * 2
 	detail.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	detail.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	detail.add_theme_constant_override("separation", 6)
-	if night_over:
-		columns.add_child(detail)
-	else:
-		var slot := MarginContainer.new()
-		slot.name = "RunDetailSlot"
-		slot.custom_minimum_size.x = RUN_BOARD_SCENE.DETAIL_WIDTH
-		for edge: String in ["left", "right"]:
-			slot.add_theme_constant_override("margin_" + edge, RUN_BOARD_SCENE.DETAIL_OUTSET)
-		columns.add_child(slot)
-		detail.custom_minimum_size.x = RUN_BOARD_SCENE.DETAIL_WIDTH - RUN_BOARD_SCENE.DETAIL_OUTSET * 2
-		slot.add_child(detail)
+	slot.add_child(detail)
 	var chalkboard := RUN_BOARD_SCENE.new()
 	chalkboard.name = "RunChalkboard"
 	chalkboard.chalkboard = true
-	chalkboard.refined_cards = not night_over
+	chalkboard.refined_cards = true
 	chalkboard.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	chalkboard.show_behind_parent = true
 	detail.add_child(chalkboard)
@@ -398,149 +396,57 @@ func show_run_board() -> void:
 	var chalk_content := VBoxContainer.new()
 	chalk_content.add_theme_constant_override("separation", 6)
 	chalk_inset.add_child(chalk_content)
-	var act_label := RUN_UI.caption("THE RUN · ACT %d / %d · %s" % [sess.current_map.act, RunSession.FINAL_ACT, String(RUN_UI.ROOMS[sess.current_map.act]).to_upper()], SKIN.CREAM)
-	if not night_over:
-		act_label.name = "RunMetadata"
-		act_label.text = "THE RUN · ACT %d / %d\n%s" % [sess.current_map.act, RunSession.FINAL_ACT, String(RUN_UI.ROOMS[sess.current_map.act]).to_upper()]
+	var act_label := RUN_UI.caption("THE RUN · ACT %d / %d\n%s" % [sess.current_map.act, RunSession.FINAL_ACT, String(RUN_UI.ROOMS[sess.current_map.act]).to_upper()], SKIN.CREAM)
+	act_label.name = "RunMetadata"
 	act_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	act_label.visible = not night_over
 	chalk_content.add_child(act_label)
 	_run_stats(chalk_content, sess)
-	if not night_over:
-		var state_lines := {}
-		if sess.pending_chaser != null:
-			var hauled_car := String(sess.pending_chaser.get("haul_vehicle_id", sess.current_car_id))
-			state_lines["RunHaulStatus"] = "HAULING %s - CHASED ON THE NEXT CONNECTOR" % RUN_UI.car_name(hauled_car).to_upper()
-		if sess.towed_to_bench:
-			state_lines["RunTowStatus"] = "TOWED - THE NEXT BENCH VISIT IS SPENT"
-		if not state_lines.is_empty():
-			var state_labels := VBoxContainer.new()
-			state_labels.name = "RunStateLabels"
-			state_labels.position = RUN_STATE_POSITION
-			state_labels.custom_minimum_size.x = RUN_STATE_WIDTH
-			state_labels.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			board.add_child(state_labels)
-			for node_name: String in state_lines:
-				var status := RUN_UI.label(state_lines[node_name], SKIN.TYPE_CAPTION)
-				status.name = node_name
-				status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-				status.add_theme_stylebox_override("normal", RUN_BOARD_SCENE.label_tape())
-				state_labels.add_child(status)
-		RUN_BOARD_SCENE.compact_labels(chalk_content)
+	var state_lines := {}
+	if sess.pending_chaser != null:
+		var hauled_car := String(sess.pending_chaser.get("haul_vehicle_id", sess.current_car_id))
+		state_lines["RunHaulStatus"] = "HAULING %s - CHASED ON THE NEXT CONNECTOR" % RUN_UI.car_name(hauled_car).to_upper()
+	if sess.towed_to_bench:
+		state_lines["RunTowStatus"] = "TOWED - THE NEXT BENCH VISIT IS SPENT"
+	if not state_lines.is_empty():
+		var state_labels := VBoxContainer.new()
+		state_labels.name = "RunStateLabels"
+		state_labels.position = RUN_STATE_POSITION
+		state_labels.custom_minimum_size.x = RUN_STATE_WIDTH
+		state_labels.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		board.add_child(state_labels)
+		for node_name: String in state_lines:
+			var status := RUN_UI.label(state_lines[node_name], SKIN.TYPE_CAPTION)
+			status.name = node_name
+			status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			status.add_theme_stylebox_override("normal", RUN_BOARD_SCENE.label_tape())
+			state_labels.add_child(status)
+	RUN_BOARD_SCENE.compact_labels(chalk_content)
 	RUN_BOARD_SCENE.chalk_labels(chalk_content)
-	if not night_over:
-		RUN_BOARD_SCENE.quiet_captions(chalk_content, RUN_BOARD_SCENE.CHALK_CAPTION)
+	RUN_BOARD_SCENE.quiet_captions(chalk_content, RUN_BOARD_SCENE.CHALK_CAPTION)
 	_run_stop_card = VBoxContainer.new()
 	_run_stop_card.name = "RunStop"
-	_run_stop_card.add_theme_constant_override("separation", 6 if night_over else 4)
+	_run_stop_card.add_theme_constant_override("separation", 4)
 	_run_stop_card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	detail.add_child(_run_stop_card)
 	_run_actions = detail
-	var unsaved := String(_app.get("run_save_error"))
-	if night_over:
-		_run_stop_card.add_child(RUN_UI.caption("NIGHT OVER"))
-		var verdict := "YOU LEFT THE NIGHT"
-		if sess.is_complete():
-			verdict = "ALL ACT RIVALS DEFEATED"
-		elif RunState.is_worn_out(sess.run_state.get_car_wear(sess.current_car_id)):
-			verdict = "THE CAR GAVE OUT"
-		elif sess.failed and String(sess.current_node().get("type", "")) == "act_rival" and sess.resolved_nodes.has(sess.current_node_id):
-			verdict = "DEFEATED BY THE ACT RIVAL"
-		var ending := RUN_UI.label(verdict, SKIN.TYPE_SUBHEAD, SKIN.CREAM, true)
-		ending.name = "NightVerdict"
-		ending.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_run_stop_card.add_child(ending)
-		var consequences := String(sess.get_meta("night_result_consequences", ""))
-		if not consequences.is_empty() and RunState.is_worn_out(sess.run_state.get_car_wear(sess.current_car_id)):
-			var breakdown := RUN_UI.label(consequences.replace(" · ", "\n"), SKIN.TYPE_LABEL)
-			breakdown.name = "NightBreakdown"
-			breakdown.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			_run_stop_card.add_child(breakdown)
-		var safe := {}
-		for car: Dictionary in sess.collection_safe_cars():
-			safe[String(car["id"])] = true
-		var banked := safe.size()
-		var impounded := sess.impounded_cars.size()
-		var lost := sess.won_cars().size() - banked - impounded
-		var haul: Array[String] = []
-		if banked > 0:
-			haul.append("BANKED: %d %s" % [banked, "CAR" if banked == 1 else "CARS"])
-		if impounded > 0:
-			haul.append("IMPOUNDED: %d %s" % [impounded, "CAR" if impounded == 1 else "CARS"])
-		if lost > 0:
-			haul.append("LOST: %d %s" % [lost, "CAR" if lost == 1 else "CARS"])
-		var haul_summary := RUN_UI.label(" - ".join(haul) if not haul.is_empty() else "NO HAUL", SKIN.TYPE_LABEL, SKIN.CREAM, true)
-		haul_summary.name = "HaulSummary"
-		haul_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_run_stop_card.add_child(haul_summary)
-		var starter_shape := {}
-		for record: Dictionary in sess.car_records():
-			if record["won_from"] == RunSession.CAR_ORIGIN_START:
-				record.erase("fitted_parts")
-				starter_shape = CarProfile.shape(CATALOG.build_vehicle_stats(CATALOG.generated_vehicle(record)))
-				break
-		for car: Dictionary in sess.won_cars():
-			var status := "BANKED · " if safe.has(String(car["id"])) else ("IMPOUNDED · " if sess.impounded_cars.has(String(car["id"])) else "LOST · ")
-			var comparison := ""
-			if safe.has(String(car["id"])) and not starter_shape.is_empty():
-				var banked_vehicle := CATALOG.get_vehicle(String(car["id"]))
-				if banked_vehicle.is_empty():
-					banked_vehicle = CATALOG.generated_vehicle(car)
-				banked_vehicle["fitted_parts"] = []
-				var shape := CarProfile.shape(CATALOG.build_vehicle_stats(banked_vehicle))
-				var axes := CarProfile.AXES.duplicate()
-				axes.sort_custom(func(a: String, b: String) -> bool:
-					return float(shape[a]) - float(starter_shape[a]) > float(shape[b]) - float(starter_shape[b])
-				)
-				var deltas: Array[String] = []
-				for axis: String in [axes.front(), axes.back()]:
-					var delta := roundi((float(shape[axis]) - float(starter_shape[axis])) * 100.0)
-					if delta != 0:
-						deltas.append("%+d %s" % [delta, axis.to_upper()])
-				comparison = ": " + (", ".join(deltas) if not deltas.is_empty() else "SAME SHAPE") + " VS STARTER"
-			var recap := RUN_UI.label(status + RUN_UI.car_name(String(car["id"])).to_upper() + comparison, SKIN.TYPE_LABEL)
-			recap.name = "HaulRecap_" + String(car["id"])
-			recap.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			_run_stop_card.add_child(recap)
-	var haul_note := String(_app.get("run_haul_note"))
-	if not haul_note.is_empty():
-		var note := RUN_UI.label(haul_note, SKIN.TYPE_LABEL, SKIN.INK, true)
-		note.name = "HaulNote"
-		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		detail.add_child(note)
-	if not unsaved.is_empty():
-		detail.add_child(RUN_UI.caption("NOT SAVED · " + unsaved.to_upper(), SKIN.DOWN_ON_CARD))
-		if not bool(_app.call("is_save_read_only")):
-			_run_action("SAVE AGAIN", Callable(self, "_on_save_run_again"), night_over, false, "ActionSaveAgain")
-	if night_over:
-		_run_action("NEW RUN", Callable(self, "_on_new_run_pressed"), unsaved.is_empty(), false, "ActionNewRun")
-		_run_action("VIEW GARAGE", Callable(self, "show_vehicle_select").bind("", true), false, false, "ActionViewGarage")
+	_add_haul_note(detail)
+	_add_unsaved_run(detail, false)
 	var secondary := HBoxContainer.new()
 	secondary.add_theme_constant_override("separation", 8)
 	detail.add_child(secondary)
 	_run_actions = secondary
-	if not night_over:
-		_run_action("ABANDON RUN", Callable(self, "_on_abandon_run"), false, false, "ActionAbandon")
-		_run_action("?", Callable(self, "_show_run_intro").bind(tabletop, board), false, false, "ActionHelp")
+	_run_action("ABANDON RUN", Callable(self, "_on_abandon_run"), false, false, "ActionAbandon")
+	_run_action("?", Callable(self, "_show_run_intro").bind(tabletop, board), false, false, "ActionHelp")
 	_run_action("BACK", Callable(self, "show_title"), false, false, "ActionBack")
-	if not night_over:
-		for action: Node in secondary.get_children():
-			SKIN.compact_button(action as Button)
-			(action as Button).add_theme_font_size_override("font_size", SKIN.TYPE_LABEL)
+	for action: Node in secondary.get_children():
+		SKIN.compact_button(action as Button)
+		(action as Button).add_theme_font_size_override("font_size", SKIN.TYPE_LABEL)
 	_run_actions = detail
-	if night_over:
-		RUN_UI.spacer(_content, 10)
 	var legend := RUN_UI.legend(sess.current_map)
-	legend.visible = not night_over
 	RUN_BOARD_SCENE.chalk_labels(legend)
 	legend.draw.connect(func() -> void: SKIN.draw_tape(legend, legend.size * 0.5, legend.size + Vector2(8, 8), 0.0, SKIN.SURFACE_CHALK))
 	_content.add_child(legend)
-	if night_over:
-		RUN_BOARD_SCENE.ink_labels(_run_stop_card)
 	_queue_content_entrance()
-	if night_over:
-		_grab_button_focus_after_layout(_button_focus_chain[0], _entrance_generation)
-		return
 	board.stop_selected.connect(_show_run_stop.bind(sess))
 	board.stop_selected.connect(func(_stop_id: String) -> void: _play_ui_move())
 	board.stop_confirmed.connect(_go_to_run_stop.bind(true))
@@ -551,6 +457,183 @@ func show_run_board() -> void:
 		_run_intro_pending = false
 		if not bool((_app.call("get_save_data") as Dictionary).get("run_intro_seen", true)):
 			_show_run_intro(tabletop, board)
+
+
+## The night is over: the verdict as the headline over the tabletop's hero
+## car, the haul as garage tiles on a sticker card, and the next moves in one
+## footer row.
+func _show_night_over(sess: RunSession) -> void:
+	_run_board = null
+	_run_stop_card = null
+	_content.add_theme_constant_override("separation", SKIN.SPACE_5)
+	var won := sess.is_complete()
+	var header := VBoxContainer.new()
+	header.name = "NightHeader"
+	header.add_theme_constant_override("separation", SKIN.SPACE_2)
+	_content.add_child(header)
+	var kicker := SKIN.style_tape(Label.new(), SKIN.YELLOW if won else SKIN.CREAM, SKIN.TYPE_LABEL)
+	kicker.text = "NIGHT OVER"
+	header.add_child(kicker)
+	var verdict := "YOU LEFT THE NIGHT"
+	if won:
+		verdict = "ALL ACT RIVALS DEFEATED"
+	elif RunState.is_worn_out(sess.run_state.get_car_wear(sess.current_car_id)):
+		verdict = "THE CAR GAVE OUT"
+	elif sess.failed and String(sess.current_node().get("type", "")) == "act_rival" and sess.resolved_nodes.has(sess.current_node_id):
+		verdict = "DEFEATED BY THE ACT RIVAL"
+	var ending := SKIN.style_label(Label.new(), SKIN.TYPE_DISPLAY, SKIN.YELLOW if won else SKIN.CREAM, true)
+	ending.name = "NightVerdict"
+	ending.text = verdict
+	ending.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	header.add_child(ending)
+	var body := HBoxContainer.new()
+	body.name = "NightStage"
+	body.custom_minimum_size.y = NIGHT_STAGE_HEIGHT
+	body.add_theme_constant_override("separation", SKIN.SPACE_5)
+	_content.add_child(body)
+	# The left column leaves the tabletop's hero car in view; the reasons the
+	# night ended sit above it.
+	var reasons := VBoxContainer.new()
+	reasons.custom_minimum_size.x = NIGHT_HERO_WIDTH
+	reasons.add_theme_constant_override("separation", SKIN.SPACE_1)
+	body.add_child(reasons)
+	var consequences := String(sess.get_meta("night_result_consequences", ""))
+	if not consequences.is_empty() and RunState.is_worn_out(sess.run_state.get_car_wear(sess.current_car_id)):
+		var breakdown := SKIN.style_label(Label.new(), SKIN.TYPE_BODY, SKIN.CREAM, true)
+		breakdown.name = "NightBreakdown"
+		breakdown.text = consequences.replace(" · ", "\n")
+		breakdown.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		reasons.add_child(breakdown)
+	var card := PanelContainer.new()
+	card.name = "NightHaul"
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	card.add_theme_stylebox_override("panel", SKIN.card_style(SKIN.SURFACE_CARD, SKIN.SPACE_6))
+	body.add_child(card)
+	var haul_column := VBoxContainer.new()
+	haul_column.add_theme_constant_override("separation", SKIN.SPACE_3)
+	card.add_child(haul_column)
+	_run_stats(haul_column, sess)
+	_add_haul(haul_column, sess)
+	_add_haul_note(haul_column)
+	RUN_BOARD_SCENE.ink_labels(haul_column)
+	RUN_BOARD_SCENE.quiet_captions(haul_column, SKIN.INK_SOFT)
+	var footer := HBoxContainer.new()
+	footer.name = "NightActions"
+	footer.add_theme_constant_override("separation", SKIN.SPACE_4)
+	_content.add_child(footer)
+	_run_actions = footer
+	var unsaved := _add_unsaved_run(haul_column, true)
+	_run_action("NEW RUN", Callable(self, "_on_new_run_pressed"), not unsaved, false, "ActionNewRun")
+	_run_action("VIEW GARAGE", Callable(self, "show_vehicle_select").bind("", true), false, false, "ActionViewGarage")
+	_run_action("BACK", Callable(self, "show_title"), false, false, "ActionBack")
+	for index: int in _button_focus_chain.size():
+		var action := _button_focus_chain[index]
+		action.focus_neighbor_left = action.get_path_to(_button_focus_chain[maxi(0, index - 1)])
+		action.focus_neighbor_right = action.get_path_to(_button_focus_chain[mini(_button_focus_chain.size() - 1, index + 1)])
+	_queue_content_entrance()
+	_grab_button_focus_after_layout(_button_focus_chain[0], _entrance_generation)
+
+
+## The night's haul: how many cars were banked, impounded or lost, then each
+## won car as its garage tile over its fate and its shape against the starter.
+func _add_haul(host: VBoxContainer, sess: RunSession) -> void:
+	var safe := {}
+	for car: Dictionary in sess.collection_safe_cars():
+		safe[String(car["id"])] = true
+	var banked := safe.size()
+	var impounded := sess.impounded_cars.size()
+	var lost := sess.won_cars().size() - banked - impounded
+	var haul: Array[String] = []
+	if banked > 0:
+		haul.append("BANKED: %d %s" % [banked, "CAR" if banked == 1 else "CARS"])
+	if impounded > 0:
+		haul.append("IMPOUNDED: %d %s" % [impounded, "CAR" if impounded == 1 else "CARS"])
+	if lost > 0:
+		haul.append("LOST: %d %s" % [lost, "CAR" if lost == 1 else "CARS"])
+	var heading := HBoxContainer.new()
+	host.add_child(heading)
+	var haul_summary := RUN_UI.label(" - ".join(haul) if not haul.is_empty() else "NO HAUL", SKIN.TYPE_SUBHEAD, SKIN.INK, true)
+	haul_summary.name = "HaulSummary"
+	haul_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	haul_summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	heading.add_child(haul_summary)
+	if sess.won_cars().is_empty():
+		return
+	var starter_shape := {}
+	for record: Dictionary in sess.car_records():
+		if record["won_from"] == RunSession.CAR_ORIGIN_START:
+			record.erase("fitted_parts")
+			starter_shape = CarProfile.shape(CATALOG.build_vehicle_stats(CATALOG.generated_vehicle(record)))
+			break
+	var tiles := HFlowContainer.new()
+	tiles.name = "HaulTiles"
+	tiles.add_theme_constant_override("h_separation", SKIN.SPACE_3)
+	tiles.add_theme_constant_override("v_separation", SKIN.SPACE_3)
+	host.add_child(tiles)
+	var compared := false
+	for car: Dictionary in sess.won_cars():
+		var id := String(car["id"])
+		var lines: Array[String] = ["BANKED" if safe.has(id) else ("IMPOUNDED" if sess.impounded_cars.has(id) else "LOST")]
+		if safe.has(id) and not starter_shape.is_empty():
+			var banked_vehicle := CATALOG.get_vehicle(id)
+			if banked_vehicle.is_empty():
+				banked_vehicle = CATALOG.generated_vehicle(car)
+			banked_vehicle["fitted_parts"] = []
+			var shape := CarProfile.shape(CATALOG.build_vehicle_stats(banked_vehicle))
+			var axes := CarProfile.AXES.duplicate()
+			axes.sort_custom(func(a: String, b: String) -> bool:
+				return float(shape[a]) - float(starter_shape[a]) > float(shape[b]) - float(starter_shape[b])
+			)
+			var deltas: Array[String] = []
+			for axis: String in [axes.front(), axes.back()]:
+				var delta := roundi((float(shape[axis]) - float(starter_shape[axis])) * 100.0)
+				if delta != 0:
+					deltas.append("%+d %s" % [delta, axis.to_upper()])
+			lines.append_array(deltas if not deltas.is_empty() else ["SAME SHAPE"])
+			compared = true
+		var slot := VBoxContainer.new()
+		slot.add_theme_constant_override("separation", SKIN.SPACE_1)
+		tiles.add_child(slot)
+		var tile := MENU_SCRIPT.car_tile(id)
+		tile.focus_mode = Control.FOCUS_NONE
+		tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		MENU_SCRIPT.resolve_car_tile_icon(tile)
+		slot.add_child(tile)
+		var recap := RUN_UI.label("\n".join(lines), SKIN.TYPE_CAPTION, SKIN.INK, true)
+		recap.name = "HaulRecap_" + id
+		recap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		recap.custom_minimum_size.x = tile.custom_minimum_size.x
+		slot.add_child(recap)
+	if compared:
+		var against := RUN_UI.caption("VS STARTER", SKIN.INK_SOFT)
+		against.name = "HaulComparison"
+		against.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		heading.add_child(against)
+	RUN_UI.stagger_in(tiles.get_children(), _reduced_motion_enabled())
+
+
+## The note a resolved haul leaves (a car impounded or ransomed).
+func _add_haul_note(host: Node) -> void:
+	var haul_note := String(_app.get("run_haul_note"))
+	if haul_note.is_empty():
+		return
+	var note := RUN_UI.label(haul_note, SKIN.TYPE_LABEL, SKIN.INK, true)
+	note.name = "HaulNote"
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	host.add_child(note)
+
+
+## A run that did not save says so in `host` and offers SAVE AGAIN among the
+## actions. Returns whether the run is unsaved.
+func _add_unsaved_run(host: Node, primary: bool) -> bool:
+	var unsaved := String(_app.get("run_save_error"))
+	if unsaved.is_empty():
+		return false
+	host.add_child(RUN_UI.caption("NOT SAVED · " + unsaved.to_upper(), SKIN.DOWN_ON_CARD))
+	if not bool(_app.call("is_save_read_only")):
+		_run_action("SAVE AGAIN", Callable(self, "_on_save_run_again"), primary, false, "ActionSaveAgain")
+	return true
 
 
 func _show_run_intro(tabletop: Control, board: Control) -> void:
