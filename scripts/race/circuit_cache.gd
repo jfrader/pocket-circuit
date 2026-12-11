@@ -2,7 +2,7 @@ extends RefCounted
 ## Disk front for the builder's data-only prepared layouts, never packed scenes.
 
 # Bump when generation rules, authored content or the engine's Variant format change.
-const CONTENT_VERSION := 1
+const CONTENT_VERSION := 2
 const DIRECTORY := "user://circuit_cache"
 const MAX_ENTRIES := 32
 const MAX_BYTES := 64 * 1024 * 1024
@@ -188,6 +188,12 @@ static func valid_layout(layout: Dictionary) -> bool:
 static func _valid_spec(spec: Dictionary) -> bool:
 	if not _has_types(spec, {"controls": TYPE_PACKED_VECTOR2_ARRAY, "environment_plan": TYPE_DICTIONARY, "floor_texture": TYPE_STRING, "track_texture": TYPE_STRING, "highlight": TYPE_COLOR}):
 		return false
+	var story: Variant = spec.get("story_kit", {})
+	if story is not Dictionary or not _valid_surfaces(story.get("surfaces", [])):
+		return false
+	for field: String in ["grip_patches", "signature_hazards"]:
+		if not _valid_surfaces(spec.get(field, [])):
+			return false
 	var plan: Dictionary = spec["environment_plan"]
 	if plan.get("placements") is not Array or spec.get("obstacle_plan", []) is not Array:
 		return false
@@ -196,6 +202,17 @@ static func _valid_spec(spec: Dictionary) -> bool:
 			return false
 	for obstacle: Variant in spec.get("obstacle_plan", []):
 		if obstacle is not Dictionary or not _has_types(obstacle, {"position": TYPE_VECTOR2, "rotation": TYPE_FLOAT, "footprint_size": TYPE_VECTOR2}):
+			return false
+	return true
+
+
+static func _valid_surfaces(surfaces: Variant) -> bool:
+	if surfaces is not Array:
+		return false
+	for surface: Variant in surfaces:
+		if surface is not Dictionary or surface.get("carry") is not Dictionary:
+			return false
+		if not _has_types(surface["carry"], {"build_rate": TYPE_FLOAT, "decay_rate": TYPE_FLOAT, "grip_penalty": TYPE_FLOAT, "steering_noise": TYPE_FLOAT, "color": TYPE_COLOR}):
 			return false
 	return true
 
