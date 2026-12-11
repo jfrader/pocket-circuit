@@ -12,8 +12,13 @@ run_godot_checked() (
 		rm -f -- "$command_log"
 		return 1
 	fi
-	if grep -Eq '(^|[[:space:]])(SCRIPT ERROR|ERROR|FAIL):|Assertion failed' "$command_log"; then
+	if grep -Eq '(^|[[:space:]])(SCRIPT ERROR|ERROR|FAIL):|Assertion failed|WARNING: ObjectDB instances leaked at exit' "$command_log"; then
 		printf 'Godot reported a script error or failed assertion despite returning success.\n' >&2
+		rm -f -- "$command_log"
+		return 1
+	fi
+	if [[ "${PC_RELEASE_GATE:-0}" == 1 ]] && grep -Eq '^SKIP ' "$command_log"; then
+		printf 'Release gate requires rendered evidence; a test reported SKIP.\n' >&2
 		rm -f -- "$command_log"
 		return 1
 	fi
@@ -43,15 +48,24 @@ run_godot_test_checked() (
 	local expected_marker fixed_fps
 	expected_marker="$(python3 "$project_root/tools/test_success_marker.py" "$test_path")" || return 1
 	fixed_fps="$(python3 "$project_root/tools/test_success_marker.py" --fixed-fps "$test_path")" || return 1
-	local clock_args=()
+	local clock_args=() context_args=(--headless) launcher=()
 	if [[ -n "$fixed_fps" ]]; then
 		clock_args=(--fixed-fps "$fixed_fps")
+	fi
+	if [[ "${PC_RELEASE_GATE:-0}" == 1 ]] && grep -Eq '^const REQUIRES_RENDERING := true$' "$test_path"; then
+		context_args=(--rendering-method gl_compatibility)
+		# An isolated X server avoids opening windows on the operator's display.
+		if ! command -v xvfb-run >/dev/null 2>&1; then
+			printf 'Release rendering test %s requires xvfb-run; headless evidence is not accepted.\n' "$test_relative" >&2
+			return 1
+		fi
+		launcher=(xvfb-run -a)
 	fi
 	# PC_TEST_TIMEOUT (default 1800s) gives headroom on loaded/shared hosts;
 	# a real hang is still killed. Serial tests now share this budget.
 	local test_timeout="${PC_TEST_TIMEOUT:-1800}"
-	POCKET_CIRCUIT_EXPECT_OUTPUT="$expected_marker" run_godot_checked timeout "$test_timeout" "$godot_bin" \
-		--path "$project_root" --headless "${clock_args[@]}" --script "res://$test_relative"
+	POCKET_CIRCUIT_EXPECT_OUTPUT="$expected_marker" run_godot_checked timeout "$test_timeout" "${launcher[@]}" "$godot_bin" \
+		--path "$project_root" "${context_args[@]}" "${clock_args[@]}" --script "res://$test_relative"
 )
 
 # PC_GATE_PARALLELISM must be a plain positive integer; xargs -P 0 would mean
