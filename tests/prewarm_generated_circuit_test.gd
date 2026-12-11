@@ -48,7 +48,24 @@ func _run_test() -> void:
 		await process_frame
 	if not _expect(filled, "prewarm must fill the cache with the prepared circuit"):
 		return
-	if not _expect((TRACK_BUILDER.cached_prepared(key).get("spec", {}) as Dictionary).has("half_widths") or not TRACK_BUILDER.cached_prepared(key).is_empty(), "the cached circuit must be the real prepared layout"):
+	var prepared := TRACK_BUILDER.cached_prepared(key)
+	var layout_spec: Dictionary = prepared.get("spec", {})
+	var centerline: PackedVector2Array = prepared.get("centerline", PackedVector2Array())
+	var edges: Dictionary = prepared.get("edges", {})
+	if not _expect(not layout_spec.is_empty() and centerline.size() >= 3 and edges.has("left") and edges.has("right") and prepared.get("theme") == &"kitchen", "the cached circuit must contain its prepared spec, centerline, edges and theme"):
+		return
+	if not _expect(layout_spec.has("controls") and int(layout_spec.get("requested_seed", -1)) == FIXTURE_EVENT["seed"] and not String(layout_spec.get("family", "")).is_empty(), "the prepared spec must describe the requested generated route"):
+		return
+	# Flat-width layouts legitimately omit half_widths; variable-width layouts
+	# must provide one positive width per centerline sample.
+	if float(layout_spec.get("road_width_amplitude", 0.0)) > 0.0:
+		var widths: PackedFloat32Array = layout_spec.get("half_widths", PackedFloat32Array())
+		if not _expect(widths.size() == centerline.size(), "variable-width prepared layouts must cover every centerline sample"):
+			return
+		for width: float in widths:
+			if not _expect(is_finite(width) and width > 0.0, "prepared half widths must be finite and positive"):
+				return
+	if not _expect((edges["left"] as PackedVector2Array).size() == centerline.size() and (edges["right"] as PackedVector2Array).size() == centerline.size(), "prepared corridor edges must cover every centerline sample"):
 		return
 
 	# The prewarm continuation also warms the packed room and the scenery outlines.

@@ -14,7 +14,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
-from test_success_marker import fixed_fps_for, marker_for
+from test_success_marker import fixed_fps_for, marker_for, requires_rendering_for
 from validate_release_config import missing_uid_sidecars, stray_uid_sidecars, test_source_violations, validate_gamestruments_readme
 
 
@@ -66,6 +66,64 @@ class FixedClockTests(unittest.TestCase):
                         fixed_fps_for(path)
 
 
+class RenderingContextTests(unittest.TestCase):
+    def test_supported_declarations_and_development_default(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "fixture.gd"
+            for declaration, expected in (
+                ("# const REQUIRES_RENDERING := true", False),
+                ("const REQUIRES_RENDERING := false", False),
+                ("const REQUIRES_RENDERING:=true", True),
+                ("const REQUIRES_RENDERING : bool = true # framebuffer", True),
+            ):
+                with self.subTest(declaration=declaration):
+                    path.write_text(declaration + "\n")
+                    self.assertEqual(requires_rendering_for(path), expected)
+
+    def test_invalid_or_duplicate_rendering_metadata_fails_closed(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "fixture.gd"
+            for declaration in (
+                "const REQUIRES_RENDERING := 1",
+                "const REQUIRES_RENDERING := OS.has_feature(\"rendering\")",
+                "const REQUIRES_RENDERING := true\nconst REQUIRES_RENDERING := false",
+            ):
+                with self.subTest(declaration=declaration):
+                    path.write_text(declaration + "\n")
+                    with self.assertRaises(ValueError):
+                        requires_rendering_for(path)
+
+    def test_rendering_sensitive_release_suites_opt_into_native_context(self):
+        for name in (
+            "painted_course_render_test.gd", "environment_grounding_test.gd",
+            "kitchen_presentation_test.gd", "world_material_mapping_test.gd",
+            "progressive_freeze_native_harness.gd",
+        ):
+            with self.subTest(test=name):
+                self.assertTrue(requires_rendering_for(ROOT / "tests" / name))
+
+
+class PillowRequirementTests(unittest.TestCase):
+    def test_missing_pillow_fails_release_but_allows_development_import(self):
+        code = (
+            "import importlib.util, pathlib, sys\n"
+            "original = importlib.util.find_spec\n"
+            "importlib.util.find_spec = lambda name: None if name == 'PIL' else original(name)\n"
+            "path = pathlib.Path(sys.argv[1])\n"
+            "exec(compile(path.read_text(), str(path), 'exec'), {'__file__': str(path)})\n"
+        )
+        for release in (False, True):
+            with self.subTest(release=release):
+                result = subprocess.run(
+                    [sys.executable, "-c", code, str(ROOT / "tests/test_environment_art.py")],
+                    env={**os.environ, "PC_RELEASE_GATE": "1" if release else "0"},
+                    capture_output=True, text=True, timeout=10,
+                )
+                self.assertEqual(result.returncode, 1 if release else 0, result.stderr)
+                if release:
+                    self.assertIn("Release gate requires Pillow", result.stderr)
+
+
 class AudioDocumentationTests(unittest.TestCase):
     def test_recorded_audio_has_one_shipped_provenance_entry(self):
         provenance = (ROOT / "ASSET_PROVENANCE.md").read_text()
@@ -80,7 +138,7 @@ class AudioDocumentationTests(unittest.TestCase):
 
 
 class GodotGateTests(unittest.TestCase):
-    def run_source_worker(self, declaration):
+    def run_source_worker(self, declaration, release=False):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             (root / "tests").mkdir()
@@ -94,8 +152,9 @@ class GodotGateTests(unittest.TestCase):
             )
             fake_godot.chmod(0o755)
             return subprocess.run(
-                ["bash", "-c", 'source "$1"; export -f run_godot_checked run_godot_test_checked; shift; bash -c \'run_godot_test_checked "$@"\' worker "$@"',
+                ["bash", "-c", 'source "$1"; export -f run_godot_checked run_godot_rendered run_godot_test_checked; shift; bash -c \'run_godot_test_checked "$@"\' worker "$@"',
                  "gate-test", str(ROOT / "tools/godot_gate.sh"), str(root), str(fake_godot), "tests/fixture.gd"],
+                env={**os.environ, "PC_RELEASE_GATE": "1" if release else "0"},
                 capture_output=True, text=True, timeout=10,
             )
 
@@ -112,11 +171,46 @@ class GodotGateTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertNotIn("FIXTURE_TEST PASS", result.stdout)
 
-    def run_worker(self, code):
+    def test_rendering_suite_is_native_only_in_release_gate(self):
+        declaration = "const REQUIRES_RENDERING : bool = true # framebuffer"
+        development = self.run_source_worker(declaration)
+        self.assertEqual(development.returncode, 0, development.stderr)
+        self.assertIn("--headless", json.loads(development.stdout.splitlines()[0]))
+        release = self.run_source_worker(declaration, release=True)
+        if shutil.which("Xvfb") is None:
+            self.assertNotEqual(release.returncode, 0)
+            self.assertIn("headless evidence is not accepted", release.stderr)
+        else:
+            self.assertEqual(release.returncode, 0, release.stderr)
+            args = json.loads(release.stdout.splitlines()[0])
+            self.assertNotIn("--headless", args)
+            self.assertIn("gl_compatibility", args)
+
+    def test_source_worker_rejects_invalid_rendering_metadata_before_launch(self):
+        result = self.run_source_worker("const REQUIRES_RENDERING := 1", release=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("REQUIRES_RENDERING must be one boolean literal", result.stderr)
+        self.assertNotIn("FIXTURE_TEST PASS", result.stdout)
+
+    def test_rendering_server_is_reaped_before_worker_returns(self):
+        if shutil.which("Xvfb") is None:
+            self.skipTest("Xvfb is absent; release rendering routing must fail closed")
+        for child_command, expected in (("exit 0", 0), ("exit 7", 7), ("timeout 0.05 sleep 1", 124)):
+            with self.subTest(command=child_command):
+                result = subprocess.run(
+                    [sys.executable, str(ROOT / "tools/gate_owner.py"), "bash", "-c",
+                     'source "$1"; run_godot_rendered bash -c "$2"', "render-test",
+                     str(ROOT / "tools/godot_gate.sh"), child_command],
+                    capture_output=True, text=True, timeout=10,
+                )
+                self.assertEqual(result.returncode, expected, result.stderr)
+                self.assertNotIn("left running", result.stderr)
+
+    def run_worker(self, code, release=False):
         return subprocess.run(
             ["bash", "-c", 'source "$1"; export -f run_godot_checked; shift; bash -c \'run_godot_checked "$@"\' worker "$@"',
              "gate-test", str(ROOT / "tools/godot_gate.sh"), sys.executable, "-c", code],
-            env={**os.environ, "POCKET_CIRCUIT_EXPECT_OUTPUT": "FIXTURE PASS"},
+            env={**os.environ, "POCKET_CIRCUIT_EXPECT_OUTPUT": "FIXTURE PASS", "PC_RELEASE_GATE": "1" if release else "0"},
             capture_output=True, text=True, timeout=10,
         )
 
@@ -133,6 +227,23 @@ class GodotGateTests(unittest.TestCase):
     def test_script_error_with_zero_exit_fails(self):
         result = self.run_worker('print("FIXTURE PASS"); print("SCRIPT ERROR: broken fixture")')
         self.assertNotEqual(result.returncode, 0)
+
+    def test_objectdb_leak_after_success_marker_fails(self):
+        for warning in (
+            "WARNING: ObjectDB instances leaked at exit (run with --verbose for details).",
+            "WARNING: 3 ObjectDB instances were leaked at exit (run with --verbose for details).",
+        ):
+            with self.subTest(warning=warning):
+                result = self.run_worker(f'print("FIXTURE PASS"); print({warning!r})')
+                self.assertEqual(result.returncode, 1, result.stderr)
+
+    def test_skip_is_development_only_not_release_evidence(self):
+        code = 'print("SKIP FIXTURE_TEST framebuffer=headless"); print("FIXTURE PASS")'
+        development = self.run_worker(code)
+        self.assertEqual(development.returncode, 0, development.stderr)
+        release = self.run_worker(code, release=True)
+        self.assertEqual(release.returncode, 1, release.stderr)
+        self.assertIn("requires rendered evidence", release.stderr)
 
     def test_failed_assertion_with_success_marker_and_zero_exit_fails(self):
         for failure in ("FAIL: deliberate", "  \tFAIL: deliberate", "Assertion failed", "at fixture: Assertion failed: deliberate"):

@@ -33,6 +33,23 @@ platform/input pass. Leave blocked or failed checks unticked and link the defect
 The packaged release smoke is championship-only and forces a finish; it does NOT
 certify the Run. Complete the Run checks below in the packaged candidate.
 
+## Automated evidence bounds
+
+The headless progressive-freeze harness requires zero orphans, at most 80 nodes,
+and identity caches within their declared caps. The native harness compares races
+2 and 3 after warmup: at most 256 additional objects and at least 50% of race 2's
+average driving FPS. It prints both measurements before asserting the bounds.
+These relative native limits catch accumulation and severe progressive slowdown;
+they do not certify target-hardware frame pacing.
+
+The release gate requires Pillow and runs rendering-sensitive tests in an isolated
+X server (`Xvfb`, compatibility renderer), including the native freeze harness.
+A `SKIP <TEST_NAME>` record fails release verification, even alongside a PASS
+marker. Plain headless development runs retain non-rendering checks and identify
+omitted framebuffer assertions with SKIP records. The standalone race smoke must
+survive all 600 frames and emit `STANDALONE_RACE_SMOKE_TEST PASS`; an early clean
+exit is not completion. ObjectDB leak warnings fail every checked Godot run.
+
 ## Save and championship
 
 - [ ] Remove only the disposable profile's saves; launch to title and start a new
