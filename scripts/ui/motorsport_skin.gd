@@ -43,6 +43,8 @@ const ROUTE_IDLE := Color("a6a596")
 const ROUTE_BOSS := Color("674b29")
 
 ## Type scale in pixels; nothing on screen is smaller than TYPE_CAPTION.
+## The race-start countdown digit, the one glyph read at a glance from the grid.
+const TYPE_COUNTDOWN := 160
 const TYPE_HERO := 96
 const TYPE_DISPLAY := 64
 const TYPE_TITLE := 40
@@ -51,7 +53,7 @@ const TYPE_SUBHEAD := 20
 const TYPE_BODY := 16
 const TYPE_LABEL := 14
 const TYPE_CAPTION := 12
-const TYPE_SCALE: Array[int] = [TYPE_HERO, TYPE_DISPLAY, TYPE_TITLE, TYPE_HEADING, TYPE_SUBHEAD, TYPE_BODY, TYPE_LABEL, TYPE_CAPTION]
+const TYPE_SCALE: Array[int] = [TYPE_COUNTDOWN, TYPE_HERO, TYPE_DISPLAY, TYPE_TITLE, TYPE_HEADING, TYPE_SUBHEAD, TYPE_BODY, TYPE_LABEL, TYPE_CAPTION]
 
 ## Spacing on a 4 px grid.
 const SPACE_1 := 4

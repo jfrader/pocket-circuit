@@ -148,7 +148,6 @@ const TOW_RIDE_SECONDS := 2.6
 const REDUCED_BEAT_SECONDS := 0.25
 const GRID_ROW_SPACING := 120.0
 const COUNTDOWN_STEP_SECONDS := 0.65
-const COUNTDOWN_FONT_SIZE := 160
 const GO_CALL := "GO!"
 ## The HUD is a readout, not an animation: redrawing its plates and text every
 ## rendered frame costs several milliseconds on the main thread. 30 Hz is
@@ -1527,7 +1526,7 @@ func _create_phase_one_ui() -> void:
 	_racer_tags.reserved_rects = _racer_tag_reserved_rects
 	_race_hud.add_child(_racer_tags)
 
-	_countdown_label = RaceCallout.new().configure("CountdownLabel", COUNTDOWN_FONT_SIZE)
+	_countdown_label = RaceCallout.new().configure("CountdownLabel", MENU_SKIN.TYPE_COUNTDOWN)
 	hud.add_child(_countdown_label)
 	_race_flash_label = RaceCallout.new().configure("RaceFlashLabel", MENU_SKIN.TYPE_DISPLAY)
 	hud.add_child(_race_flash_label)

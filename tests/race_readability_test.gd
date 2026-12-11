@@ -4,7 +4,7 @@ extends SceneTree
 ## or another tag, from the grid through the first seconds of racing.
 
 const PROTOTYPE_SCENE := preload("res://scenes/race/prototype_race.tscn")
-const COUNTDOWN_MIN_FONT := 160
+const SKIN := preload("res://scripts/ui/motorsport_skin.gd")
 const RACING_FRAMES := 240
 ## Where the last rival waits, alone, so its tag must stay up while the pack's fade.
 const CLEAR_OFFSET := Vector2(260.0, 0.0)
@@ -39,7 +39,7 @@ func _run_test() -> void:
 			frames += 1
 		if countdown.visible:
 			counts["countdown"] += 1
-			if not _expect(countdown.get_theme_font_size(&"font_size") >= COUNTDOWN_MIN_FONT, "the countdown digit must be display size"):
+			if not _expect(countdown.get_theme_font_size(&"font_size") == SKIN.TYPE_COUNTDOWN, "the countdown digit must use the countdown type size"):
 				return
 			if not _expect(not countdown.get_global_rect().intersects(player.screen_rect()), "the countdown must not cover the player's car (%s over %s)" % [countdown.get_global_rect(), player.screen_rect()]):
 				return
