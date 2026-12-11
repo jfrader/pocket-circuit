@@ -1548,6 +1548,18 @@ func _render_driver() -> void:
 	_add_kicker("DRIVER")
 	_add_heading("Who's behind the wheel?")
 	_add_spacer(10)
+	var driver := CATALOG.get_driver(player_id)
+	var card := _add_card_block("DriverCard")
+	card.add_child(RUN_UI.label(String(driver.get("name", "")).to_upper(), SKIN.TYPE_HEADING, SKIN.INK, true))
+	var identity := RUN_UI.label(String(driver.get("identity", "")), SKIN.TYPE_BODY, SKIN.INK)
+	identity.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	card.add_child(identity)
+	var records := RUN_UI.facts(_driver_records(progress))
+	records.name = "DriverRecords"
+	card.add_child(records)
+	RUN_BOARD_SCENE.ink_labels(card)
+	RUN_BOARD_SCENE.quiet_captions(card, SKIN.INK_SOFT)
+	_add_spacer(10)
 	_add_button("SHUFFLE LOOK", Callable(self, "_shuffle_driver"))
 	var saved_seed := int(_app.call("get_player_avatar_seed"))
 	if _preview_avatar_seed != saved_seed:
@@ -1556,6 +1568,30 @@ func _render_driver() -> void:
 	var suffix := "PORTRAIT SAVED" if _preview_avatar_seed == saved_seed else "UNSAVED LOOK"
 	_footer.text = ("SAVE READ-ONLY  ·  " if bool(_app.call("is_save_read_only")) else "") + suffix
 	_focus_first()
+
+
+## The player's career as the save records it, for the driver card.
+func _driver_records(progress: Dictionary) -> Array:
+	var series_points := 0
+	for act: Dictionary in CATALOG.ACTS:
+		series_points += CATALOG.act_points(progress, int(act["number"]))
+	var best_finish := 0
+	for finish: Variant in (progress.get("best_event_finishes", {}) as Dictionary).values():
+		if int(finish) > 0 and (best_finish == 0 or int(finish) < best_finish):
+			best_finish = int(finish)
+	var medals := 0
+	for record: Dictionary in progress.get("mastery_records", []):
+		if String(record.get("medal", "none")) != "none":
+			medals += 1
+	return [
+		["SERIES POINTS", "%d / %d" % [series_points, CATALOG.EVENTS.size() * CATALOG.score_for_finish(1)]],
+		["EVENTS RACED", "%d / %d" % [(progress.get("completed_events", []) as Array).size(), CATALOG.EVENTS.size()]],
+		["ACTS WON", "%d / %d" % [(progress.get("completed_acts", []) as Array).size(), CATALOG.ACTS.size()]],
+		["BEST FINISH", SKIN.ordinal(best_finish) if best_finish > 0 else "none yet"],
+		["MASTERY MEDALS", str(medals)],
+		["CARS WON", str((progress.get("garage_cars", []) as Array).size())],
+		["DRIVES", String(CATALOG.get_vehicle(_selected_vehicle(progress)).get("name", "Rustbug"))],
+	]
 
 
 func _shuffle_driver() -> void:
@@ -1676,10 +1712,34 @@ func show_ending() -> void:
 	var series_points := 0
 	for act: Dictionary in CATALOG.ACTS:
 		series_points += CATALOG.act_points(progress, int(act["number"]))
-	_add_section("FINAL STANDINGS", "%d / %d SERIES POINTS" % [series_points, CATALOG.EVENTS.size() * 10])
+	_add_section("FINAL STANDINGS", "%d / %d SERIES POINTS" % [series_points, CATALOG.EVENTS.size() * CATALOG.score_for_finish(1)])
+	var standings := RESULTS_TABLE.new(STANDINGS_COLUMNS, SKIN.TYPE_LABEL)
+	standings.name = "EndingStandings"
+	_add_card_block("EndingStandingsCard").add_child(standings)
+	var best_finishes: Dictionary = progress.get("best_event_finishes", {})
+	var best_points: Dictionary = progress.get("best_event_points", {})
+	var rows: Array[Dictionary] = []
+	for event: Dictionary in CATALOG.EVENTS:
+		var event_id := String(event["id"])
+		var finish := int(best_finishes.get(event_id, 0))
+		rows.append({"cells": [
+			String(event["name"]),
+			String(event.get("theme", "")).capitalize(),
+			SKIN.ordinal(finish) if finish > 0 else "–",
+			str(int(best_points.get(event_id, 0))),
+		]})
+	standings.fill(rows)
 	_add_section("GARAGE UNLOCK", "FLICKER · DRIFT")
-	_add_button("REPLAY THE CHAMPIONSHIP", Callable(_app, "finish_ending").bind("map"), true)
-	_add_button("RETURN TO TITLE", Callable(_app, "finish_ending").bind("title"))
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", SKIN.SPACE_4)
+	_content.add_child(actions)
+	var replay := _make_button("REPLAY THE CHAMPIONSHIP", Callable(_app, "finish_ending").bind("map"), true)
+	replay.size_flags_stretch_ratio = 1.6
+	var leave := _make_button("RETURN TO TITLE", Callable(_app, "finish_ending").bind("title"))
+	for button: Button in [replay, leave]:
+		actions.add_child(button)
+		_register_button_focus(button)
+	_link_focus_row([replay, leave])
 	_footer.text = "POST-CHAMPIONSHIP REPLAY UNLOCKED"
 	_focus_first()
 
@@ -2193,6 +2253,19 @@ func _add_slider(label_text: String, value: float, setting_key: String) -> void:
 	slider.value_changed.connect(func(new_value: float) -> void: _app.call("update_setting", setting_key, new_value / 100.0))
 	row.add_child(slider)
 	_content.add_child(row)
+
+
+## A sticker card in the content column; returns the column inside it.
+func _add_card_block(node_name: String) -> VBoxContainer:
+	var card := PanelContainer.new()
+	card.name = node_name
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_theme_stylebox_override("panel", SKIN.card_style(SKIN.SURFACE_CARD, SKIN.SPACE_4))
+	_content.add_child(card)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", SKIN.SPACE_2)
+	card.add_child(column)
+	return column
 
 
 func _add_spacer(height: float) -> void:
