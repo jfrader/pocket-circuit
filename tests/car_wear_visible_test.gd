@@ -17,6 +17,8 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	if not _test_small_rust_contrast():
+		return
 	if not _test_small_body_tint():
 		return
 	if not _test_minimum_marks() or not _test_native_pins():
@@ -78,8 +80,44 @@ func _run() -> void:
 	var cosmetic_worn := IDENTITIES.car_texture_with_wear_for_key(key, "dented")
 	if not _expect(cosmetic_worn.get_image().get_data() != cosmetic_base and IDENTITIES.car_texture_for_key(key).get_image().get_data() == cosmetic_base, "resolved race livery receives separate wear"):
 		return
-	print("CAR_WEAR_VISIBLE_TEST PASS vehicles=8 scales=1..6 levels=4 heights=28,32,43,55 minimum_marks=32px body_tint=small_only native_43_55=unchanged body_clip=native_exact legacy=unchanged")
+	print("CAR_WEAR_VISIBLE_TEST PASS vehicles=8 scales=1..6 levels=4 heights=28,32,43,55 minimum_marks=32px rust_light_pixels>=8 contrast>=2 delta_L>=0.18 red_dark_fixtures body_tint=small_only native_43_55=unchanged body_clip=native_exact legacy=unchanged")
 	quit(0)
+
+
+func _test_small_rust_contrast() -> bool:
+	# Count resolved pixels, not high-resolution marks that disappear at race zoom.
+	for id: String in ["scrapjaw", "spindle", "red_fixture", "dark_fixture"]:
+		for height in [28, 32]:
+			var base: Image
+			var rusty: Image
+			if id.ends_with("_fixture"):
+				var payload := IDENTITIES.car_payload("scrapjaw")
+				var colors := ["701414", "c02020", "ec4949"] if id == "red_fixture" else ["101216", "20242c", "363e4a"]
+				for index in 3:
+					payload["palette"][["body_dark", "body_mid", "body_light"][index]] = "#" + colors[index]
+				base = SPRITES.car_image(payload, 2)
+				rusty = base.duplicate() as Image
+				rusty.blend_rect(WEAR.overlay_image(payload, "rusty", 2, height), Rect2i(Vector2i.ZERO, base.get_size()), Vector2i.ZERO)
+			else:
+				base = IDENTITIES.car_texture(id).get_image().duplicate() as Image
+				rusty = IDENTITIES.car_texture_with_wear(id, "rusty", 2, height).get_image().duplicate() as Image
+			var size := Vector2i(height * 3 / 4, height)
+			base.resize(size.x, size.y, Image.INTERPOLATE_NEAREST)
+			rusty.resize(size.x, size.y, Image.INTERPOLATE_NEAREST)
+			var separated := 0
+			for y in size.y:
+				for x in size.x:
+					var paint := base.get_pixel(x, y)
+					if paint.a < 1.0:
+						continue
+					var before := paint.srgb_to_linear().get_luminance()
+					var after := rusty.get_pixel(x, y).srgb_to_linear().get_luminance()
+					# A light chip rim must separate rust from both paint and dark dirt.
+					if (after + 0.05) / (before + 0.05) >= 2.0 and after - before >= 0.18:
+						separated += 1
+			if not _expect(separated >= 8, "%s %dpx rust retains eight light chip pixels at >=2:1 and delta-L >=0.18 (actual=%d)" % [id, height, separated]):
+				return false
+	return true
 
 
 func _test_patterns() -> bool:

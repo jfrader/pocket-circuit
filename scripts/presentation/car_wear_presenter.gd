@@ -10,6 +10,8 @@ const SMALL_DUST_LIGHT := Color(0.98, 0.95, 0.82, 0.55)
 const SMALL_DUST_DARK := Color(0.07, 0.05, 0.025, 0.55)
 const SMALL_RUST := Color(0.72, 0.33, 0.09, 0.85)
 const SMALL_RUST_RIM := Color(0.12, 0.05, 0.02, 0.85)
+const SMALL_RUST_LIGHT_RIM := Color(1.0, 0.94, 0.72, 0.85)
+const SMALL_RUST_LIGHT_PAINT_LIMIT := 0.3
 const SMALL_CRACK := Color(1.0, 0.97, 0.86, 1.0)
 const SMALL_CRACK_OUTLINE := Color(0.025, 0.035, 0.04, 1.0)
 const SMALL_DUST_DESATURATION := 0.18
@@ -97,7 +99,7 @@ static func _minimum_overlay(payload: Dictionary, wear_level: String, mask: Imag
 	var reference := Image.create(MINIMUM_MARK_SIZE.x, MINIMUM_MARK_SIZE.y, false, Image.FORMAT_RGBA8)
 	reference.fill(Color.TRANSPARENT)
 	var sample_scale := 1 if mask.get_height() == SPRITES.IMAGE_HEIGHT else 2
-	var body := SPRITES.car_image(payload, sample_scale) if wear_level == "dusty" else null
+	var body := SPRITES.car_image(payload, sample_scale) if wear_level in ["dusty", "rusty"] else null
 	for y in MINIMUM_MARK_SIZE.y:
 		for x in MINIMUM_MARK_SIZE.x:
 			var point := Vector2(x + 0.5, y + 0.5)
@@ -111,7 +113,9 @@ static func _minimum_overlay(payload: Dictionary, wear_level: String, mask: Imag
 				for patch: Rect2 in SMALL_RUST_PATCHES:
 					var distance := ((point - patch.get_center()) / (patch.size * 0.5)).length()
 					if distance < 1.0:
-						color = SMALL_RUST if distance < 0.68 else SMALL_RUST_RIM
+						var paint := _sample_paint(body, mask, Vector2i(x, y), Color(payload["palette"]["body_mid"]))
+						var rim := SMALL_RUST_LIGHT_RIM if paint.srgb_to_linear().get_luminance() < SMALL_RUST_LIGHT_PAINT_LIMIT else SMALL_RUST_RIM
+						color = SMALL_RUST if distance < 0.68 else rim
 			elif wear_level == "dented" and (point.y < 12.0 or point.y >= 24.5):
 				var distance := _crease_distance(point, Vector2.ZERO, SMALL_CRACKS)
 				if distance < 2.0:
