@@ -305,7 +305,7 @@ func _draw_chalkboard() -> void:
 		return
 	MATERIALS.plate(self, rect, Color("71563c"), 5)
 	var face := rect.grow(-7)
-	draw_rect(face, Color("26362f"))
+	draw_rect(face, SKIN.SURFACE_CHALK)
 	draw_rect(face.grow(-3), Color("83927d"), false, 1)
 	MATERIALS.grain(self, face.grow(-3), true)
 	for line in 4:
@@ -327,7 +327,7 @@ func _draw_chalkboard() -> void:
 func _draw_refined_cards(chalk: Rect2, paper: Rect2) -> void:
 	MATERIALS.shadow(self, Rect2(chalk.position + Vector2(-5, -2), chalk.size + Vector2(12, 12)), false, 0.5)
 	draw_rect(chalk, Color("80694c"))
-	draw_rect(chalk.grow(-2), Color("213b33"))
+	draw_rect(chalk.grow(-2), SKIN.SURFACE_CHALK)
 	draw_rect(chalk.grow(-4), Color("849383"), false, 1)
 	draw_line(chalk.position + Vector2(2, 1), Vector2(chalk.end.x - 2, chalk.position.y + 1), Color("cab68d"), 1, true)
 	MATERIALS.grain(self, chalk.grow(-5), true)
