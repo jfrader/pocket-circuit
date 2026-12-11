@@ -109,6 +109,19 @@ static func figures_font() -> Font:
 	return _figures_font
 
 
+## A finishing place as the race card and the map say it: 1ST, 2ND, 3RD, 4TH.
+static func ordinal(place: int) -> String:
+	match place:
+		1:
+			return "1ST"
+		2:
+			return "2ND"
+		3:
+			return "3RD"
+		_:
+			return "%dTH" % place
+
+
 ## The next size down the type scale; labels and captions keep their size.
 static func smaller_type(font_size: int) -> int:
 	if font_size <= TYPE_LABEL:

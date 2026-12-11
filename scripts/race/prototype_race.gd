@@ -1242,7 +1242,7 @@ func _results_view(results: Array) -> Dictionary:
 		var dnf := bool(result.get("dnf", false))
 		var player: bool = result.has("vehicle") and result["vehicle"] == _player_vehicle
 		if player:
-			place = "DNF" if dnf else _ordinal(int(result["position"]))
+			place = "DNF" if dnf else MENU_SKIN.ordinal(int(result["position"]))
 			won = not dnf and int(result["position"]) == 1
 		rows.append({
 			"position": int(result["position"]),
@@ -1967,15 +1967,3 @@ func _night_result_consequences(before: Dictionary, run: RunSession, result: Dic
 
 func _format_time(total_seconds: float) -> String:
 	return "%02d:%04.1f" % [int(total_seconds / 60.0), fmod(total_seconds, 60.0)]
-
-
-func _ordinal(value: int) -> String:
-	match value:
-		1:
-			return "1ST"
-		2:
-			return "2ND"
-		3:
-			return "3RD"
-		_:
-			return "%dTH" % value

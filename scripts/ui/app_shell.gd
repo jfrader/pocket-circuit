@@ -1601,7 +1601,7 @@ func refresh_mastery_calibration(event_id: String) -> void:
 
 func _completed_event_status(event_id: String, finish: int, points: int) -> String:
 	var state: Dictionary = _app.call("get_mastery_state", event_id)
-	var championship_result := "%s · %d PTS" % [_ordinal(finish), points]
+	var championship_result := "%s · %d PTS" % [SKIN.ordinal(finish), points]
 	if bool(state.get("calibrating", false)):
 		return "%s · MASTERY CALIBRATING" % championship_result
 	if bool(state.get("calibration_failed", false)):
@@ -2546,17 +2546,6 @@ func _format_time(total_seconds: float) -> String:
 		return "--:--.-"
 	return "%02d:%04.1f" % [int(total_seconds / 60.0), fmod(total_seconds, 60.0)]
 
-
-func _ordinal(value: int) -> String:
-	match value:
-		1:
-			return "1ST"
-		2:
-			return "2ND"
-		3:
-			return "3RD"
-		_:
-			return "%dTH" % value
 
 func _on_run_node_pressed(node_id: String) -> void:
 	var node_type := ""
