@@ -82,3 +82,12 @@ with tempfile.TemporaryDirectory(prefix="pc-outcome-crash-", dir=os.environ["TMP
         run("conflicting_reader", root, scenario, "receipt")
         run("reader", root, scenario, "receipt")
         print(f"KILL_MATRIX PASS {scenario} conflicting_report restarts=2", flush=True)
+        root = Path(scratch) / f"{scenario}-championship-reset"
+        root.mkdir()
+        for source in fixture.glob("*.json"):
+            shutil.copyfile(source, root / source.name)
+        run("writer", root, scenario, "receipt")
+        run("championship_reader", root, scenario, "receipt")
+        run("reader", root, scenario, "receipt")
+        run("reader", root, scenario, "receipt")
+        print(f"KILL_MATRIX PASS {scenario} championship_reset restarts=2", flush=True)

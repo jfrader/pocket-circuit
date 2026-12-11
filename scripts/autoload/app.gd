@@ -348,29 +348,13 @@ func request_new_championship() -> void:
 
 
 func confirm_new_championship() -> bool:
-	var preserved_settings := {
-		"difficulty": _save_data["difficulty"],
-		"master_volume": _save_data["master_volume"],
-		"music_volume": _save_data["music_volume"],
-		"sfx_volume": _save_data["sfx_volume"],
-		"engine_volume": _save_data["engine_volume"],
-		"tyre_volume": _save_data["tyre_volume"],
-		"fullscreen": _save_data["fullscreen"],
-		"reduced_camera_shake": _save_data["reduced_camera_shake"],
-		"reduced_motion": _save_data["reduced_motion"],
-		"player_avatar_seed": get_player_avatar_seed(),
-		"first_run": false,
-		"run_intro_seen": bool(_save_data.get("run_intro_seen", true)),
-		"mastery_records": _save_data.get("mastery_records", []).duplicate(true),
-		"personal_ghosts": _save_data.get("personal_ghosts", []).duplicate(true),
-		"circuit_history": _save_data.get("circuit_history", []).duplicate(true),
-		"favorite_circuits": _save_data.get("favorite_circuits", []).duplicate(true),
-		"garage_cars": _save_data.get("garage_cars", []).duplicate(true),
-		"current_run": _save_data.get("current_run", {}).duplicate(true),
-	}
-	var candidate := _save_store.default_data()
-	for key: String in preserved_settings:
-		candidate[key] = preserved_settings[key]
+	# Reset championship state only. Other modes own their complete state,
+	# including an outstanding run outcome and its pre-result snapshot.
+	var candidate := _save_data.duplicate(true)
+	var defaults := _save_store.default_data()
+	for key: String in ["best_event_finishes", "best_event_points", "completed_events", "completed_acts", "unlocked_vehicles", "selected_vehicle", "mastery_circuit_metrics", "ending_seen"]:
+		candidate[key] = defaults[key]
+	candidate["first_run"] = false
 	candidate["championship_started"] = true
 	candidate["championship_circuit"] = CIRCUIT_IDENTITIES.create_championship(_random_seed(CIRCUIT_IDENTITIES.MAX_SEED))
 	candidate["driver_roster"] = DRIVER_ROSTER.create(

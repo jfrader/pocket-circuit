@@ -6,6 +6,10 @@ var directory: String
 var cut: String
 var app: Node
 
+class ResetShell extends CanvasLayer:
+	func show_map() -> void:
+		pass
+
 class BlockFinalization extends SaveStore:
 	func save_data(data: Dictionary) -> bool:
 		if (data.get("pending_outcome", {}) as Dictionary).is_empty():
@@ -77,7 +81,7 @@ func _run() -> void:
 			store.write_barrier = func(point: String) -> void: _barrier("replay_" + point)
 			app.call("_settle_race_in_flight")
 			_check(false, "replay missed barrier")
-		elif args[0] == "blocked_reader":
+		elif args[0] in ["blocked_reader", "championship_reader"]:
 			app.set("_save_store", BlockFinalization.new(store.save_path))
 			app.call("_settle_race_in_flight")
 			_check(not String(app.get("run_save_error")).is_empty(), "replay failure surfaced")
@@ -86,6 +90,13 @@ func _run() -> void:
 			app.call("_settle_race_in_flight")
 			_check(once == RunSession.serialize(applied), "failed replay retry is idempotent")
 			_check(not store.load_data()["pending_outcome"].is_empty(), "failed replay retains receipt")
+			if args[0] == "championship_reader":
+				app.set("_save_store", store)
+				var shell := ResetShell.new()
+				app.add_child(shell)
+				app.set("_shell", shell)
+				_check(app.call("confirm_new_championship"), "new championship saves")
+				_check(store.load_data()["pending_outcome"] == data["pending_outcome"], "new championship preserves immutable receipt")
 		else:
 			if args[0] == "conflicting_reader":
 				var race := _read("race.json")
