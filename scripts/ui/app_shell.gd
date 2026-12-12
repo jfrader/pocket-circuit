@@ -1591,9 +1591,22 @@ func _driver_records(progress: Dictionary) -> Array:
 		["ACTS WON", "%d / %d" % [(progress.get("completed_acts", []) as Array).size(), CATALOG.ACTS.size()]],
 		["BEST FINISH", SKIN.ordinal(best_finish) if best_finish > 0 else "none yet"],
 		["MASTERY MEDALS", str(medals)],
-		["CARS WON", str((progress.get("garage_cars", []) as Array).size())],
+		["CARS WON", str(_cars_won(progress))],
 		["DRIVES", String(CATALOG.get_vehicle(_selected_vehicle(progress)).get("name", "Rustbug"))],
 	]
+
+
+## Every car the save holds beyond the starter: act prizes, run wins and Steam cars.
+func _cars_won(progress: Dictionary) -> int:
+	var won := {}
+	var unlocked: Array = progress.get("unlocked_vehicles", [])
+	for act: Dictionary in CATALOG.ACTS:
+		if String(act["unlock_vehicle"]) in unlocked:
+			won[String(act["unlock_vehicle"])] = true
+	for key: String in ["garage_cars", "steam_cars"]:
+		for car: Dictionary in progress.get(key, []):
+			won[String(car["id"])] = true
+	return won.size()
 
 
 func _shuffle_driver() -> void:
