@@ -61,9 +61,16 @@ func _run() -> void:
 		button.pressed.emit()
 		if not _expect(session.bench_action_done and scene.get("confirmation_state") == kind, "domain action applies immediately while its presentation confirms"):
 			return
+		for action: Node in shell.get("_content").find_children("Bench*", "Button", true, false):
+			if not _expect((action as Button).disabled, "confirmation disables all bench actions before animating"):
+				return
+		if not _expect(shell.get("_screen") == "run_bench", "confirmation waits on the bench before returning"):
+			return
 		if kind == &"fit" and not _expect(session.parts_held.size() == held_count - 1, "fitting consumes exactly the selected held part"):
 			return
 		await create_timer(0.07).timeout
+		if not _expect(shell.get("_screen") == "run_bench", "positive confirmation duration delays navigation"):
+			return
 		var moving := scene.get_node("FittingPart") as Control
 		if kind == &"crossfade":
 			if not _expect(button.scale == Vector2.ONE and is_zero_approx(float(scene.get("stamp_depth"))) and not moving.visible, "reduced motion crossfades without stamp or part travel"):
@@ -88,7 +95,15 @@ func _run() -> void:
 			var fitted := _fitted_line(shell)
 			if not _expect(fitted != null and fitted.is_visible_in_tree() and fitted.modulate.a == 1.0, "completed fit leaves its summary readable on the board"):
 				return
-	print("RUN_BENCH_SCENE_TEST PASS mat=present car=identity repair=stamp fit=slide fitted_summary=slide reduced_summary=instant")
+	var session := _find_bench(app)
+	session.run_state.set_car_wear(session.current_car_id, "rusty")
+	shell.call("show_run_bench")
+	(shell.find_child("BenchRepair", true, false) as Button).pressed.emit()
+	shell.call("show_settings")
+	await create_timer(BENCH.CONFIRM_TIME + 0.1).timeout
+	if not _expect(shell.get("_screen") == "settings", "a stale confirmation cannot replace a newer screen"):
+		return
+	print("RUN_BENCH_SCENE_TEST PASS mat=present car=identity repair=stamp fit=slide fitted_summary=slide reduced_summary=instant confirmation=disable_wait_return stale=ignored")
 	quit(0)
 
 

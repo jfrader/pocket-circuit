@@ -1,4 +1,4 @@
-extends Control
+extends "res://scripts/ui/run_stop_confirmation.gd"
 
 const TABLETOP := preload("res://scripts/ui/run_board_scene.gd")
 const PACK_STYLE := preload("res://scripts/ui/run_bench_scene.gd")
@@ -115,6 +115,14 @@ func register_pack(button: Button, part: Dictionary) -> void:
 		var peg := Vector2(button.size.x * 0.5, 1)
 		button.draw_circle(peg + Vector2(2, 2), 6, Color("293c38"))
 		button.draw_arc(peg - Vector2(0, 4), 6, PI, TAU + 0.6, 20, Color("c3d1bf"), 3, true))
+
+
+func buy(part_id: String, button: Button) -> void:
+	if confirmation_pending:
+		return
+	play_confirm.call()
+	action_store.call("run_buy_part", part_id)
+	finish_confirmation(button, "VanBuy_*", Callable(self, "confirm").bind(button))
 
 
 func confirm(button: Button) -> float:
