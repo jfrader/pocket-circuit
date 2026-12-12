@@ -78,7 +78,7 @@ class TestApp extends Node:
 		return null
 
 	func run_board_session() -> RunSession:
-		return active_run
+		return null
 
 	func quick_race_roster() -> Array[String]:
 		return preload("res://data/championship/catalog.gd").quick_race_vehicle_ids()
