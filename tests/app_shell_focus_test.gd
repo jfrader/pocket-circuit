@@ -78,7 +78,7 @@ class TestApp extends Node:
 		return null
 
 	func run_board_session() -> RunSession:
-		return active_run
+		return null
 
 	func quick_race_roster() -> Array[String]:
 		return preload("res://data/championship/catalog.gd").quick_race_vehicle_ids()
@@ -284,53 +284,15 @@ func _run_test() -> void:
 	await process_frame
 	await process_frame
 	focus_owner = root.get_viewport().gui_get_focus_owner()
-	var new_run := shell.find_child("TitleNewRun", true, false) as Button
-	if focus_owner == null or focus_owner.get("text") != "CONTINUE" or new_run == null or new_run.text != "NEW RUN" or (focus_owner as Button).focus_neighbor_right != (focus_owner as Button).get_path_to(new_run) or (focus_owner.get_node((focus_owner as Button).focus_neighbor_bottom) as Button).text != "CHAMPIONSHIP":
-		push_error("APP_SHELL_FOCUS_TEST FAIL: an active run puts CONTINUE on the primary plate with NEW RUN beside it, above the action rows")
+	if focus_owner == null or focus_owner.get("text") != "PLAY" or (focus_owner as Button).get_global_rect() != Rect2(72, 336, 510, 82) or (focus_owner.get_node((focus_owner as Button).focus_neighbor_bottom) as Button).text != "CHAMPIONSHIP":
+		push_error("APP_SHELL_FOCUS_TEST FAIL: an active run keeps one full-width PLAY plate above the action rows")
 		quit(1)
 		return
-	new_run.grab_focus()
-	new_run.pressed.emit()
+	var active_run := app.active_run
+	(focus_owner as Button).pressed.emit()
 	await process_frame
-	var keep_driving := shell.find_child("ActionKeepDriving", true, false) as Button
-	if keep_driving == null or root.get_viewport().gui_get_focus_owner() != keep_driving or not app.run_calls.is_empty():
-		push_error("APP_SHELL_FOCUS_TEST FAIL: NEW RUN over an active run must ask before the night ends")
-		quit(1)
-		return
-	keep_driving.pressed.emit()
-	await process_frame
-	if shell.find_child("AbandonConfirm", true, false) != null or root.get_viewport().gui_get_focus_owner() != new_run or not app.run_calls.is_empty():
-		push_error("APP_SHELL_FOCUS_TEST FAIL: keeping the night closes the question and returns focus to NEW RUN")
-		quit(1)
-		return
-	new_run.pressed.emit()
-	await process_frame
-	shell.call("go_back")
-	await process_frame
-	if shell.find_child("AbandonConfirm", true, false) != null or root.get_viewport().gui_get_focus_owner() != new_run or not app.run_calls.is_empty():
-		push_error("APP_SHELL_FOCUS_TEST FAIL: ESC / B on the title's question keeps the night, like KEEP DRIVING")
-		quit(1)
-		return
-	var continue_button := new_run.get_node(new_run.focus_neighbor_left) as Button
-	for close_path: String in ["KEEP DRIVING", "ESC / B"]:
-		root.get_viewport().gui_release_focus()
-		shell.call("_on_art_action", &"replace_run")
-		await process_frame
-		if close_path == "KEEP DRIVING":
-			(shell.find_child("ActionKeepDriving", true, false) as Button).pressed.emit()
-		else:
-			shell.call("go_back")
-		await process_frame
-		if shell.find_child("AbandonConfirm", true, false) != null or root.get_viewport().gui_get_focus_owner() != continue_button or continue_button.text != "CONTINUE" or not app.run_calls.is_empty():
-			push_error("APP_SHELL_FOCUS_TEST FAIL: %s after a mouse-only NEW RUN returns focus to CONTINUE" % close_path)
-			quit(1)
-			return
-	new_run.pressed.emit()
-	await process_frame
-	(shell.find_child("ActionConfirmAbandon", true, false) as Button).pressed.emit()
-	await process_frame
-	if app.run_calls != ["abandon_run", "start_new_run"] or String(shell.get("_screen")) != "run_board":
-		push_error("APP_SHELL_FOCUS_TEST FAIL: confirming NEW RUN ends the night, then starts the next on the run board (calls=%s)" % [app.run_calls])
+	if not app.run_calls.is_empty() or app.active_run != active_run or shell.find_child("AbandonConfirm", true, false) != null or String(shell.get("_screen")) != "run_board":
+		push_error("APP_SHELL_FOCUS_TEST FAIL: PLAY enters the run board without abandoning the active run or asking to replace it")
 		quit(1)
 		return
 	app.active_run = null
@@ -342,6 +304,12 @@ func _run_test() -> void:
 	focus_owner = root.get_viewport().gui_get_focus_owner()
 	if focus_owner == null or focus_owner.get("text") != "PLAY" or (focus_owner as Button).disabled or (focus_owner.get_node((focus_owner as Button).focus_neighbor_bottom) as Button).text != "QUICK RACE":
 		push_error("APP_SHELL_FOCUS_TEST FAIL: read-only title keeps run PLAY focused while skipping unavailable championship in row navigation")
+		quit(1)
+		return
+	(focus_owner as Button).pressed.emit()
+	await process_frame
+	if app.run_calls != ["start_new_run"] or String(shell.get("_screen")) != "run_board":
+		push_error("APP_SHELL_FOCUS_TEST FAIL: with no active run PLAY starts a fresh run on the board")
 		quit(1)
 		return
 	app.save_read_only = false

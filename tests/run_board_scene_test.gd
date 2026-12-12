@@ -329,7 +329,7 @@ func _test_intro(app: Node, shell: CanvasLayer) -> bool:
 	app.call("report_race_result", 1, 1.0, [], false, {})
 	if not _expect(bool(app.call("confirm_new_championship")) and bool((app.call("get_save_data") as Dictionary).get("run_intro_seen", false)), "championship reset preserves the additive intro flag"):
 		return false
-	shell.call("_on_art_action", &"new_run")
+	shell.call("_on_new_run_pressed")
 	await process_frame
 	if not _expect(shell.find_child("RunIntro", true, false) == null, "subsequent NEW RUN never repeats the note"):
 		return false
@@ -337,7 +337,7 @@ func _test_intro(app: Node, shell: CanvasLayer) -> bool:
 	fresh["run_intro_seen"] = false
 	app.set("_save_data", fresh)
 	app.call("update_setting", "reduced_motion", true)
-	shell.call("_on_art_action", &"new_run")
+	shell.call("_on_new_run_pressed")
 	for frame in 4:
 		await process_frame
 	note = shell.find_child("RunIntro", true, false) as Control
@@ -355,7 +355,7 @@ func _test_intro(app: Node, shell: CanvasLayer) -> bool:
 	fresh = (app.call("get_save_data") as Dictionary).duplicate(true)
 	fresh["run_intro_seen"] = false
 	app.set("_save_data", fresh)
-	shell.call("_on_art_action", &"new_run")
+	shell.call("_on_new_run_pressed")
 	for frame in 4:
 		await process_frame
 	board = shell.find_child("RunBoard", true, false) as Control
@@ -373,7 +373,7 @@ func _test_intro(app: Node, shell: CanvasLayer) -> bool:
 	fresh = (app.call("get_save_data") as Dictionary).duplicate(true)
 	fresh["run_intro_seen"] = false
 	app.set("_save_data", fresh)
-	shell.call("_on_art_action", &"your_run")
+	shell.call("_on_art_action", &"new_run")
 	await process_frame
 	return _expect(shell.find_child("RunIntro", true, false) == null and not bool((app.call("get_save_data") as Dictionary).get("run_intro_seen", true)), "resuming skips the board note but preserves unseen driving controls")
 
