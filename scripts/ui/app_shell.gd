@@ -1,6 +1,7 @@
 extends CanvasLayer
 
 const TEXT_FORMAT := preload("res://scripts/ui/text_format.gd")
+const SETTINGS_CONTROLS := preload("res://scripts/ui/settings_controls.gd")
 const CATALOG := preload("res://data/championship/catalog.gd")
 const STAGE_SCRIPT := preload("res://scripts/ui/app_shell_stage.gd")
 const RUN_MAP_VIEW := preload("res://scripts/ui/run_map_view.gd")
@@ -1647,35 +1648,19 @@ func show_settings() -> void:
 	_add_heading("Race your way")
 	_add_difficulty_picker()
 	_add_section("AUDIO", "")
-	_add_slider("Master", float(settings["master_volume"]), "master_volume")
-	_add_slider("Music", float(settings["music_volume"]), "music_volume")
-	_add_slider("SFX", float(settings["sfx_volume"]), "sfx_volume")
-	_add_slider("Engine", float(settings.get("engine_volume", settings["sfx_volume"])), "engine_volume")
-	_add_slider("Tyres", float(settings.get("tyre_volume", settings["sfx_volume"])), "tyre_volume")
+	var update := Callable(_app, "update_setting")
+	SETTINGS_CONTROLS.add_audio(_content, settings, update, {
+		"color": SKIN.CREAM, "label_width": 140.0, "slider_size": Vector2(420, 36),
+		"wrap": TextServer.AUTOWRAP_WORD_SMART,
+	})
 	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	_scroll.mouse_filter = Control.MOUSE_FILTER_STOP
 	_scroll.follow_focus = true
 	_add_section("DISPLAY & COMFORT", "")
-	var fullscreen := CheckButton.new()
-	fullscreen.text = "Fullscreen"
-	fullscreen.button_pressed = bool(settings["fullscreen"])
-	fullscreen.toggled.connect(func(enabled: bool) -> void: _app.call("update_setting", "fullscreen", enabled))
+	var fullscreen := SETTINGS_CONTROLS.add_toggle(_content, settings, SETTINGS_CONTROLS.FULLSCREEN, update)
 	_wire_button_audio(fullscreen)
-	_content.add_child(fullscreen)
-	var shake := CheckButton.new()
-	shake.name = "ReducedCameraShake"
-	shake.text = "Reduced camera shake"
-	shake.button_pressed = bool(settings["reduced_camera_shake"])
-	shake.toggled.connect(func(enabled: bool) -> void: _app.call("update_setting", "reduced_camera_shake", enabled))
-	_wire_button_audio(shake)
-	_content.add_child(shake)
-	var motion := CheckButton.new()
-	motion.name = "ReducedMotion"
-	motion.text = "Reduced motion"
-	motion.button_pressed = bool(settings.get("reduced_motion", false))
-	motion.toggled.connect(func(enabled: bool) -> void: _app.call("update_setting", "reduced_motion", enabled))
-	_wire_button_audio(motion)
-	_content.add_child(motion)
+	for definition: Dictionary in SETTINGS_CONTROLS.COMFORT:
+		_wire_button_audio(SETTINGS_CONTROLS.add_toggle(_content, settings, definition, update))
 	_add_button("BACK", Callable(self, "show_title"))
 	_footer.text = ("SAVE READ-ONLY  ·  " if bool(_app.call("is_save_read_only")) else "") + BACK_HINT
 	_focus_first()
@@ -2247,22 +2232,6 @@ func _register_button_focus(button: Button) -> void:
 		previous.focus_neighbor_bottom = previous.get_path_to(button)
 		button.focus_neighbor_top = button.get_path_to(previous)
 	_button_focus_chain.append(button)
-
-
-func _add_slider(label_text: String, value: float, setting_key: String) -> void:
-	var row := HBoxContainer.new()
-	var label := _label(label_text, 18, SKIN.CREAM, true)
-	label.custom_minimum_size = Vector2(140.0, 0.0)
-	row.add_child(label)
-	var slider := HSlider.new()
-	slider.custom_minimum_size = Vector2(420.0, 36.0)
-	slider.min_value = 0.0
-	slider.max_value = 100.0
-	slider.step = 1.0
-	slider.value = value * 100.0
-	slider.value_changed.connect(func(new_value: float) -> void: _app.call("update_setting", setting_key, new_value / 100.0))
-	row.add_child(slider)
-	_content.add_child(row)
 
 
 ## A sticker card in the content column; returns the column inside it.
