@@ -15,6 +15,7 @@ const DESIGN_SIZE := Vector2(1280, 720)
 const COLUMN_X := 72.0
 const COLUMN_WIDTH := 510.0
 const ROW_GAP := 12
+const NEW_RUN_WIDTH := 164.0
 const TITLE_STAGE := Rect2(640, 28, 600, 640)
 const GARAGE_STAGE := Rect2(48, 254, 438, 244)
 const COLLECTION := Rect2(514, 112, 704, 466)
@@ -52,6 +53,8 @@ var _grid_scroll_queued := false
 var _grid_focus_reveal := ""
 var _grid_last_scroll := 0
 var _grid_sections: Array[Label] = []
+## The button each screen hands focus to when it opens.
+var _entry_focus: Button
 
 
 func _ready() -> void:
@@ -94,12 +97,22 @@ func show_title(has_progress: bool, read_only: bool, vehicle_id: String = "rustb
 	elif read_only:
 		status = "SAVE READ-ONLY · QUICK RACE AVAILABLE"
 	_label(status, Rect2(COLUMN_X + 4, 290, COLUMN_WIDTH, 30), 18, SKIN.CREAM_DIM)
-	var play := _button("PLAY", Rect2(COLUMN_X, 336, COLUMN_WIDTH, 82), &"your_run" if has_run else &"new_run", true)
+	# An active run is resumed by the primary plate; a fresh one sits beside it.
+	var primary_row: Array[Button] = []
+	if has_run:
+		var continue_width := COLUMN_WIDTH - NEW_RUN_WIDTH - ROW_GAP
+		primary_row.append(_button("CONTINUE", Rect2(COLUMN_X, 336, continue_width, 82), &"your_run", true))
+		var new_run := _button("NEW RUN", Rect2(COLUMN_X + continue_width + ROW_GAP, 336, NEW_RUN_WIDTH, 82), &"replace_run")
+		new_run.name = "TitleNewRun"
+		primary_row.append(new_run)
+	else:
+		primary_row.append(_button("PLAY", Rect2(COLUMN_X, 336, COLUMN_WIDTH, 82), &"new_run", true))
+	var play := primary_row[0]
 	var second_actions := [&"championship", &"quick_race", &"quick_strip"]
 	var second_row := _button_row(second_actions, Rect2(COLUMN_X, 436, COLUMN_WIDTH, 54), 16)
 	second_row[0].disabled = read_only and not has_progress
 	var last_row := _button_row([&"options", &"discovery", &"credits", &"quit"], Rect2(COLUMN_X, 504, COLUMN_WIDTH, 48), 16)
-	_wire_rows([[play], second_row, last_row])
+	_wire_rows([primary_row, second_row, last_row])
 	_label("ARROWS / STICK  MOVE   ·   ENTER / A  SELECT", Rect2(COLUMN_X + 4, 646, 640, 26), 14, SKIN.CREAM_DIM)
 	_focus_later(play, _generation)
 
@@ -262,7 +275,7 @@ static func car_tile(id: String, available: bool = true) -> Button:
 		mark.text = String(RUN_UI.SHELF_MARKS.get(String(vehicle["won_from"]), ""))
 		mark.position = Vector2(-4.0, -10.0)
 		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		SKIN.style_tape(mark, SKIN.ORANGE, 11)
+		SKIN.style_tape(mark, SKIN.ORANGE, SKIN.TYPE_CAPTION)
 		button.add_child(mark)
 	return button
 
@@ -560,7 +573,16 @@ func _wire_rows(rows: Array) -> void:
 			button.focus_neighbor_bottom = button.get_path_to(below[mini(index, below.size() - 1)])
 
 
+## Focuses the button the current screen opened on, when it is still usable.
+func focus_entry() -> bool:
+	if is_instance_valid(_entry_focus) and _entry_focus.is_visible_in_tree() and not _entry_focus.disabled:
+		_entry_focus.grab_focus()
+		return true
+	return false
+
+
 func _focus_later(button: Button, generation: int) -> void:
+	_entry_focus = button
 	await get_tree().process_frame
 	if generation == _generation and is_instance_valid(button) and button.is_visible_in_tree() and not button.disabled:
 		button.grab_focus()

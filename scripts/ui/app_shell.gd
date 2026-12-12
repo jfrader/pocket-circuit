@@ -24,8 +24,16 @@ const RULES := preload("res://scripts/race/generated_circuit_rules.gd")
 const GENERATED_CIRCUITS := preload("res://scripts/race/generated_circuit_identity.gd")
 const RUN_SESSION := preload("res://scripts/progression/run_session.gd")
 const NIGHT_TRANSITION := preload("res://scripts/ui/night_transition.gd")
+const CIRCUIT_CARD := preload("res://scripts/ui/circuit_card.gd")
+const RESULTS_TABLE := preload("res://scripts/ui/results_table.gd")
 
 const PAGE_MARGIN := 48
+const STANDINGS_COLUMNS: Array[Dictionary] = [
+	{"title": "EVENT", "width": 0.0},
+	{"title": "ROOM", "width": 96.0},
+	{"title": "FINISH", "width": 64.0},
+	{"title": "PTS", "width": 40.0},
+]
 const PAGE_TOP := 28
 const BACK_HINT := "ESC / B  BACK"
 const STEAM_DROP_MARGIN := 24.0
@@ -52,6 +60,8 @@ var _root: Control
 var _scroll: ScrollContainer
 var _content: VBoxContainer
 var _stage: AppShellStage
+## The right column when a screen shows live controls there instead of art.
+var _aside: VBoxContainer
 var _route: Control
 var _footer: Label
 var _run_backdrop: ColorRect
@@ -82,6 +92,7 @@ var _quick_race_reverse := false
 var _quick_race_length_tier: String = "standard"
 var _quick_identity_heading: Label
 var _quick_identity_summary: Label
+var _quick_card: CIRCUIT_CARD
 var _content_tween: Tween
 var _entrance_generation := 0
 var _save_error_back_action := Callable()
@@ -195,11 +206,21 @@ func show_map(result_summary: Dictionary = {}, requested_act: int = 0) -> void:
 
 
 func show_quick_race(_requested_act: int = 0) -> void:
-	var preserve_route := _screen == "vehicle_select" and _quick_race and not _quick_strip
-	_screen = "quick_race"
+	_show_quick_screen(false)
+
+
+func show_quick_strip(_requested_act: int = 0) -> void:
+	_show_quick_screen(true)
+
+
+## Quick Race and Quick Strip: the controls on the left, the generated route
+## itself on the right. Returning from the garage keeps the route.
+func _show_quick_screen(strip: bool) -> void:
+	var preserve_route := _screen == "vehicle_select" and (_quick_strip if strip else _quick_race and not _quick_strip)
+	_screen = "quick_strip" if strip else "quick_race"
 	_event_id = ""
-	_quick_race = true
-	_quick_strip = false
+	_quick_strip = strip
+	_quick_race = not strip
 	if not preserve_route:
 		_quick_race_reverse = false
 		_roll_quick_race()
@@ -208,13 +229,16 @@ func show_quick_race(_requested_act: int = 0) -> void:
 	_clear_content()
 	_content.add_theme_constant_override("separation", 4)
 	var progress: Dictionary = _app.call("get_save_data")
-	if _quick_race_vehicle_id.is_empty():
+	if strip and _quick_strip_vehicle_id.is_empty():
+		_quick_strip_vehicle_id = _selected_vehicle(progress)
+	elif not strip and _quick_race_vehicle_id.is_empty():
 		_quick_race_vehicle_id = _selected_vehicle(progress)
-	_configure_stage(&"map", _quick_race_vehicle_id, "rae", String(_quick_race_theme))
-	_stage.hide()
-	_add_kicker("QUICK RACE · RESULTS DO NOT SAVE")
+	var vehicle_id := _quick_strip_vehicle_id if strip else _quick_race_vehicle_id
+	_configure_stage(&"map", vehicle_id, "rae", String(_quick_race_theme))
+	var aside := _show_aside()
+	_add_kicker("QUICK STRIP · RESULTS DO NOT SAVE" if strip else "QUICK RACE · RESULTS DO NOT SAVE")
 	var quick_identity: Dictionary = _current_quick_identity()
-	if _app.has_method("prewarm_generated_circuit"):
+	if not strip and _app.has_method("prewarm_generated_circuit"):
 		_app.call("prewarm_generated_circuit", GENERATED_CIRCUITS.apply_to_event(quick_identity))
 	_quick_identity_heading = _label(String(quick_identity.get("display_name", "Build a circuit")), 32, SKIN.CREAM, true)
 	_quick_identity_heading.custom_minimum_size = Vector2(0.0, 44.0)
@@ -229,65 +253,27 @@ func show_quick_race(_requested_act: int = 0) -> void:
 	_quick_identity_summary.custom_minimum_size = Vector2(0.0, 76.0)
 	_content.add_child(_quick_identity_summary)
 	_register_button_focus(_add_difficulty_picker())
-	var play_button := _add_big_play_button(Callable(self, "_start_quick_race"), false)
+	var play_button := _add_big_play_button(Callable(self, "_start_quick_strip" if strip else "_start_quick_race"), false)
 	var seed_controls: Array[Control] = []
 	if OS.is_debug_build():
 		var seed_status := _add_section("DEVELOPER SEED", "SEED %d" % _quick_race_seed)
 		seed_controls = _add_quick_race_seed_controls(seed_status)
-	_add_button("CHANGE CAR · %s" % String(CATALOG.get_vehicle(_quick_race_vehicle_id).get("name", "Rustbug")).to_upper(), Callable(self, "show_vehicle_select").bind("", true))
+	_add_button("CHANGE CAR · %s" % String(CATALOG.get_vehicle(vehicle_id).get("name", "Rustbug")).to_upper(), Callable(self, "show_vehicle_select").bind("", true))
 	_add_button("BACK TO TITLE", Callable(self, "show_title"))
 	_footer.text = "EXHIBITION RESULTS DO NOT SAVE  ·  " + BACK_HINT
 	if not seed_controls.is_empty():
 		_complete_focus_row(seed_controls, play_button)
+	_quick_card = CIRCUIT_CARD.new()
+	aside.add_child(_quick_card)
+	_show_quick_card(quick_identity)
 	_queue_content_entrance()
 	_grab_button_focus_after_layout(play_button, _entrance_generation)
 
 
-func show_quick_strip(_requested_act: int = 0) -> void:
-	var preserve_route := _screen == "vehicle_select" and _quick_strip
-	_screen = "quick_strip"
-	_event_id = ""
-	_quick_strip = true
-	_quick_race = false
-	if not preserve_route:
-		_quick_race_reverse = false
-		_roll_quick_race()
-		_quick_race_length_tier = String(RULES.LENGTH_TIERS[_quick_race_entry_count % RULES.LENGTH_TIERS.size()])
-		_quick_race_entry_count += 1
-	_clear_content()
-	_content.add_theme_constant_override("separation", 4)
-	var progress: Dictionary = _app.call("get_save_data")
-	if _quick_strip_vehicle_id.is_empty():
-		_quick_strip_vehicle_id = _selected_vehicle(progress)
-	_configure_stage(&"map", _quick_strip_vehicle_id, "rae", String(_quick_race_theme))
-	_stage.hide()
-	_add_kicker("QUICK STRIP · RESULTS DO NOT SAVE")
-	var quick_identity: Dictionary = _current_quick_identity()
-	_quick_identity_heading = _label(String(quick_identity.get("display_name", "Build a circuit")), 32, SKIN.CREAM, true)
-	_quick_identity_heading.custom_minimum_size = Vector2(0.0, 44.0)
-	_quick_identity_heading.autowrap_mode = TextServer.AUTOWRAP_OFF
-	_quick_identity_heading.clip_text = true
-	_content.add_child(_quick_identity_heading)
-	_quick_identity_summary = _label(_quick_preview_summary(quick_identity), 13, SKIN.CREAM_DIM)
-	_quick_identity_summary.name = "QuickCircuitSummary"
-	_quick_identity_summary.max_lines_visible = 3
-	_quick_identity_summary.clip_text = true
-	_quick_identity_summary.size.x = _content.custom_minimum_size.x
-	_quick_identity_summary.custom_minimum_size = Vector2(0.0, 76.0)
-	_content.add_child(_quick_identity_summary)
-	_register_button_focus(_add_difficulty_picker())
-	var play_button := _add_big_play_button(Callable(self, "_start_quick_strip"), false)
-	var seed_controls: Array[Control] = []
-	if OS.is_debug_build():
-		var seed_status := _add_section("DEVELOPER SEED", "SEED %d" % _quick_race_seed)
-		seed_controls = _add_quick_race_seed_controls(seed_status)
-	_add_button("CHANGE CAR · %s" % String(CATALOG.get_vehicle(_quick_strip_vehicle_id).get("name", "Rustbug")).to_upper(), Callable(self, "show_vehicle_select").bind("", true))
-	_add_button("BACK TO TITLE", Callable(self, "show_title"))
-	_footer.text = "EXHIBITION RESULTS DO NOT SAVE  ·  " + BACK_HINT
-	if not seed_controls.is_empty():
-		_complete_focus_row(seed_controls, play_button)
-	_queue_content_entrance()
-	_grab_button_focus_after_layout(play_button, _entrance_generation)
+## The quick route's facts now, its drawn route once the preview is ready.
+func _show_quick_card(identity: Dictionary) -> void:
+	_quick_card.show_identity(identity, "", [], _quick_strip_vehicle_id if _quick_strip else _quick_race_vehicle_id)
+	_quick_card.load_route(_app)
 
 
 func show_discovery() -> void:
@@ -295,14 +281,13 @@ func show_discovery() -> void:
 	_event_id = ""
 	_reset_quick_race_state()
 	_clear_content()
-	_configure_stage(&"map", _selected_vehicle(_app.call("get_save_data")), "rae", "office")
 	_discovery_panel = DISCOVERY_PANEL.new() as CircuitDiscoveryPanel
 	_discovery_panel.name = "CircuitDiscoveryPanel"
 	_discovery_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_discovery_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_discovery_panel.back_requested.connect(show_title)
 	_content.add_child(_discovery_panel)
-	_discovery_panel.configure(_app)
+	_discovery_panel.configure(_app, _show_aside(), _current_quick_identity())
 	_footer.text = BACK_HINT
 
 func show_run_board() -> void:
@@ -1560,6 +1545,18 @@ func _render_driver() -> void:
 	_add_kicker("DRIVER")
 	_add_heading("Who's behind the wheel?")
 	_add_spacer(10)
+	var driver := CATALOG.get_driver(player_id)
+	var card := _add_card_block("DriverCard")
+	card.add_child(RUN_UI.label(String(driver.get("name", "")).to_upper(), SKIN.TYPE_HEADING, SKIN.INK, true))
+	var identity := RUN_UI.label(String(driver.get("identity", "")), SKIN.TYPE_BODY, SKIN.INK)
+	identity.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	card.add_child(identity)
+	var records := RUN_UI.facts(_driver_records(progress))
+	records.name = "DriverRecords"
+	card.add_child(records)
+	RUN_BOARD_SCENE.ink_labels(card)
+	RUN_BOARD_SCENE.quiet_captions(card, SKIN.INK_SOFT)
+	_add_spacer(10)
 	_add_button("SHUFFLE LOOK", Callable(self, "_shuffle_driver"))
 	var saved_seed := int(_app.call("get_player_avatar_seed"))
 	if _preview_avatar_seed != saved_seed:
@@ -1568,6 +1565,48 @@ func _render_driver() -> void:
 	var suffix := "PORTRAIT SAVED" if _preview_avatar_seed == saved_seed else "UNSAVED LOOK"
 	_footer.text = ("SAVE READ-ONLY  ·  " if bool(_app.call("is_save_read_only")) else "") + suffix
 	_focus_first()
+
+
+## Series points out of the most the championship pays, as "n / max".
+func _series_score(progress: Dictionary) -> String:
+	var points := 0
+	for act: Dictionary in CATALOG.ACTS:
+		points += CATALOG.act_points(progress, int(act["number"]))
+	return "%d / %d" % [points, CATALOG.EVENTS.size() * CATALOG.score_for_finish(1)]
+
+
+## The player's career as the save records it, for the driver card.
+func _driver_records(progress: Dictionary) -> Array:
+	var best_finish := 0
+	for finish: Variant in (progress.get("best_event_finishes", {}) as Dictionary).values():
+		if int(finish) > 0 and (best_finish == 0 or int(finish) < best_finish):
+			best_finish = int(finish)
+	var medals := 0
+	for record: Dictionary in progress.get("mastery_records", []):
+		if String(record.get("medal", "none")) != "none":
+			medals += 1
+	return [
+		["SERIES POINTS", _series_score(progress)],
+		["EVENTS RACED", "%d / %d" % [(progress.get("completed_events", []) as Array).size(), CATALOG.EVENTS.size()]],
+		["ACTS WON", "%d / %d" % [(progress.get("completed_acts", []) as Array).size(), CATALOG.ACTS.size()]],
+		["BEST FINISH", SKIN.ordinal(best_finish) if best_finish > 0 else "none yet"],
+		["MASTERY MEDALS", str(medals)],
+		["CARS WON", str(_cars_won(progress))],
+		["DRIVES", String(CATALOG.get_vehicle(_selected_vehicle(progress)).get("name", "Rustbug"))],
+	]
+
+
+## Every car the save holds beyond the starter: act prizes, run wins and Steam cars.
+func _cars_won(progress: Dictionary) -> int:
+	var won := {}
+	var unlocked: Array = progress.get("unlocked_vehicles", [])
+	for act: Dictionary in CATALOG.ACTS:
+		if String(act["unlock_vehicle"]) in unlocked:
+			won[String(act["unlock_vehicle"])] = true
+	for key: String in ["garage_cars", "steam_cars"]:
+		for car: Dictionary in progress.get(key, []):
+			won[String(car["id"])] = true
+	return won.size()
 
 
 func _shuffle_driver() -> void:
@@ -1685,13 +1724,34 @@ func show_ending() -> void:
 	_add_kicker("CHAMPIONSHIP COMPLETE")
 	_add_heading("Champion.")
 	_add_copy("Grand Household Circuit complete.", SKIN.YELLOW)
-	var series_points := 0
-	for act: Dictionary in CATALOG.ACTS:
-		series_points += CATALOG.act_points(progress, int(act["number"]))
-	_add_section("FINAL STANDINGS", "%d / %d SERIES POINTS" % [series_points, CATALOG.EVENTS.size() * 10])
+	_add_section("FINAL STANDINGS", _series_score(progress) + " SERIES POINTS")
+	var standings := RESULTS_TABLE.new(STANDINGS_COLUMNS, SKIN.TYPE_LABEL)
+	standings.name = "EndingStandings"
+	_add_card_block("EndingStandingsCard").add_child(standings)
+	var best_finishes: Dictionary = progress.get("best_event_finishes", {})
+	var best_points: Dictionary = progress.get("best_event_points", {})
+	var rows: Array[Dictionary] = []
+	for event: Dictionary in CATALOG.EVENTS:
+		var event_id := String(event["id"])
+		var finish := int(best_finishes.get(event_id, 0))
+		rows.append({"cells": [
+			String(event["name"]),
+			String(event.get("theme", "")).capitalize(),
+			SKIN.ordinal(finish) if finish > 0 else "–",
+			str(int(best_points.get(event_id, 0))),
+		]})
+	standings.fill(rows)
 	_add_section("GARAGE UNLOCK", "FLICKER · DRIFT")
-	_add_button("REPLAY THE CHAMPIONSHIP", Callable(_app, "finish_ending").bind("map"), true)
-	_add_button("RETURN TO TITLE", Callable(_app, "finish_ending").bind("title"))
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", SKIN.SPACE_4)
+	_content.add_child(actions)
+	var replay := _make_button("REPLAY THE CHAMPIONSHIP", Callable(_app, "finish_ending").bind("map"), true)
+	replay.size_flags_stretch_ratio = 1.6
+	var leave := _make_button("RETURN TO TITLE", Callable(_app, "finish_ending").bind("title"))
+	for button: Button in [replay, leave]:
+		actions.add_child(button)
+		_register_button_focus(button)
+	_link_focus_row([replay, leave])
 	_footer.text = "POST-CHAMPIONSHIP REPLAY UNLOCKED"
 	_focus_first()
 
@@ -1710,7 +1770,9 @@ func go_back() -> void:
 		"run_driving_intro":
 			_driving_intro.call("cancel")
 		"title":
-			return
+			var keep := _root.find_child("ActionKeepDriving", true, false) as Button
+			if keep != null:
+				keep.pressed.emit()
 		"map", "settings", "credits", "reset_confirmation", "quick_race", "quick_strip":
 			show_title()
 		"driver":
@@ -1789,6 +1851,14 @@ func _build_base() -> void:
 	_stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_stage.size_flags_stretch_ratio = 1.0
 	body.add_child(_stage)
+	_aside = VBoxContainer.new()
+	_aside.name = "ShellAside"
+	_aside.custom_minimum_size = _stage.custom_minimum_size
+	_aside.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_aside.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_aside.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_aside.hide()
+	body.add_child(_aside)
 	var footer_row := HBoxContainer.new()
 	footer_row.add_theme_constant_override("separation", 16)
 	page.add_child(footer_row)
@@ -1858,6 +1928,17 @@ func _clear_content() -> void:
 	for child: Node in _content.get_children():
 		_content.remove_child(child)
 		child.queue_free()
+	for child: Node in _aside.get_children():
+		_aside.remove_child(child)
+		child.queue_free()
+	_aside.hide()
+
+
+## Swaps the right column's art for the aside and hands it to the screen.
+func _show_aside() -> VBoxContainer:
+	_stage.hide()
+	_aside.show()
+	return _aside
 
 
 func _present_screen_transition() -> void:
@@ -1909,6 +1990,8 @@ func _on_art_action(action: StringName) -> void:
 			_on_new_run_pressed()
 		&"your_run":
 			show_run_board()
+		&"replace_run":
+			_confirm_night_end(get_viewport().gui_get_focus_owner(), _replace_run)
 		&"quick_race":
 			_app.call("open_quick_race")
 		&"quick_strip":
@@ -2186,6 +2269,19 @@ func _add_slider(label_text: String, value: float, setting_key: String) -> void:
 	_content.add_child(row)
 
 
+## A sticker card in the content column; returns the column inside it.
+func _add_card_block(node_name: String) -> VBoxContainer:
+	var card := PanelContainer.new()
+	card.name = node_name
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_theme_stylebox_override("panel", SKIN.card_style(SKIN.SURFACE_CARD, SKIN.SPACE_4))
+	_content.add_child(card)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", SKIN.SPACE_2)
+	card.add_child(column)
+	return column
+
+
 func _add_spacer(height: float) -> void:
 	var spacer := Control.new()
 	spacer.custom_minimum_size = Vector2(0.0, height)
@@ -2311,6 +2407,7 @@ func _reset_quick_race_state() -> void:
 	_quick_strip_vehicle_id = ""
 	_quick_identity_heading = null
 	_quick_identity_summary = null
+	_quick_card = null
 
 
 func _adjust_quick_race_seed(adjustment: int, seed_edit: LineEdit, seed_status: Label) -> void:
@@ -2367,6 +2464,8 @@ func _refresh_quick_identity_labels() -> void:
 		_quick_identity_heading.text = String(identity.get("display_name", "Build a circuit"))
 	if is_instance_valid(_quick_identity_summary):
 		_quick_identity_summary.text = _quick_preview_summary(identity)
+	if is_instance_valid(_quick_card):
+		_show_quick_card(identity)
 
 
 func _quick_preview_summary(identity: Dictionary) -> String:
@@ -2471,7 +2570,20 @@ func _on_save_run_again() -> void:
 
 func _on_abandon_run() -> void:
 	var abandon := _content.find_child("ActionAbandon", true, false) as Button
-	if abandon == null or _root.find_child("AbandonConfirm", true, false) != null:
+	if abandon != null:
+		_confirm_night_end(abandon, _confirm_abandon_run)
+
+
+## Ends the active night and starts the next one, the title's NEW RUN.
+func _replace_run() -> void:
+	_app.call("abandon_run")
+	_on_new_run_pressed()
+
+
+## Asks before the active night ends; declining returns focus to `origin`, or
+## to the screen's entry button when no control held focus (a mouse press).
+func _confirm_night_end(origin: Control, end_night: Callable) -> void:
+	if _root.find_child("AbandonConfirm", true, false) != null:
 		return
 	var strip := CenterContainer.new()
 	strip.name = "AbandonConfirm"
@@ -2501,7 +2613,7 @@ func _on_abandon_run() -> void:
 	content.add_child(actions)
 	var confirm := RUN_UI.action("ABANDON THE NIGHT")
 	confirm.name = "ActionConfirmAbandon"
-	confirm.pressed.connect(_confirm_abandon_run)
+	confirm.pressed.connect(end_night)
 	_wire_button_audio(confirm)
 	actions.add_child(confirm)
 	var keep := RUN_UI.action("KEEP DRIVING", true)
@@ -2509,7 +2621,10 @@ func _on_abandon_run() -> void:
 	keep.pressed.connect(func() -> void:
 		strip.get_parent().remove_child(strip)
 		strip.queue_free()
-		abandon.grab_focus())
+		if is_instance_valid(origin) and origin.is_visible_in_tree():
+			origin.grab_focus()
+		elif not (_art_menu.visible and _art_menu.call("focus_entry")):
+			_grab_first_focus())
 	_wire_button_audio(keep)
 	actions.add_child(keep)
 	for button: Button in [confirm, keep]:

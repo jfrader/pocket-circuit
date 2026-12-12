@@ -122,6 +122,18 @@ func _run_test() -> void:
 			return
 		if not _expect(real_app.call("get_save_data") == progress, "presenting a saved roster must not rewrite progress"):
 			return
+		var stage := real_shell.get("_stage") as Control
+		var podium: Dictionary = stage.call("podium")
+		if not _expect(podium.size() == 3 and podium[2] == stage.get("secondary_driver_id") and not podium[3] in [podium[1], podium[2], ""], "a full roster puts three distinct drivers on the podium"):
+			return
+	var lone_rival: Dictionary = ROSTER.create(123, CATALOG.championship_vehicle_ids(), 3)["opponents"][0]
+	DriverDirectory.install_opponents([lone_rival])
+	var ending_stage := real_shell.get("_stage") as Control
+	ending_stage.set("secondary_driver_id", String(lone_rival["id"]))
+	var pair: Dictionary = ending_stage.call("podium")
+	if not _expect(pair.size() == 2 and not pair.has(3) and pair[2] == String(lone_rival["id"]), "with no third act rival the podium drops its third step"):
+		return
+	real_app.call("_install_active_roster")
 	real_shell.queue_free()
 	await process_frame
 	print("CHAMPIONSHIP_PRESENTATION_TEST PASS visible_actions_720p_800p_selected_car_and_back_flow_generated_rivals")

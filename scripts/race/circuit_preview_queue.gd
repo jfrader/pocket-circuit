@@ -20,6 +20,8 @@ var _worker: Node
 var _active_workers := 0
 var _max_concurrent_workers := 0
 var _job_count := 0
+## Bumped by cancel_all so a job it abandoned cannot land afterwards.
+var _generation := 0
 
 
 func request(identity_value: Dictionary) -> Dictionary:
@@ -68,16 +70,20 @@ func _run_next() -> void:
 		_active_fingerprint = ""
 		call_deferred("_run_next")
 		return
-	_worker = RACE_PREPARATION.new()
-	add_child(_worker)
+	var worker := RACE_PREPARATION.new()
+	_worker = worker
+	add_child(worker)
 	_active_workers += 1
 	_max_concurrent_workers = maxi(_max_concurrent_workers, _active_workers)
 	_job_count += 1
+	var generation := _generation
 	var identity: Dictionary = _active_entry["identity"]
-	var result: Dictionary = await _worker.run_data_job(CIRCUIT_PREVIEW.prepare.bind(identity))
+	var result: Dictionary = await worker.run_data_job(CIRCUIT_PREVIEW.prepare.bind(identity))
+	worker.queue_free()
+	if generation != _generation:
+		return
 	var completed_fingerprint := _active_fingerprint
 	_active_workers -= 1
-	_worker.queue_free()
 	_worker = null
 	if String(result.get("identity_fingerprint", "")) != completed_fingerprint or String(result.get("loaded_fingerprint", "")).length() != 16:
 		result = {}
@@ -89,6 +95,27 @@ func _run_next() -> void:
 	for ticket: PreviewTicket in tickets:
 		ticket.completed.emit(result.duplicate(true))
 	call_deferred("_run_next")
+
+
+## Ends every request now: joins the running job's thread, drops the pending
+## ones and the cache, and resolves each waiting caller with {}.
+func cancel_all() -> void:
+	_generation += 1
+	var tickets: Array = (_active_entry.get("tickets", []) as Array).duplicate()
+	for fingerprint: String in _pending_order:
+		tickets.append_array(_pending[fingerprint]["tickets"])
+	if is_instance_valid(_worker):
+		_worker.call("join")
+	_worker = null
+	_active_workers = 0
+	_pending_order.clear()
+	_pending.clear()
+	_active_entry.clear()
+	_active_fingerprint = ""
+	_cache.clear()
+	_cache_order.clear()
+	for ticket: PreviewTicket in tickets:
+		ticket.completed.emit({})
 
 
 func _complete_dropped(fingerprint: String) -> void:
@@ -110,18 +137,7 @@ func _store_cache(fingerprint: String, preview: Dictionary) -> void:
 
 
 func _exit_tree() -> void:
-	# Deterministic teardown (GURI-1680): drop pending tickets, the cache and the
-	# worker so a quit mid-preview cannot leave state behind.
-	_pending_order.clear()
-	_pending.clear()
-	_active_entry.clear()
-	_active_fingerprint = ""
-	_cache.clear()
-	_cache_order.clear()
-	if is_instance_valid(_worker):
-		_worker.free()
-	_worker = null
-	_active_workers = 0
+	cancel_all()
 
 
 func _touch_cache(fingerprint: String) -> void:

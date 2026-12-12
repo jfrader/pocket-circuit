@@ -11,6 +11,14 @@ const SHAPE_CARD_MAX_HEIGHT := 330.0
 const CONFETTI_SEED := 1278
 const CONFETTI_PIECES := 46
 const ROOM_ICON_RADIUS := 32.0
+## The ending's podium: each place's centre across the stage and step height,
+## first in the middle and tallest.
+const PODIUM_X := {1: 0.5, 2: 0.19, 3: 0.81}
+## Step centres when only two drivers stand on the podium.
+const PODIUM_X_PAIR := {1: 0.655, 2: 0.345}
+const PODIUM_HEIGHT := {1: 0.27, 2: 0.19, 3: 0.12}
+const PODIUM_FLOOR := 0.94
+const PODIUM_STEP_WIDTH := 0.3
 
 var mode: StringName = &"title"
 var vehicle_id := "rustbug"
@@ -94,7 +102,7 @@ static func draw_portrait_card(item: CanvasItem, center: Vector2, width: float, 
 	item.draw_texture_rect(texture, photo, false)
 	item.draw_rect(photo, SKIN.INK, false, 2.0)
 	if captioned:
-		var caption_size := clampi(roundi(width * 0.1), 11, 20)
+		var caption_size := clampi(roundi(width * 0.1), SKIN.TYPE_CAPTION, SKIN.TYPE_SUBHEAD)
 		var caption_y := photo.end.y + (card.end.y - photo.end.y) * 0.5 + caption_size * 0.36
 		SKIN.draw_text(item, Vector2(card.position.x, caption_y), _first_name(id), caption_size, SKIN.INK, width, HORIZONTAL_ALIGNMENT_CENTER)
 	SKIN.draw_tape(item, Vector2(0.0, card.position.y + 2.0), Vector2(width * 0.42, maxf(12.0, width * 0.12)))
@@ -289,13 +297,42 @@ func _draw_cast_stage() -> void:
 		draw_portrait_card(self, center, card_width, String(cast[index]["id"]), (-0.07 if (index % 2 == 0) else 0.06))
 
 
+## Who stands on each podium step: the player first, the final rival second and
+## another act rival third, when the acts name one.
+func podium() -> Dictionary:
+	var runner_up := secondary_driver_id if not secondary_driver_id.is_empty() else "cass"
+	var on_step := {1: driver_id, 2: runner_up}
+	for act: Dictionary in CATALOG.ACTS:
+		var rival := act_rival(int(act["number"]))
+		if not rival in ["", runner_up, driver_id]:
+			on_step[3] = rival
+			break
+	return on_step
+
+
+## The championship podium: the player on the top step with their car and the
+## trophy, and the rest of `podium` beside them.
 func _draw_ending_stage() -> void:
 	_draw_confetti()
-	var champion := secondary_driver_id if not secondary_driver_id.is_empty() else "cass"
-	draw_portrait_card(self, size * Vector2(0.25, 0.23), minf(size.x * 0.26, 140.0), driver_id, -0.08)
-	draw_portrait_card(self, size * Vector2(0.75, 0.23), minf(size.x * 0.26, 140.0), champion, 0.08)
-	_draw_trophy(size * Vector2(0.52, 0.64), minf(size.y / 460.0, 1.5))
-	draw_car(self, size * Vector2(0.16, 0.8), minf(size.y * 0.18, 110.0), vehicle_id, -0.35)
+	var on_step := podium()
+	var step_x: Dictionary = PODIUM_X if on_step.has(3) else PODIUM_X_PAIR
+	var step_width := size.x * PODIUM_STEP_WIDTH
+	var card_width := minf(step_width * 0.78, 132.0)
+	var floor_y := size.y * PODIUM_FLOOR
+	var winner_top := 0.0
+	for place: int in [2, 3, 1]:
+		if not on_step.has(place):
+			continue
+		var height := size.y * float(PODIUM_HEIGHT[place])
+		var step := Rect2(size.x * float(step_x[place]) - step_width * 0.5, floor_y - height, step_width, height)
+		SKIN.draw_plate(self, step, SKIN.YELLOW if place == 1 else SKIN.CREAM)
+		SKIN.draw_text(self, Vector2(step.position.x, step.position.y + SKIN.TYPE_TITLE + SKIN.SPACE_3), str(place), SKIN.TYPE_TITLE, SKIN.INK, step.size.x, HORIZONTAL_ALIGNMENT_CENTER)
+		var card_center := Vector2(step.get_center().x, step.position.y - card_width * CARD_ASPECT * 0.5 - SKIN.SPACE_2)
+		draw_portrait_card(self, card_center, card_width, String(on_step[place]), 0.0 if place == 1 else (-0.06 if place == 2 else 0.06))
+		if place == 1:
+			winner_top = card_center.y - card_width * CARD_ASPECT * 0.5
+			draw_car(self, Vector2(step.get_center().x, step.end.y - step.size.y * 0.32), minf(step.size.y * 0.42, 72.0), vehicle_id, PI * 0.5)
+	_draw_trophy(Vector2(size.x * float(step_x[1]), winner_top * 0.5), minf(winner_top / 150.0, 1.1))
 
 
 func _draw_mug(center: Vector2) -> void:
@@ -399,8 +436,6 @@ func _draw_wrench(center: Vector2, scale_factor: float) -> void:
 
 func _draw_trophy(center: Vector2, scale_factor: float) -> void:
 	draw_set_transform(center, 0.0, Vector2.ONE * scale_factor)
-	SKIN.draw_plate(self, Rect2(-62.0, 64.0, 124.0, 44.0), SKIN.WOOD)
-	SKIN.draw_text(self, Vector2(-62.0, 96.0), "1", 26, SKIN.YELLOW, 124.0, HORIZONTAL_ALIGNMENT_CENTER)
 	var cup := PackedVector2Array([Vector2(-44, -62), Vector2(44, -62), Vector2(32, 4), Vector2(12, 24), Vector2(-12, 24), Vector2(-32, 4)])
 	for pass_index in 2:
 		var grow := SKIN.LINE if pass_index == 0 else 0.0
