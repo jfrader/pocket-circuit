@@ -270,11 +270,25 @@ func _run_test() -> void:
 	continue_action.disabled = false
 	race.call("_update_results", [])
 	result_copy = "\n".join(_card_lines(race)).to_upper()
-	if not _expect(result_copy.contains("NOT SAVED") and not result_copy.contains("CONTINUE"), "unsaved results retain save status without duplicating the continue button"):
+	if not _expect(result_copy.contains("RESULT PENDING") and not result_copy.contains("NOT SAVED") and not result_copy.contains("CONTINUE"), "an unsaved run outcome is pending, never a final unsaved result"):
 		return
 	var copy_run: RunSession = app.call("start_run", 51515) as RunSession
 	app.call("start_run_race", copy_run.current_node_id)
-	var scripted_results: Array = [{"vehicle": race.get("_player_vehicle"), "position": 1, "time": 42.0, "dnf": false}]
+	var scripted_results: Array = [{"vehicle": race.get("_player_vehicle"), "position": 1, "time": 42.0, "dnf": false,
+		"driver_name": "Player", "vehicle_name": "Car", "finished": true}]
+	race.set("_session", app.get("current_race_session"))
+	app.set("_save_store", ReceiptFailingSaveStore.new(path))
+	race.call("_attempt_result_commit", scripted_results)
+	var blocked_view: Dictionary = race.call("_results_view", scripted_results)
+	if not _expect(not blocked_view["won"] and blocked_view["rows"].is_empty() and blocked_view["status"] == "RETRY SAVE" and not continue_action.visible and continue_action.disabled, "initial receipt failure blocks victory, standings and Continue"):
+		return
+	race.call("request_return")
+	if not _expect(not bool(race.get("_left_results")), "pending outcome cannot return around the save gate"):
+		return
+	app.set("_save_store", live_store)
+	race.call("_attempt_result_commit", scripted_results)
+	if not _expect(continue_action.visible and not continue_action.disabled and String(race.get("_save_error")).is_empty(), "explicit retry unlocks results only after saving"):
+		return
 	if not _expect(bool(race.call("_report_result_to_app", scripted_results)), "the results presenter commits a scripted win"):
 		return
 	race.call("_update_results", [])

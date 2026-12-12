@@ -1218,8 +1218,8 @@ func _on_results_ready(results: Array) -> void:
 	_results_finalized = true
 	_pause_overlay.enabled = false
 	_race_hud.visible = false
-	_present_results_panel()
 	_attempt_result_commit(results)
+	_present_results_panel()
 
 
 func _present_results_panel() -> void:
@@ -1237,6 +1237,17 @@ func _update_results(results: Array) -> void:
 ## What the results card shows for `results`: the player's place, the field,
 ## the night's consequences or mastery record, and whether it is saved.
 func _results_view(results: Array) -> Dictionary:
+	if String(_session.get("mode", "")) == "run" and not _save_error.is_empty():
+		return {
+			"headline": "",
+			"won": false,
+			"title": "RESULT PENDING",
+			"explanation": "COULD NOT SAVE RACE",
+			"rows": [],
+			"notes": [],
+			"status": "RETRY SAVE",
+			"unsaved": true,
+		}
 	var place := ""
 	var won := false
 	var rows: Array[Dictionary] = []
@@ -1338,7 +1349,7 @@ func restart_race() -> void:
 
 
 func request_return() -> void:
-	if _wear_out_active:
+	if _wear_out_active or (String(_session.get("mode", "")) == "run" and not _save_error.is_empty()):
 		return
 	_left_results = true
 	_set_paused(false)
@@ -1788,6 +1799,7 @@ func _attempt_result_commit(results: Array) -> void:
 	_retry_button.visible = not committed or app == null or not app.has_method("can_retry_race") or bool(app.call("can_retry_race"))
 	_retry_button.disabled = not _retry_button.visible
 	_continue_button.disabled = not committed and not mastery_mode
+	_continue_button.visible = committed or String(_session.get("mode", "")) != "run"
 	_retry_button.text = "RETRY" if committed else "RETRY SAVE"
 	var mastery_available := committed and app and app.has_method("can_start_mastery_rematch") and bool(app.call("can_start_mastery_rematch"))
 	_mastery_button.visible = mastery_available
