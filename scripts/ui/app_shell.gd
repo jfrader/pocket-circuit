@@ -1,5 +1,8 @@
 extends CanvasLayer
 
+const TEXT_FORMAT := preload("res://scripts/ui/text_format.gd")
+const SETTINGS_CONTROLS := preload("res://scripts/ui/settings_controls.gd")
+const RUN_STOP_CONFIRMATION := preload("res://scripts/ui/run_stop_confirmation.gd")
 const CATALOG := preload("res://data/championship/catalog.gd")
 const STAGE_SCRIPT := preload("res://scripts/ui/app_shell_stage.gd")
 const RUN_MAP_VIEW := preload("res://scripts/ui/run_map_view.gd")
@@ -1029,6 +1032,7 @@ func show_run_bench() -> void:
 	scene.car_wear = sess.run_state.get_car_wear(sess.current_car_id)
 	scene.held_parts = sess.parts_held.duplicate(true)
 	scene.reduced_motion = _reduced_motion_enabled()
+	_wire_stop_actions(scene, "run_bench")
 	scene.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_run_backdrop.add_child(scene)
 	var frame := _run_stop_frame(sess, _run_kicker(sess), String(RUN_UI.TYPES["bench"]["name"]), String(RUN_UI.TYPES["bench"]["copy"]), RUN_BENCH_SCENE.SIDE_X)
@@ -1055,12 +1059,12 @@ func show_run_bench() -> void:
 	RUN_BOARD_SCENE.ink_labels(card[0])
 	side.add_child(card[0])
 	var car_clean := sess.run_state.get_car_wear(sess.current_car_id) == RunState.WEAR_LEVELS[0]
-	var repair := _run_footer_action(footer, "REPAIR", Callable(self, "_on_bench_repair_pressed"), true, used or car_clean, "BenchRepair")
+	var repair := _run_footer_action(footer, "REPAIR", func() -> void: scene.repair(footer.get_node("BenchRepair") as Button), true, used or car_clean, "BenchRepair")
 	for index: int in sess.parts_held.size():
 		var part: Dictionary = sess.parts_held[index]
 		var fit := RUN_UI.part_button(part, "FIT %s" % RunParts.part_name(part).to_upper(), used)
 		RUN_BENCH_SCENE.dress_part(fit, part)
-		_add_run_button(card[1], fit, Callable(self, "_on_bench_fit_pressed").bind(index), "BenchFit_%d" % index)
+		_add_run_button(card[1], fit, scene.fit.bind(index, fit), "BenchFit_%d" % index)
 	var back := _run_footer_back(footer)
 	if not sess.boot_cars.is_empty():
 		_run_footer_action(footer, "BANK THE HAUL", Callable(self, "_on_bench_bank_pressed"), false, used, "BenchBankHaul")
@@ -1112,6 +1116,7 @@ func show_run_parts_van() -> void:
 	scene.name = "RunVanScene"
 	scene.act = sess.current_map.act
 	scene.reduced_motion = _reduced_motion_enabled()
+	_wire_stop_actions(scene, "run_parts_van")
 	scene.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_run_backdrop.add_child(scene)
 	var frame := _run_stop_frame(sess, _run_kicker(sess), String(RUN_UI.TYPES["parts_van"]["name"]), String(RUN_UI.TYPES["parts_van"]["copy"]), RUN_VAN_SCENE.SIDE_X)
@@ -1136,7 +1141,7 @@ func show_run_parts_van() -> void:
 		var cost := RunParts.cost(part)
 		var buy := RUN_UI.part_button(part, "%s · %d POINTS" % [RunParts.part_name(part).to_upper(), cost], bought or sess.run_points < cost)
 		scene.register_pack(buy, part)
-		_add_run_button(card[1], buy, Callable(self, "_on_van_buy_pressed").bind(String(part["part"])), "VanBuy_" + String(part["part"]))
+		_add_run_button(card[1], buy, scene.buy.bind(String(part["part"]), buy), "VanBuy_" + String(part["part"]))
 	for offer: Dictionary in sess.van_offer_consumables():
 		var item := String(offer["item"])
 		_run_footer_action(footer, "%s · %d POINTS" % [item.to_upper(), int(offer["price"])], Callable(self, "_on_van_consumable_pressed").bind(item), false, sess.run_points < int(offer["price"]), "VanBuy_" + item)
@@ -1235,18 +1240,17 @@ func show_run_errand() -> void:
 	_grab_button_focus_after_layout(_button_focus_chain[0], _entrance_generation)
 
 
-func _on_bench_repair_pressed() -> void:
-	_play_ui_confirm()
-	var sess_var: Variant = _app.call("current_run_session")
-	var sess: RunSession = sess_var as RunSession
-	if sess == null:
-		return
-	var old_wear := sess.run_state.get_car_wear(sess.current_car_id)
-	if not bool(_app.call("run_bench_repair", sess.current_car_id)):
-		return
-	var new_wear := sess.run_state.get_car_wear(sess.current_car_id)
-	if await _finish_bench_confirmation(&"repair", "BenchRepair") and is_instance_valid(_run_stop_card):
-		_add_run_acknowledgement("BenchRepairAcknowledgement", "REPAIRED - %s -> %s" % [old_wear.to_upper(), new_wear.to_upper()])
+func _wire_stop_actions(scene: RUN_STOP_CONFIRMATION, screen: String) -> void:
+	scene.action_store = _app
+	scene.action_root = _content
+	scene.play_confirm = Callable(self, "_play_ui_confirm")
+	var generation := _entrance_generation
+	scene.confirmed.connect(func(acknowledgement: Dictionary) -> void:
+		if generation != _entrance_generation or _screen != screen:
+			return
+		show_run_board()
+		if not acknowledgement.is_empty() and is_instance_valid(_run_stop_card):
+			_add_run_acknowledgement(String(acknowledgement["name"]), String(acknowledgement["text"])))
 
 
 ## What a finished stop did, as a tape heading the board's stop card until the
@@ -1277,53 +1281,9 @@ func _on_van_ransom_pressed(vehicle_id: String) -> void:
 		show_run_board()
 
 
-func _on_bench_fit_pressed(held_index: int) -> void:
-	_play_ui_confirm()
-	var scene := _run_backdrop.get_node_or_null("RunBenchScene") as RUN_BENCH_SCENE
-	var part_id := String(scene.held_parts[held_index]["part"]) if scene != null and held_index >= 0 and held_index < scene.held_parts.size() else ""
-	_app.call("run_bench_fit", held_index)
-	_finish_bench_confirmation(&"fit", "BenchFit_%d" % held_index, part_id)
-
-
-func _finish_bench_confirmation(kind: StringName, button_name: String, part_id: String = "") -> bool:
-	var generation := _entrance_generation
-	var scene := _run_backdrop.get_node_or_null("RunBenchScene") as RUN_BENCH_SCENE
-	var button := _content.find_child(button_name, true, false) as Button
-	if scene != null and button != null:
-		for action: Node in _content.find_children("Bench*", "Button", true, false):
-			(action as Button).disabled = true
-		var duration := scene.confirm(button, kind, part_id)
-		if duration > 0.0:
-			await get_tree().create_timer(duration).timeout
-	if generation == _entrance_generation and _screen == "run_bench":
-		show_run_board()
-		return true
-	return false
-
-
-func _on_van_buy_pressed(part_id: String) -> void:
-	_play_ui_confirm()
-	_app.call("run_buy_part", part_id)
-	_finish_van_confirmation(part_id)
-
-
 func _on_van_consumable_pressed(item: String) -> void:
 	_play_ui_confirm()
 	if bool(_app.call("run_buy_" + item)):
-		show_run_board()
-
-
-func _finish_van_confirmation(part_id: String) -> void:
-	var generation := _entrance_generation
-	var scene := _run_backdrop.get_node_or_null("RunVanScene") as RUN_VAN_SCENE
-	var button := _content.find_child("VanBuy_" + part_id, true, false) as Button
-	if scene != null and button != null:
-		for action: Node in _content.find_children("VanBuy_*", "Button", true, false):
-			(action as Button).disabled = true
-		var duration := scene.confirm(button)
-		if duration > 0.0:
-			await get_tree().create_timer(duration).timeout
-	if generation == _entrance_generation and _screen == "run_parts_van":
 		show_run_board()
 
 
@@ -1465,7 +1425,7 @@ func refresh_mastery_calibration(event_id: String) -> void:
 
 func _completed_event_status(event_id: String, finish: int, points: int) -> String:
 	var state: Dictionary = _app.call("get_mastery_state", event_id)
-	var championship_result := "%s · %d PTS" % [SKIN.ordinal(finish), points]
+	var championship_result := "%s · %d PTS" % [TEXT_FORMAT.ordinal(finish), points]
 	if bool(state.get("calibrating", false)):
 		return "%s · MASTERY CALIBRATING" % championship_result
 	if bool(state.get("calibration_failed", false)):
@@ -1589,7 +1549,7 @@ func _driver_records(progress: Dictionary) -> Array:
 		["SERIES POINTS", _series_score(progress)],
 		["EVENTS RACED", "%d / %d" % [(progress.get("completed_events", []) as Array).size(), CATALOG.EVENTS.size()]],
 		["ACTS WON", "%d / %d" % [(progress.get("completed_acts", []) as Array).size(), CATALOG.ACTS.size()]],
-		["BEST FINISH", SKIN.ordinal(best_finish) if best_finish > 0 else "none yet"],
+		["BEST FINISH", TEXT_FORMAT.ordinal(best_finish) if best_finish > 0 else "none yet"],
 		["MASTERY MEDALS", str(medals)],
 		["CARS WON", str(_cars_won(progress))],
 		["DRIVES", String(CATALOG.get_vehicle(_selected_vehicle(progress)).get("name", "Rustbug"))],
@@ -1646,35 +1606,19 @@ func show_settings() -> void:
 	_add_heading("Race your way")
 	_add_difficulty_picker()
 	_add_section("AUDIO", "")
-	_add_slider("Master", float(settings["master_volume"]), "master_volume")
-	_add_slider("Music", float(settings["music_volume"]), "music_volume")
-	_add_slider("SFX", float(settings["sfx_volume"]), "sfx_volume")
-	_add_slider("Engine", float(settings.get("engine_volume", settings["sfx_volume"])), "engine_volume")
-	_add_slider("Tyres", float(settings.get("tyre_volume", settings["sfx_volume"])), "tyre_volume")
+	var update := Callable(_app, "update_setting")
+	SETTINGS_CONTROLS.add_audio(_content, settings, update, {
+		"color": SKIN.CREAM, "label_width": 140.0, "slider_size": Vector2(420, 36),
+		"wrap": TextServer.AUTOWRAP_WORD_SMART,
+	})
 	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	_scroll.mouse_filter = Control.MOUSE_FILTER_STOP
 	_scroll.follow_focus = true
 	_add_section("DISPLAY & COMFORT", "")
-	var fullscreen := CheckButton.new()
-	fullscreen.text = "Fullscreen"
-	fullscreen.button_pressed = bool(settings["fullscreen"])
-	fullscreen.toggled.connect(func(enabled: bool) -> void: _app.call("update_setting", "fullscreen", enabled))
+	var fullscreen := SETTINGS_CONTROLS.add_toggle(_content, settings, SETTINGS_CONTROLS.FULLSCREEN, update)
 	_wire_button_audio(fullscreen)
-	_content.add_child(fullscreen)
-	var shake := CheckButton.new()
-	shake.name = "ReducedCameraShake"
-	shake.text = "Reduced camera shake"
-	shake.button_pressed = bool(settings["reduced_camera_shake"])
-	shake.toggled.connect(func(enabled: bool) -> void: _app.call("update_setting", "reduced_camera_shake", enabled))
-	_wire_button_audio(shake)
-	_content.add_child(shake)
-	var motion := CheckButton.new()
-	motion.name = "ReducedMotion"
-	motion.text = "Reduced motion"
-	motion.button_pressed = bool(settings.get("reduced_motion", false))
-	motion.toggled.connect(func(enabled: bool) -> void: _app.call("update_setting", "reduced_motion", enabled))
-	_wire_button_audio(motion)
-	_content.add_child(motion)
+	for definition: Dictionary in SETTINGS_CONTROLS.COMFORT:
+		_wire_button_audio(SETTINGS_CONTROLS.add_toggle(_content, settings, definition, update))
 	_add_button("BACK", Callable(self, "show_title"))
 	_footer.text = ("SAVE READ-ONLY  ·  " if bool(_app.call("is_save_read_only")) else "") + BACK_HINT
 	_focus_first()
@@ -1737,7 +1681,7 @@ func show_ending() -> void:
 		rows.append({"cells": [
 			String(event["name"]),
 			String(event.get("theme", "")).capitalize(),
-			SKIN.ordinal(finish) if finish > 0 else "–",
+			TEXT_FORMAT.ordinal(finish) if finish > 0 else "–",
 			str(int(best_points.get(event_id, 0))),
 		]})
 	standings.fill(rows)
@@ -2246,22 +2190,6 @@ func _register_button_focus(button: Button) -> void:
 		previous.focus_neighbor_bottom = previous.get_path_to(button)
 		button.focus_neighbor_top = button.get_path_to(previous)
 	_button_focus_chain.append(button)
-
-
-func _add_slider(label_text: String, value: float, setting_key: String) -> void:
-	var row := HBoxContainer.new()
-	var label := _label(label_text, 18, SKIN.CREAM, true)
-	label.custom_minimum_size = Vector2(140.0, 0.0)
-	row.add_child(label)
-	var slider := HSlider.new()
-	slider.custom_minimum_size = Vector2(420.0, 36.0)
-	slider.min_value = 0.0
-	slider.max_value = 100.0
-	slider.step = 1.0
-	slider.value = value * 100.0
-	slider.value_changed.connect(func(new_value: float) -> void: _app.call("update_setting", setting_key, new_value / 100.0))
-	row.add_child(slider)
-	_content.add_child(row)
 
 
 ## A sticker card in the content column; returns the column inside it.

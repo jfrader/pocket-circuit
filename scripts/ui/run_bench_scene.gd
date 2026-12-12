@@ -1,4 +1,4 @@
-extends Control
+extends "res://scripts/ui/run_stop_confirmation.gd"
 
 const TABLETOP := preload("res://scripts/ui/run_board_scene.gd")
 const PART_PROP := preload("res://scripts/ui/run_bench_part.gd")
@@ -122,6 +122,32 @@ func _draw_mat() -> void:
 	_mat.draw_set_transform(Vector2.ZERO)
 	_mat.draw_set_transform(Vector2(477, 424) * size / REFERENCE_SIZE, -1.05, size / REFERENCE_SIZE)
 	MATERIALS.shadow(_mat, Rect2(-120, -40, 240, 80), false, 0.3)
+
+
+func fit(held_index: int, button: Button) -> void:
+	if confirmation_pending:
+		return
+	play_confirm.call()
+	var part_id := String(held_parts[held_index]["part"]) if held_index >= 0 and held_index < held_parts.size() else ""
+	action_store.call("run_bench_fit", held_index)
+	finish_confirmation(button, "Bench*", Callable(self, "confirm").bind(button, &"fit", part_id))
+
+
+func repair(button: Button) -> void:
+	if confirmation_pending:
+		return
+	play_confirm.call()
+	var session := action_store.call("current_run_session") as RunSession
+	if session == null:
+		return
+	var old_wear := session.run_state.get_car_wear(session.current_car_id)
+	if not bool(action_store.call("run_bench_repair", session.current_car_id)):
+		return
+	var new_wear := session.run_state.get_car_wear(session.current_car_id)
+	finish_confirmation(button, "Bench*", Callable(self, "confirm").bind(button, &"repair"), {
+		"name": "BenchRepairAcknowledgement",
+		"text": "REPAIRED - %s -> %s" % [old_wear.to_upper(), new_wear.to_upper()],
+	})
 
 
 func confirm(button: Button, kind: StringName, part_id: String = "") -> float:

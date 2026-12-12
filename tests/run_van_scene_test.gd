@@ -63,7 +63,16 @@ func _run() -> void:
 		button.pressed.emit()
 		if not _expect(session.parts_held == [selected] and session.run_points == 30 - RunParts.cost(selected) and session.resolved_nodes.has(session.current_node_id), "sale applies and debits immediately before confirmation"):
 			return
+		for action: Node in shell.get("_content").find_children("VanBuy_*", "Button", true, false):
+			if not _expect((action as Button).disabled, "confirmation disables every van purchase before animating"):
+				return
+		var after_purchase := session.run_points
+		button.pressed.emit()
+		if not _expect(session.parts_held == [selected] and session.run_points == after_purchase and shell.get("_screen") == "run_parts_van", "pending confirmation neither purchases twice nor navigates early"):
+			return
 		await create_timer(0.06).timeout
+		if not _expect(shell.get("_screen") == "run_parts_van", "van waits for its confirmation animation"):
+			return
 		if reduced:
 			if not _expect(scene.get("confirmation_state") == &"crossfade" and button.scale == Vector2.ONE and button.position == resting_position and is_zero_approx(button.rotation) and is_zero_approx(float(scene.get("stamp_depth"))), "reduced motion fades without stamping or swinging"):
 				return
@@ -85,7 +94,7 @@ func _run() -> void:
 		for part_id: String in part_ids:
 			if not _expect((shell.find_child("VanBuy_" + part_id, true, false) as Button).disabled, "used van disables every sale"):
 				return
-	print("RUN_VAN_SCENE_TEST PASS door=open blisters=3 stock=preserved buy=stamp+swing reduced_motion=fade_only")
+	print("RUN_VAN_SCENE_TEST PASS door=open blisters=3 stock=preserved buy=stamp+swing reduced_motion=fade_only confirmation=disable_wait_return duplicate=ignored")
 	quit(0)
 
 

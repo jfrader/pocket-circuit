@@ -1,5 +1,7 @@
 extends Node2D
 
+const TEXT_FORMAT := preload("res://scripts/ui/text_format.gd")
+const SETTINGS_CONTROLS := preload("res://scripts/ui/settings_controls.gd")
 const NIGHT_TRANSITION := preload("res://scripts/ui/night_transition.gd")
 
 signal return_requested
@@ -1256,7 +1258,7 @@ func _results_view(results: Array) -> Dictionary:
 		var dnf := bool(result.get("dnf", false))
 		var player: bool = result.has("vehicle") and result["vehicle"] == _player_vehicle
 		if player:
-			place = "DNF" if dnf else MENU_SKIN.ordinal(int(result["position"]))
+			place = "DNF" if dnf else TEXT_FORMAT.ordinal(int(result["position"]))
 			won = not dnf and int(result["position"]) == 1
 		rows.append({
 			"position": int(result["position"]),
@@ -1670,28 +1672,16 @@ func _create_pause_overlay() -> void:
 	settings_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	settings_column.add_child(settings_heading)
 	var settings: Dictionary = app.call("get_save_data") if app and app.has_method("get_save_data") else {}
-	_pause_settings_first_control = _add_pause_setting_slider(settings_column, "Master", "master_volume", float(settings.get("master_volume", 1.0)))
-	_add_pause_setting_slider(settings_column, "Music", "music_volume", float(settings.get("music_volume", 0.8)))
-	_add_pause_setting_slider(settings_column, "SFX", "sfx_volume", float(settings.get("sfx_volume", 0.9)))
-	_add_pause_setting_slider(settings_column, "Engine", "engine_volume", float(settings.get("engine_volume", settings.get("sfx_volume", 0.9))))
-	_add_pause_setting_slider(settings_column, "Tyres", "tyre_volume", float(settings.get("tyre_volume", settings.get("sfx_volume", 0.9))))
+	var update := Callable(self, "_update_pause_setting")
+	_pause_settings_first_control = SETTINGS_CONTROLS.add_audio(settings_column, settings, update, {
+		"color": MENU_SKIN.INK, "label_width": 120.0, "slider_size": Vector2(360, 38),
+		"separation": 16, "expand": true, "prefix": "Pause",
+	})[0]
 	var comfort_heading := MENU_SKIN.style_label(Label.new(), 18, MENU_SKIN.INK, true)
 	comfort_heading.text = "COMFORT"
 	settings_column.add_child(comfort_heading)
-	var shake := CheckButton.new()
-	shake.name = "PauseReducedCameraShake"
-	shake.text = "Reduced camera shake"
-	shake.custom_minimum_size = Vector2(0.0, 42.0)
-	shake.button_pressed = bool(settings.get("reduced_camera_shake", false))
-	shake.toggled.connect(func(enabled: bool) -> void: _update_pause_setting("reduced_camera_shake", enabled))
-	settings_column.add_child(shake)
-	var motion := CheckButton.new()
-	motion.name = "PauseReducedMotion"
-	motion.text = "Reduced motion"
-	motion.custom_minimum_size = Vector2(0.0, 42.0)
-	motion.button_pressed = bool(settings.get("reduced_motion", false))
-	motion.toggled.connect(func(enabled: bool) -> void: _update_pause_setting("reduced_motion", enabled))
-	settings_column.add_child(motion)
+	for definition: Dictionary in SETTINGS_CONTROLS.COMFORT:
+		SETTINGS_CONTROLS.add_toggle(settings_column, settings, definition, update, "Pause", 42.0)
 	_pause_settings_status = MENU_SKIN.style_label(Label.new(), 15, MENU_SKIN.INK_SOFT)
 	_pause_settings_status.custom_minimum_size = Vector2(0.0, 42.0)
 	_pause_settings_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1722,27 +1712,6 @@ func _show_pause_settings() -> void:
 	_pause_settings_status.text = ""
 	if is_instance_valid(_pause_settings_first_control):
 		_pause_settings_first_control.grab_focus()
-
-
-func _add_pause_setting_slider(parent: Control, label_text: String, setting_key: String, value: float) -> HSlider:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 16)
-	var label := MENU_SKIN.style_label(Label.new(), 18, MENU_SKIN.INK, true)
-	label.text = label_text
-	label.custom_minimum_size = Vector2(120.0, 0.0)
-	row.add_child(label)
-	var slider := HSlider.new()
-	slider.name = "PauseSetting_%s" % setting_key
-	slider.custom_minimum_size = Vector2(360.0, 38.0)
-	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	slider.min_value = 0.0
-	slider.max_value = 100.0
-	slider.step = 1.0
-	slider.value = value * 100.0
-	slider.value_changed.connect(func(new_value: float) -> void: _update_pause_setting(setting_key, new_value / 100.0))
-	row.add_child(slider)
-	parent.add_child(row)
-	return slider
 
 
 func _update_pause_setting(setting_key: String, value: Variant) -> void:
