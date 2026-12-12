@@ -10,7 +10,7 @@ import tempfile
 
 
 project, godot = sys.argv[1:3]
-points = ("before_receipt", "receipt_temp_validated", "receipt_backup", "receipt_promotion", "receipt_promoted",
+points = ("initial_failure", "before_receipt", "receipt_temp_validated", "receipt_backup", "receipt_promotion", "receipt_promoted",
           "receipt", "mutation", "temp_validated", "backup", "promotion", "promotion_gap", "promoted", "acknowledgement")
 scenarios = sys.argv[3:4] or ("race", "rival", "act_rival", "terminal")
 points = sys.argv[4:5] or points
@@ -31,7 +31,7 @@ def run(mode, root, scenario, point):
     cmd = [godot, "--headless", "--path", project, "--script",
            "res://tests/support/run_outcome_crash_worker.gd", "--",
            mode, str(root), scenario, point]
-    if mode not in ("writer", "replay_writer"):
+    if mode not in ("writer", "replay_writer", "blocked_writer"):
         result = subprocess.run(cmd, env=env, text=True, stdout=subprocess.PIPE,
                                 stderr=subprocess.STDOUT, timeout=180)
         require(result.returncode == 0 and f"CRASH_WORKER PASS {mode}" in result.stdout, result.stdout)
@@ -48,6 +48,10 @@ def run(mode, root, scenario, point):
                 require(chunk, output.decode())
                 output += chunk
             require(b"ERROR:" not in output, output.decode())
+            if mode == "blocked_writer":
+                marker = f"BLOCKED_PRESENTATION PASS {scenario}"
+                require(marker.encode() in output, output.decode())
+                print(marker, flush=True)
             process.send_signal(signal.SIGKILL)
             require(process.wait(timeout=30) == -signal.SIGKILL, "writer was not SIGKILLed")
     finally:
@@ -67,7 +71,7 @@ with tempfile.TemporaryDirectory(prefix="pc-outcome-crash-", dir=os.environ.get(
             root.mkdir()
             for source in fixture.glob("*.json"):
                 shutil.copyfile(source, root / source.name)
-            run("writer", root, scenario, point)
+            run("blocked_writer" if point == "initial_failure" else "writer", root, scenario, point)
             if point in ("receipt", "mutation"):
                 run("blocked_reader", root, scenario, point)
                 run("replay_writer", root, scenario, "replay_promotion")

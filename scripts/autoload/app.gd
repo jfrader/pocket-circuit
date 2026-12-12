@@ -1233,6 +1233,7 @@ func report_race_result(player_position: int, total_time: float, results: Array,
 
 	if mode == "run":
 		var res: Dictionary = current_race_session.get("result", {}) as Dictionary
+		current_race_session["result_save_failed"] = false
 		var pos: int = int(res.get("position", 4))
 		var dnf_flag: bool = bool(res.get("dnf", false))
 		var node_id: String = String(current_race_session.get("run_node_id", ""))
@@ -1263,6 +1264,7 @@ func report_race_result(player_position: int, total_time: float, results: Array,
 		persist_current_run()
 		if not run_save_error.is_empty():
 			current_race_session["save_error"] = run_save_error
+			current_race_session["result_save_failed"] = true
 			return false
 		current_race_session["result_committed"] = true
 		_outcome_barrier("acknowledgement")
@@ -1487,6 +1489,7 @@ func start_run(run_seed: int) -> RunSession:
 			# save never will, so there the new night simply replaces it.
 			return null
 	_ended_run_board = null
+	_run_drop_pending = false
 	_current_run_session = RUN_SESSION.create(run_seed)
 	steam_drops.clear()
 	persist_current_run()
@@ -1525,6 +1528,7 @@ func persist_current_run() -> void:
 ## Abandoning is losing the night: the run ends like any failed run, so the
 ## cars it won still join the garage and the saved run is cleared.
 func abandon_run() -> void:
+	_run_drop_pending = false
 	if _current_run_session != null:
 		_current_run_session.failed = true
 	persist_current_run()
@@ -1838,20 +1842,18 @@ func _commit_run_result(node_id: String, position: int, dnf: bool, field_size: i
 	if _current_run_session == null or node_id.is_empty():
 		last_run_error = "no active run race"
 		return false
+	var outcome: Dictionary
 	if String(_current_run_session.current_node().get("type", "")) == "rival":
-		var duel: Dictionary = _current_run_session.resolve_rival(node_id, position == 1 and not dnf)
-		if duel.has("error"):
-			last_run_error = String(duel["error"])
-			return false
-		if not (duel.get("car", {}) as Dictionary).is_empty():
-			_run_drop_pending = true
+		outcome = _current_run_session.resolve_rival(node_id, position == 1 and not dnf)
 	else:
-		var outcome: Dictionary = _current_run_session.resolve_race(node_id, position, field_size)
-		if outcome.has("error"):
-			last_run_error = String(outcome["error"])
-			return false
-		if dnf or position >= RUN_CRASH_FINISH_POSITION:
+		outcome = _current_run_session.resolve_race(node_id, position, field_size)
+		if not outcome.has("error") and (dnf or position >= RUN_CRASH_FINISH_POSITION):
 			_current_run_session.register_crash(RUN_CRASH_SEVERITY)
+	if outcome.has("error"):
+		last_run_error = String(outcome["error"])
+		return false
+	if not (outcome.get("car", {}) as Dictionary).is_empty():
+		_run_drop_pending = true
 	return true
 
 
@@ -1870,6 +1872,7 @@ func _record_run_outcome(node: String, position: int, dnf: bool, field: int) -> 
 	candidate["pending_outcome"] = OUTCOME_RECEIPT.create(_current_run_session, node, position, dnf, field)
 	if not _save_candidate(candidate):
 		last_run_error = "outcome receipt save failed"
+		current_race_session["result_save_failed"] = true
 		return false
 	_save_data = candidate
 	_outcome_barrier("receipt")

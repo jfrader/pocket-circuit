@@ -13,6 +13,12 @@ const RACE_SCENE_FRAME_LIMIT := 3000
 
 var _failed := false
 
+class FakeSteam extends Node:
+	var requests := 0
+
+	func trigger_car_drop() -> void:
+		requests += 1
+
 class ReceiptFailingSaveStore extends SaveStore:
 	func save_data(_data: Dictionary) -> bool:
 		last_save_error = "Injected receipt save failure"
@@ -197,6 +203,9 @@ func _run_test() -> void:
 	if not _expect(String(duel_event.get("race_format", "")) == "rival_duel" and int(duel_event.get("opponent_count", 0)) == 1 and duel_event.has("generated_circuit_identity"), "a duel stays one on one on its generated circuit"):
 		return
 	var cars_before_duel := duel_run.won_cars().size()
+	var live_steam: Node = app.get("steam")
+	var fake_steam := FakeSteam.new()
+	app.set("steam", fake_steam)
 	app.set("_save_store", FailingSaveStore.new(path))
 	if not _expect(not bool(app.call("report_race_result", 1, 2.0, [], false, {})), "an unsaved rival reward reports failure"):
 		return
@@ -204,28 +213,62 @@ func _run_test() -> void:
 	app.set("_save_store", live_store)
 	if not _expect(bool(app.call("report_race_result", 1, 2.0, [], false, {})) and RunSession.serialize(duel_run) == duel_applied and duel_run.won_cars().size() == cars_before_duel + 1, "retrying a rival reward does not deal another car"):
 		return
+	app.call("report_race_result", 1, 2.0, [], false, {})
+	if not _expect(fake_steam.requests == 1, "optional rival prize requests exactly one drop across retries"):
+		return
 	duel_run = app.call("start_run", 74747) as RunSession
 	if not _expect(RUN_WALK.walk_to(app, duel_run, "act_rival"), "the next run reaches the act rival"):
 		return
 	var next_act := duel_run.current_map.act + 1
+	fake_steam.requests = 0
 	app.call("start_run_race", duel_run.current_node_id)
 	app.set("_save_store", FailingSaveStore.new(path))
 	if not _expect(not bool(app.call("report_race_result", 1, 2.0, [], false, {})), "an unsaved act advance reports failure"):
+		return
+	if not _expect(fake_steam.requests == 0, "act rival prize does not request a drop before commit"):
 		return
 	var advanced := RunSession.serialize(duel_run)
 	app.set("_save_store", live_store)
 	var advance_saved: bool = app.call("report_race_result", 1, 2.0, [], false, {})
 	if not _expect(advance_saved and RunSession.serialize(duel_run) == advanced and duel_run.current_map.act == next_act, "retry saves an advanced act without resolving its opening race"):
 		return
+	app.call("report_race_result", 1, 2.0, [], false, {})
+	if not _expect(fake_steam.requests == 1, "act rival prize requests exactly one drop across retries"):
+		return
 	if not _expect(RUN_WALK.walk_to(app, duel_run, "act_rival"), "the advanced run reaches its next act rival"):
 		return
 	app.call("start_run_race", duel_run.current_node_id)
+	fake_steam.requests = 0
 	app.set("_save_store", FailingSaveStore.new(path))
 	if not _expect(not bool(app.call("report_race_result", 2, 2.0, [], false, {})) and duel_run.is_failed(), "an unsaved terminal result reports failure and retains its ended run"):
 		return
 	app.set("_save_store", live_store)
 	if not _expect(bool(app.call("report_race_result", 2, 2.0, [], false, {})) and app.call("current_run_session") == null, "retry saves the terminal result and releases the active run"):
 		return
+	if not _expect(fake_steam.requests == 0, "non-winning act rival result requests no drop"):
+		return
+	app.set("_run_drop_pending", true)
+	app.call("abandon_run")
+	if not _expect(not bool(app.get("_run_drop_pending")) and fake_steam.requests == 0, "abandoning discards a stale uncommitted drop without dispatch"):
+		return
+	var fresh: RunSession = app.call("start_run", 74747)
+	app.call("start_run_race", fresh.current_node_id)
+	app.call("report_race_result", 1, 2.0, [], false, {})
+	if not _expect(fake_steam.requests == 0, "an ordinary win in the next run cannot dispatch the abandoned prize"):
+		return
+	if not _expect(RUN_WALK.walk_to(app, fresh, "act_rival"), "new run reaches a different car prize"):
+		return
+	fake_steam.requests = 0
+	app.call("start_run_race", fresh.current_node_id)
+	if not _expect(bool(app.call("report_race_result", 1, 2.0, [], false, {})) and fake_steam.requests == 1, "new car win requests only its own drop after abandoning a stale prize"):
+		return
+	app.set("_run_drop_pending", true)
+	app.call("start_run", 74748)
+	if not _expect(not bool(app.get("_run_drop_pending")) and fake_steam.requests == 1, "starting a fresh run clears pending drops without dispatch"):
+		return
+	app.set("steam", live_steam)
+	fake_steam.free()
+	print("RUN_CAR_DROPS PASS optional=1 act_rival=1 non_win=0")
 
 	# A started run race is marked in the save, cannot be restarted or retried,
 	# and quitting it is a did-not-finish that resolves the stop for good.
@@ -261,6 +304,7 @@ func _run_test() -> void:
 	race.call("_set_paused", false)
 	race.set("_results_finalized", true)
 	race.set("_save_error", "Injected display failure")
+	race.set("_result_save_failed", true)
 	var continue_action := race.get("_continue_button") as Button
 	continue_action.disabled = true
 	race.call("_update_results", [])
@@ -270,11 +314,30 @@ func _run_test() -> void:
 	continue_action.disabled = false
 	race.call("_update_results", [])
 	result_copy = "\n".join(_card_lines(race)).to_upper()
-	if not _expect(result_copy.contains("NOT SAVED") and not result_copy.contains("CONTINUE"), "unsaved results retain save status without duplicating the continue button"):
+	if not _expect(result_copy.contains("RESULT PENDING") and not result_copy.contains("NOT SAVED") and not result_copy.contains("CONTINUE"), "an unsaved run outcome is pending, never a final unsaved result"):
 		return
 	var copy_run: RunSession = app.call("start_run", 51515) as RunSession
 	app.call("start_run_race", copy_run.current_node_id)
-	var scripted_results: Array = [{"vehicle": race.get("_player_vehicle"), "position": 1, "time": 42.0, "dnf": false}]
+	var scripted_results: Array = [{"vehicle": race.get("_player_vehicle"), "position": 1, "time": 42.0, "dnf": false,
+		"driver_name": "Player", "vehicle_name": "Car", "finished": true}]
+	race.set("_session", app.get("current_race_session"))
+	app.set("_save_store", ReceiptFailingSaveStore.new(path))
+	race.call("_attempt_result_commit", scripted_results)
+	race.call("_present_results_panel")
+	var blocked_view: Dictionary = race.call("_results_view", scripted_results)
+	if not _expect(not blocked_view["won"] and blocked_view["rows"].is_empty() and blocked_view["status"] == "RETRY SAVE" and not continue_action.visible and continue_action.disabled, "initial receipt failure blocks victory, standings and Continue"):
+		return
+	var retry_action := race.get("_retry_button") as Button
+	var right_target := retry_action.get_node(retry_action.focus_neighbor_right) as Control
+	if not _expect(right_target.is_visible_in_tree(), "blocked retry's right focus target remains visible"):
+		return
+	race.call("request_return")
+	if not _expect(not bool(race.get("_left_results")), "pending outcome cannot return around the save gate"):
+		return
+	app.set("_save_store", live_store)
+	race.call("_attempt_result_commit", scripted_results)
+	if not _expect(continue_action.visible and not continue_action.disabled and String(race.get("_save_error")).is_empty(), "explicit retry unlocks results only after saving"):
+		return
 	if not _expect(bool(race.call("_report_result_to_app", scripted_results)), "the results presenter commits a scripted win"):
 		return
 	race.call("_update_results", [])
@@ -286,6 +349,15 @@ func _run_test() -> void:
 		return
 	if not _expect(String(copy_run.get_meta("night_result_consequences", "")) == String(race.get("_night_consequences")), "the board receives the race's exact consequence breakdown"):
 		return
+	var logical_session: Dictionary = app.get("current_race_session")
+	logical_session["result_committed"] = false
+	logical_session.erase("run_result_applied")
+	app.set("_current_run_session", null)
+	race.call("_attempt_result_commit", scripted_results)
+	var logical_view: Dictionary = race.call("_results_view", scripted_results)
+	if not _expect(logical_view["explanation"] == "NO ACTIVE RUN RACE" and logical_view["status"] == "RESULT ERROR" and retry_action.text == "RETRY RESULT" and not bool(race.get("_result_save_failed")), "logic refusal retains its own error instead of save-failure copy"):
+		return
+	app.set("_current_run_session", copy_run)
 	race.queue_free()
 	await process_frame
 	quit_run = app.call("start_run", 52525) as RunSession

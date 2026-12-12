@@ -132,6 +132,8 @@ func _run() -> void:
 		live.call("_on_results_ready", failed_results)
 		if not _expect(String(live.get("wear_out_beat")) == "wreck" and not live.returned, "wear-out cuts control and holds before returning"):
 			return
+		if not _expect(not (live.get("_results_panel") as Control).visible, "results stay hidden when wear-out starts"):
+			return
 		if not _expect((live.get("_player_vehicle") as VehicleController).controls_locked, "wreck control is locked"):
 			return
 		live.call("request_return")
@@ -140,6 +142,8 @@ func _run() -> void:
 		for tick in 1000:
 			if live.returned:
 				break
+			if not _expect(not (live.get("_results_panel") as Control).visible, "results stay hidden throughout every wear-out beat"):
+				return
 			await create_timer(0.01).timeout
 		var expected_beats: Array = ["wreck", "pickup", "passenger", "bench"] if towed else ["wreck", "run_over"]
 		if not _expect(live.returned and beats == expected_beats and String(app.get("_destination")) == "run_board", "only a spent tow gets all four beats, then the board"):

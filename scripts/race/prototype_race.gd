@@ -217,6 +217,7 @@ var _pause_settings_first_control: Control
 var _pause_settings_status: Label
 var _session: Dictionary = {}
 var _save_error := ""
+var _result_save_failed := false
 var _night_consequences := "NIGHT UNCHANGED"
 var _results_finalized: bool = false
 var _player_took_lead := false
@@ -1218,12 +1219,12 @@ func _on_results_ready(results: Array) -> void:
 	_results_finalized = true
 	_pause_overlay.enabled = false
 	_race_hud.visible = false
-	_present_results_panel()
 	_attempt_result_commit(results)
+	_present_results_panel()
 
 
 func _present_results_panel() -> void:
-	if _results_panel.visible:
+	if _wear_out_active or _results_panel.visible:
 		return
 	_results_entrance = NIGHT_TRANSITION.results_entrance(
 		_results_panel, NIGHT_TRANSITION.instant_for(get_node_or_null("/root/App")), _reduced_motion_enabled()
@@ -1237,6 +1238,17 @@ func _update_results(results: Array) -> void:
 ## What the results card shows for `results`: the player's place, the field,
 ## the night's consequences or mastery record, and whether it is saved.
 func _results_view(results: Array) -> Dictionary:
+	if String(_session.get("mode", "")) == "run" and not _save_error.is_empty():
+		return {
+			"headline": "",
+			"won": false,
+			"title": "RESULT PENDING",
+			"explanation": "COULD NOT SAVE RACE" if _result_save_failed else _save_error.to_upper(),
+			"rows": [],
+			"notes": [],
+			"status": "RETRY SAVE" if _result_save_failed else "RESULT ERROR",
+			"unsaved": true,
+		}
 	var place := ""
 	var won := false
 	var rows: Array[Dictionary] = []
@@ -1338,7 +1350,7 @@ func restart_race() -> void:
 
 
 func request_return() -> void:
-	if _wear_out_active:
+	if _wear_out_active or (String(_session.get("mode", "")) == "run" and not _save_error.is_empty()):
 		return
 	_left_results = true
 	_set_paused(false)
@@ -1788,11 +1800,13 @@ func _attempt_result_commit(results: Array) -> void:
 	_retry_button.visible = not committed or app == null or not app.has_method("can_retry_race") or bool(app.call("can_retry_race"))
 	_retry_button.disabled = not _retry_button.visible
 	_continue_button.disabled = not committed and not mastery_mode
-	_retry_button.text = "RETRY" if committed else "RETRY SAVE"
+	_continue_button.visible = committed or String(_session.get("mode", "")) != "run"
+	_retry_button.text = "RETRY" if committed else ("RETRY RESULT" if String(_session.get("mode", "")) == "run" and not _result_save_failed else "RETRY SAVE")
 	var mastery_available := committed and app and app.has_method("can_start_mastery_rematch") and bool(app.call("can_start_mastery_rematch"))
 	_mastery_button.visible = mastery_available
 	_mastery_button.disabled = not mastery_available
-	_retry_button.focus_neighbor_right = _retry_button.get_path_to(_mastery_button if mastery_available else _continue_button)
+	var retry_target: Control = _mastery_button if mastery_available else (_continue_button if _continue_button.visible else _retry_button)
+	_retry_button.focus_neighbor_right = _retry_button.get_path_to(retry_target)
 	_continue_button.focus_neighbor_left = _continue_button.get_path_to(_mastery_button if mastery_available else (_retry_button if _retry_button.visible else _continue_button))
 	if mastery_available:
 		_mastery_button.focus_neighbor_left = _mastery_button.get_path_to(_retry_button)
@@ -1884,6 +1898,7 @@ func _report_result_to_app(results: Array) -> bool:
 	if _is_strip_route():
 		return true
 	_save_error = ""
+	_result_save_failed = false
 	var app := get_node_or_null("/root/App")
 	if app == null or _session.is_empty() or not app.has_method("report_race_result"):
 		return true
@@ -1900,6 +1915,7 @@ func _report_result_to_app(results: Array) -> bool:
 			var already_applied := bool(live.get("run_result_applied", false))
 			var committed := bool(app.call("report_race_result", int(result["position"]), finish_time, results, bool(result.get("dnf", false)), performance))
 			live = app.call("get_current_race_session")
+			_result_save_failed = bool(live.get("result_save_failed", false))
 			if run != null and not already_applied and bool(live.get("run_result_applied", false)):
 				_night_consequences = _night_result_consequences(before, run, live.get("result", {}))
 				run.set_meta("night_result_consequences", _night_consequences)

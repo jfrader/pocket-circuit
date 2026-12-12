@@ -29,6 +29,11 @@ class BlockFinalization extends SaveStore:
 			return false
 		return super(data)
 
+class BlockOutcome extends SaveStore:
+	func save_data(_data: Dictionary) -> bool:
+		last_save_error = "Injected initial receipt failure"
+		return false
+
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -104,6 +109,25 @@ func _run() -> void:
 			_barrier("before_receipt")
 			_check(app.call("report_race_result", 1, 2.0, [], false, {}), "writer commit")
 			_check(false, "writer missed barrier")
+		elif args[0] == "blocked_writer":
+			app.set("current_race_session", _read("race.json"))
+			app.set("_save_store", BlockOutcome.new(store.save_path))
+			var presenter := Node2D.new()
+			root.add_child(presenter)
+			presenter.set_script(load("res://scripts/race/prototype_race.gd"))
+			presenter.set("_session", _read("race.json"))
+			var player := VehicleController.new()
+			presenter.set("_player_vehicle", player)
+			var results := [{"vehicle": player, "position": 1, "time": 2.0, "dnf": false,
+				"driver_name": "Player", "vehicle_name": "Car", "finished": true}]
+			_check(not presenter.call("_report_result_to_app", results), "initial receipt write fails")
+			var view: Dictionary = presenter.call("_results_view", results)
+			_check(not view["won"] and view["rows"].is_empty() and view["title"] == "RESULT PENDING"
+				and view["status"] == "RETRY SAVE", "failed receipt blocks final win and offers retry")
+			_check(store.load_data() == data, "failed receipt leaves only interrupted race on disk")
+			print("BLOCKED_PRESENTATION PASS " + args[2])
+			_barrier(cut)
+			_check(false, "blocked writer missed barrier")
 		elif args[0] == "replay_writer":
 			store.write_barrier = func(point: String) -> void: _barrier("replay_" + point)
 			app.call("_settle_race_in_flight")
@@ -134,7 +158,7 @@ func _run() -> void:
 				app.call("_settle_race_in_flight")
 			var actual := store.load_data()
 			var expected: Dictionary = store.call("_normalize", _read("expected.json"))
-			if cut == "before_receipt":
+			if cut in ["before_receipt", "initial_failure"]:
 				var resolved := RunSession.deserialize(actual["current_run"])
 				if args[2] in ["act_rival", "terminal"]:
 					_check(resolved == null, "unreported act rival is a terminal DNF")
