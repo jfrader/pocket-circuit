@@ -1987,8 +1987,6 @@ func _on_art_action(action: StringName) -> void:
 				show_run_board()
 			else:
 				_on_new_run_pressed()
-		&"your_run":
-			show_run_board()
 		&"quick_race":
 			_app.call("open_quick_race")
 		&"quick_strip":

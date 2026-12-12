@@ -77,7 +77,7 @@ func _run() -> void:
 		return
 	app.call("report_race_result", 1, 1.0, [], false, {})
 	app.set("_save_data", STORE.new().call("_normalize", legacy))
-	shell.call("_on_art_action", &"new_run")
+	shell.call("_on_new_run_pressed")
 	await process_frame
 	session = app.call("current_run_session")
 	shell.call("_go_to_run_stop", session.current_node_id, false)
@@ -88,7 +88,7 @@ func _run() -> void:
 	var fresh: Dictionary = app.call("get_save_data")
 	fresh["run_intro_seen"] = false
 	app.set("_save_data", fresh)
-	shell.call("_on_art_action", &"new_run")
+	shell.call("_on_new_run_pressed")
 	await process_frame
 	session = app.call("current_run_session")
 	shell.call("_go_to_run_stop", session.current_node_id, false)
