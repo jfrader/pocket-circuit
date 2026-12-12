@@ -1987,7 +1987,10 @@ func _on_art_action(action: StringName) -> void:
 		&"championship":
 			_app.call("continue_championship" if _app.call("has_championship_progress") else "request_new_championship")
 		&"new_run":
-			_on_new_run_pressed()
+			if _app.call("current_run_session") != null:
+				show_run_board()
+			else:
+				_on_new_run_pressed()
 		&"your_run":
 			show_run_board()
 		&"quick_race":

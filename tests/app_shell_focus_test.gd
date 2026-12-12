@@ -291,7 +291,7 @@ func _run_test() -> void:
 	var active_run := app.active_run
 	(focus_owner as Button).pressed.emit()
 	await process_frame
-	if app.run_calls != ["start_new_run"] or app.active_run != active_run or shell.find_child("AbandonConfirm", true, false) != null or String(shell.get("_screen")) != "run_board":
+	if not app.run_calls.is_empty() or app.active_run != active_run or shell.find_child("AbandonConfirm", true, false) != null or String(shell.get("_screen")) != "run_board":
 		push_error("APP_SHELL_FOCUS_TEST FAIL: PLAY enters the run board without abandoning the active run or asking to replace it")
 		quit(1)
 		return
