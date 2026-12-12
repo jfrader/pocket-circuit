@@ -64,12 +64,10 @@ func _run() -> void:
 
 
 func _pause_surface() -> Node2D:
-	var race := SettingsRace.new()
+	var race := preload("res://scenes/race/prototype_race.tscn").instantiate()
+	race.set_script(SettingsRace)
 	race.set_process(false)
 	race.set_physics_process(false)
-	var hud := CanvasLayer.new()
-	hud.name = "HUD"
-	race.add_child(hud)
 	root.add_child(race)
 	race.call("_create_pause_overlay")
 	return race
