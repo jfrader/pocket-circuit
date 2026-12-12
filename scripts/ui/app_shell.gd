@@ -1990,8 +1990,6 @@ func _on_art_action(action: StringName) -> void:
 			_on_new_run_pressed()
 		&"your_run":
 			show_run_board()
-		&"replace_run":
-			_confirm_night_end(get_viewport().gui_get_focus_owner(), _replace_run)
 		&"quick_race":
 			_app.call("open_quick_race")
 		&"quick_strip":
@@ -2572,12 +2570,6 @@ func _on_abandon_run() -> void:
 	var abandon := _content.find_child("ActionAbandon", true, false) as Button
 	if abandon != null:
 		_confirm_night_end(abandon, _confirm_abandon_run)
-
-
-## Ends the active night and starts the next one, the title's NEW RUN.
-func _replace_run() -> void:
-	_app.call("abandon_run")
-	_on_new_run_pressed()
 
 
 ## Asks before the active night ends; declining returns focus to `origin`, or
