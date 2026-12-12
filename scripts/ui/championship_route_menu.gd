@@ -91,7 +91,7 @@ func present(stops: Array, focus_id: String, vehicle_id: String, notice: String)
 	back.focus_entered.connect(func() -> void: focus_moved.emit())
 	add_child(back)
 	back.size = RETURN_SIZE
-	back.position = Vector2(BOARD.end.x - RETURN_SIZE.x - 30.0, BOARD.end.y - 8.0)
+	back.position = BOARD.end - RETURN_SIZE - Vector2.ONE * (SKIN.SPACE_4 + SKIN.SHADOW)
 	_wire_focus(back)
 	queue_redraw()
 	var initial := _button_for(focus_id)

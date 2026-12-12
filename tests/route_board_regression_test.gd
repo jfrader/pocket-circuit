@@ -1,6 +1,8 @@
 extends SceneTree
 
 const APP_SHELL_SCRIPT := preload("res://scripts/ui/app_shell.gd")
+const CATALOG := preload("res://data/championship/catalog.gd")
+const MIN_TEXT_CONTRAST := 4.5
 
 
 class TestApp extends Node:
@@ -27,8 +29,17 @@ class TestApp extends Node:
 	func is_save_read_only() -> bool:
 		return false
 
+	func get_save_recovery_message() -> String:
+		return ""
+
 	func has_championship_progress() -> bool:
 		return true
+
+	func current_run_session() -> RunSession:
+		return null
+
+	func quick_race_roster() -> Array[String]:
+		return preload("res://data/championship/catalog.gd").quick_race_vehicle_ids()
 
 	func get_save_data() -> Dictionary:
 		return save_data
@@ -70,6 +81,13 @@ func _run_test() -> void:
 	var mug := shell.find_child("Stop_kitchen_mug_run", true, false) as Button
 	if crumb == null or mug == null or not mug.disabled:
 		push_error("ROUTE_BOARD_REGRESSION_TEST FAIL: a fresh save should render locked stops disabled")
+		quit(1)
+		return
+	var plate := (mug.get_theme_stylebox("disabled") as StyleBoxTexture).modulate_color
+	var ink := mug.get_theme_color("font_disabled_color")
+	var contrast := _contrast(ink, plate)
+	if contrast < MIN_TEXT_CONTRAST or not mug.text.contains(String(CATALOG.get_event("kitchen_mug_run")["unlock"])):
+		push_error("ROUTE_BOARD_REGRESSION_TEST FAIL: a locked stop names its unlock at %.2f:1, under %.1f:1" % [contrast, MIN_TEXT_CONTRAST])
 		quit(1)
 		return
 	var focus_owner := root.get_viewport().gui_get_focus_owner()
@@ -176,6 +194,19 @@ func _run_test() -> void:
 	app.free()
 	print("ROUTE_BOARD_REGRESSION_TEST PASS")
 	quit(0)
+
+
+## WCAG contrast of `ink` composited over an opaque `plate`.
+func _contrast(ink: Color, plate: Color) -> float:
+	var shown := plate.lerp(Color(ink, 1.0), ink.a)
+	var lighter := maxf(_luminance(shown), _luminance(plate))
+	var darker := minf(_luminance(shown), _luminance(plate))
+	return (lighter + 0.05) / (darker + 0.05)
+
+
+func _luminance(color: Color) -> float:
+	var linear := color.srgb_to_linear()
+	return 0.2126 * linear.r + 0.7152 * linear.g + 0.0722 * linear.b
 
 
 func _notice_contains(shell: CanvasLayer, fragment: String) -> bool:

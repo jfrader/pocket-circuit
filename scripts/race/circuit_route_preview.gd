@@ -29,6 +29,7 @@ static func prepare(identity_value: Variant) -> Dictionary:
 		"identity_fingerprint": String(identity["fingerprint"]),
 		"loaded_fingerprint": fingerprint,
 		"points": points,
+		"route_shape": String(identity["route_shape"]),
 		"display_name": String(identity["display_name"]),
 		"summary": String(identity["summary"]),
 		"story_id": String(prepared["spec"].get("story_id", "")),

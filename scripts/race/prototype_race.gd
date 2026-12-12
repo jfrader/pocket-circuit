@@ -1,6 +1,95 @@
 extends Node2D
 
+const TEXT_FORMAT := preload("res://scripts/ui/text_format.gd")
+const SETTINGS_CONTROLS := preload("res://scripts/ui/settings_controls.gd")
+const NIGHT_TRANSITION := preload("res://scripts/ui/night_transition.gd")
+
 signal return_requested
+signal sprint_resolved(outcome: String, data: Dictionary)
+signal wear_out_beat_changed(beat: String)
+
+class DeadlineHUD extends RaceHUD:
+	const NEAR_LIMIT_SECONDS := 30.0
+	const GRACE_WARNING_SECONDS := 3.0
+	var deadline_seconds := INF
+	var finish_grace_countdown := false
+
+	func clock_copy() -> String:
+		if is_inf(deadline_seconds) or finish_grace_countdown:
+			return _format_time(elapsed_seconds)
+		return "%02d:%02d / %02d:%02d" % [int(elapsed_seconds) / 60, int(elapsed_seconds) % 60, int(deadline_seconds) / 60, int(deadline_seconds) % 60]
+
+	func deadline_warning() -> String:
+		var remaining := deadline_seconds - elapsed_seconds
+		var warning_seconds := GRACE_WARNING_SECONDS if finish_grace_countdown else NEAR_LIMIT_SECONDS
+		return "%ds LEFT" % ceili(remaining) if remaining > 0.0 and remaining <= warning_seconds else ""
+
+	func finish_countdown_copy() -> String:
+		if not finish_grace_countdown or is_inf(deadline_seconds):
+			return ""
+		return "FINISH IN %ds" % ceili(maxf(0.0, deadline_seconds - elapsed_seconds))
+
+	func get_layout_rects() -> Dictionary:
+		var rects := super.get_layout_rects()
+		if not is_inf(deadline_seconds) and not finish_grace_countdown:
+			rects["clock"] = Rect2(size.x - 284, 24, 260, 64)
+		return rects
+
+	func _draw_clock(rect: Rect2) -> void:
+		if is_inf(deadline_seconds) or finish_grace_countdown:
+			super._draw_clock(rect)
+			var countdown := finish_countdown_copy()
+			if not countdown.is_empty():
+				var countdown_rect := Rect2(rect.position + Vector2(0, rect.size.y + 6), Vector2(rect.size.x, 32))
+				var near_limit := not deadline_warning().is_empty()
+				SKIN.draw_plate(self, countdown_rect, SKIN.YELLOW if near_limit else SKIN.CREAM)
+				SKIN.draw_text(self, countdown_rect.position + Vector2(12, 23), countdown, 18, SKIN.INK, countdown_rect.size.x - 24, HORIZONTAL_ALIGNMENT_CENTER)
+			return
+		SKIN.draw_plate(self, rect, SKIN.CREAM)
+		_caption(rect.position + Vector2(16, 22), "TIME")
+		SKIN.draw_text(self, rect.position + Vector2(16, 52), clock_copy(), 26, SKIN.INK, rect.size.x - 32 - SKIN.SHADOW, HORIZONTAL_ALIGNMENT_RIGHT)
+		var warning := deadline_warning()
+		if not warning.is_empty():
+			var warning_rect := Rect2(rect.position + Vector2(0, rect.size.y + 6), Vector2(rect.size.x, 32))
+			SKIN.draw_plate(self, warning_rect, SKIN.YELLOW)
+			SKIN.draw_text(self, warning_rect.position + Vector2(12, 23), warning, 18, SKIN.INK, warning_rect.size.x - 24, HORIZONTAL_ALIGNMENT_CENTER)
+
+class TowPickup extends Node2D:
+	var hook_target := Vector2(0, 85)
+	var bench := false
+
+	func _draw() -> void:
+		if bench:
+			draw_rect(Rect2(-110, -28, 220, 56), Color("9b623d"))
+			draw_rect(Rect2(-94, 20, 18, 70), Color("453329"))
+			draw_rect(Rect2(76, 20, 18, 70), Color("453329"))
+			return
+		for x in [-28, 20]:
+			for y in [-39, 22]:
+				draw_rect(Rect2(x, y, 8, 18), Color("171c23"))
+		draw_rect(Rect2(-23, -50, 46, 104), Color("e4a544"))
+		draw_rect(Rect2(-19, -43, 38, 32), Color("e9bd68"))
+		draw_rect(Rect2(-17, -35, 34, 14), Color("294455"))
+		draw_rect(Rect2(-18, 0, 36, 44), Color("79553b"))
+		draw_line(Vector2(0, 14), Vector2(0, 61), Color("313e47"), 6)
+		draw_line(Vector2(0, 61), hook_target, Color("abb7b6"), 3)
+		draw_arc(hook_target, 5, 0, PI, 8, Color("abb7b6"), 3)
+
+
+class PassengerFrame extends Control:
+	func _ready() -> void:
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		resized.connect(queue_redraw)
+
+	func _draw() -> void:
+		var dark := Color("18242b")
+		draw_rect(Rect2(0, 0, size.x, 28), dark)
+		draw_rect(Rect2(0, size.y - 120, size.x, 120), dark)
+		draw_line(Vector2(0, size.y), Vector2(size.x * 0.18, 0), dark, 42)
+		draw_line(Vector2(size.x, size.y), Vector2(size.x * 0.86, 0), dark, 42)
+		draw_arc(Vector2(size.x * 0.24, size.y - 22), 80, PI, TAU, 24, Color("45515a"), 14)
+		draw_rect(Rect2(size.x * 0.62, size.y - 86, size.x * 0.22, 8), Color("bb8c52"))
 
 class RacePauseOverlay extends Control:
 	signal cancel_pressed(requested_pause: bool)
@@ -32,14 +121,15 @@ class RacePauseOverlay extends Control:
 			get_viewport().set_input_as_handled()
 
 
+const PAUSE_RETURN_LABELS := {"discovery": "Return to Discovery", "quick": "Return to Title", "strip": "Return to Title", "chase_sprint": "Return to the Board", "run": "Return to the Board"}
 const RUSTBUG_SCENE := preload("res://scenes/vehicles/rustbug.tscn")
 const AI_CONTROLLER_SCRIPT := preload("res://scripts/vehicle/ai_vehicle_controller.gd")
 const TRACK_VARIANT_SCRIPT := preload("res://scripts/presentation/track_variant_presenter.gd")
 const CATALOG := preload("res://data/championship/catalog.gd")
 const TRACK_BUILDER := preload("res://scripts/race/track_builder_core.gd")
-const RACE_HUD_SCRIPT := preload("res://scripts/ui/race_hud.gd")
 const MENU_BUTTON_SCRIPT := preload("res://scripts/ui/motorsport_button.gd")
 const MENU_SKIN := preload("res://scripts/ui/motorsport_skin.gd")
+const RESULTS_CARD := preload("res://scripts/ui/race_results_card.gd")
 const PREPARATION_SCRIPT := preload("res://scripts/race/race_preparation.gd")
 const GENERATED_CIRCUITS := preload("res://scripts/race/generated_circuit_identity.gd")
 const CIRCUIT_PREVIEW := preload("res://scripts/race/circuit_route_preview.gd")
@@ -47,15 +137,29 @@ const IDENTITIES := preload("res://scripts/presentation/procedural_identity_libr
 const PERSONAL_GHOST_SCRIPT := preload("res://scripts/race/personal_ghost.gd")
 const RACE_MUSIC_PLAN := preload("res://scripts/audio/race_music_plan.gd")
 const STRIP_CONTROLLER := preload("res://scripts/race/strip_controller.gd")
+const CHASE_SPRINT_CONTROLLER := preload("res://scripts/race/chase_sprint_controller.gd")
 const STRIP_MARKER := preload("res://scripts/presentation/strip_destination_marker.gd")
 const STRIP_TRAFFIC := preload("res://scripts/race/strip/strip_traffic.gd")
 const STRIP_START_WARMUP := preload("res://scripts/race/strip/strip_start_warmup.gd")
 const STARTING_GRID_SYNC_FRAMES := 2
+const NITRO_ACTION := &"nitro"
+const NITRO_SPEED_FRACTION := 0.2
+const WEAR_HOLD_SECONDS := 1.2
+const TOW_PICKUP_SECONDS := 1.4
+const TOW_RIDE_SECONDS := 2.6
+const REDUCED_BEAT_SECONDS := 0.25
+const GRID_ROW_SPACING := 120.0
 const COUNTDOWN_STEP_SECONDS := 0.65
-const PAUSE_STRIP_HEIGHT := 12.0
+const GO_CALL := "GO!"
+## The HUD is a readout, not an animation: redrawing its plates and text every
+## rendered frame costs several milliseconds on the main thread. 30 Hz is
+## visually indistinguishable at speed and leaves the frame budget to the race.
+const HUD_REFRESH_SECONDS := 1.0 / 30.0
 ## The victory/defeat outro is a four-bar phrase. Hold the menu phase off it for
 ## roughly that long so the finish reads as an outro rather than a cut.
 const RESULTS_OUTRO_SECONDS := 7.0
+## Strip and sprint outcomes that are wins, so their headline goes on tape.
+const WINNING_OUTCOMES: Array[String] = [STRIP_CONTROLLER.WIN_OUTCOME, CHASE_SPRINT_CONTROLLER.WIN_OUTCOME]
 const FALLBACK_OPPONENTS: Array[String] = ["juniper", "milo", "tess"]
 const GRID_TRANSFORMS: Array[Transform2D] = [
 	Transform2D(PI * 0.5, Vector2(-600.0, 315.0)),
@@ -74,8 +178,10 @@ const RACER_MARKER_COLORS: Array[Color] = [
 	Color("71b7ff"),
 	Color("82d49b"),
 	Color("ca78ff"),
+	Color("ffc271"),
+	Color("ed83a8"),
 ]
-const AI_LANE_OFFSETS: Array[float] = [-42.0, 38.0, 6.0]
+const AI_LANE_OFFSETS: Array[float] = [-42.0, 38.0, 6.0, -22.0, 22.0]
 const TRACK_SCENES: Dictionary = {
 	&"workshop": "res://scenes/tracks/workshop_workbench.tscn",
 	&"office": "res://scenes/tracks/office_desk.tscn",
@@ -93,12 +199,14 @@ var _finished: bool = false
 ## Set when the player leaves the results screen (continue/retry/abandon) so the
 ## queued menu phase cannot fire after the scene has moved on.
 var _left_results := false
-var _countdown_label: Label
-var _race_flash_label: Label
+var _countdown_label: RaceCallout
+var _race_flash_label: RaceCallout
+var _racer_tags: RacerTagLayer
 var _race_hud: RaceHUD
+var _hud_refresh_remaining := 0.0
 var _position_label: Label
-var _results_panel: Panel
-var _results_label: Label
+var _results_panel: RESULTS_CARD
+var _results_entrance: Tween
 var _retry_button: Button
 var _mastery_button: Button
 var _continue_button: Button
@@ -106,10 +214,13 @@ var _pause_overlay: RacePauseOverlay
 var _pause_menu_panel: PanelContainer
 var _pause_settings_panel: PanelContainer
 var _pause_resume_button: Button
+var _pause_return_warning: Label
 var _pause_settings_first_control: Control
 var _pause_settings_status: Label
 var _session: Dictionary = {}
 var _save_error := ""
+var _result_save_failed := false
+var _night_consequences := "NIGHT UNCHANGED"
 var _results_finalized: bool = false
 var _player_took_lead := false
 var _race_won := false
@@ -130,6 +241,14 @@ var _best_lap := INF
 var _strip_spawns: Dictionary = {}
 var _strip_prepared: Dictionary = {}
 var _strip_controller: Node2D
+var _run: RunSession
+var _player_wear_texture: Texture2D
+var _player_wear_overlay: Sprite2D
+var _wear_out_pending := false
+var _wear_out_towed := false
+var _wear_out_active := false
+var _wear_out_presented := false
+var wear_out_beat := ""
 
 
 func _ready() -> void:
@@ -151,10 +270,11 @@ func _ready() -> void:
 
 
 func _complete_race_setup(start_countdown: bool = true) -> void:
+	race_manager.race_seed = int((_session.get("event", {}) as Dictionary).get("seed", 0))
 	_create_pause_overlay()
 	_pause_overlay.enabled = start_countdown
 	_configure_racers()
-	if String(_session.get("mode", "")) == "strip" and not _setup_strip():
+	if _is_strip_route() and not _setup_strip():
 		call_deferred("_abort_failed_race")
 		return
 	_configure_personal_ghost()
@@ -193,7 +313,7 @@ func _prepare_race_async() -> void:
 	add_child(preparation)
 	app.call("set_loading_section", 1)
 	await _loading_step("Generating a legal circuit")
-	if String(event.get("circuit", "")) == "generated":
+	if String(event.get("circuit", "")) in ["generated", "authored"]:
 		var key := _circuit_cache_key(event)
 		var prepared: Dictionary = {}
 		var used_cached_prepared := false
@@ -211,7 +331,7 @@ func _prepare_race_async() -> void:
 		if prepared.is_empty():
 			app.call("fail_race_loading", "Circuit generation failed")
 			return
-		if String(_session.get("mode", "")) == "strip":
+		if _is_strip_route():
 			_strip_prepared = prepared
 		if app.has_method("record_prepared_mastery_metrics"):
 			app.call("record_prepared_mastery_metrics", event, prepared.get("racing_line_metrics", {}))
@@ -292,16 +412,15 @@ func _prepare_race_async() -> void:
 		app.call("complete_race_loading")
 		return
 	app.call("set_loading_section", 2)
-	var field_racers: Array[Dictionary] = _build_field_racers_for_preparation()
-	var resolved_keys: Dictionary = IDENTITIES.resolve_field_visual_keys(field_racers)
+	var resolved_keys := _resolve_field_visual_keys()
 	var keys_to_prepare: Array[String] = []
 	for k in resolved_keys.values():
 		var sk := String(k)
 		if not keys_to_prepare.has(sk):
 			keys_to_prepare.append(sk)
 	for visual_key: String in keys_to_prepare:
-		var display := visual_key.split("|", true, 1)[0] if visual_key.find("|") != -1 else visual_key
-		await _loading_step("Preparing %s animation" % display.capitalize())
+		var vehicle_id := visual_key.split("|", true, 1)[0] if visual_key.find("|") != -1 else visual_key
+		await _loading_step("Preparing %s animation" % String(CATALOG.get_vehicle(vehicle_id).get("name", vehicle_id.capitalize())))
 		var plan := IDENTITIES.motion_preparation_plan_for_key(visual_key)
 		if not (plan["jobs"] as Array).is_empty():
 			var rendered: Dictionary = await preparation.run_data_job(IDENTITIES.render_motion_plan.bind(plan))
@@ -318,10 +437,10 @@ func _prepare_race_async() -> void:
 	app.call("set_loading_section", 3)
 	await _loading_step("Setting the starting grid")
 	_complete_race_setup(false)
-	if String(_session.get("mode", "")) == "strip" and _strip_controller == null:
+	if _is_strip_route() and _strip_controller == null:
 		preparation.queue_free()
 		return
-	if String(_session.get("mode", "")) == "strip":
+	if _is_strip_route():
 		var traffic := get_node("StripTraffic") as StripTraffic
 		if not await traffic.prepare_visuals(preparation, _loading_step.bind("Preparing traffic animation"), Callable(app, "is_race_loading_cancelled")):
 			preparation.queue_free()
@@ -346,7 +465,7 @@ func _prepare_race_async() -> void:
 		for entry: Dictionary in _build_field_racers_for_preparation():
 			await director.call("warm_vehicle_audio", String(entry.get("vehicle_id", "")), _loading_step.bind("Preparing race audio"))
 			await _loading_step("Preparing race audio")
-	if String(_session.get("mode", "")) == "strip":
+	if _is_strip_route():
 		var warmed: Dictionary = await STRIP_START_WARMUP.draw_runner(camera, _strip_prepared["room_polygon"], get_node("StripTraffic"), _loading_step.bind("Warming strip graphics"), Callable(app, "is_race_loading_cancelled"))
 		set_meta("strip_start_warmup", warmed)
 	for frame in 3:
@@ -372,8 +491,14 @@ func _exit_tree() -> void:
 		director.call("set_positional_vehicles", no_vehicles)
 
 
-func _process(_delta: float) -> void:
-	_update_race_hud()
+func _process(delta: float) -> void:
+	if is_instance_valid(_player_wear_overlay):
+		var sprite := _player_wear_overlay.get_parent() as Sprite2D
+		_player_wear_overlay.visible = sprite.texture != _player_wear_texture
+	_hud_refresh_remaining -= delta
+	if _hud_refresh_remaining <= 0.0:
+		_hud_refresh_remaining = HUD_REFRESH_SECONDS
+		_update_race_hud()
 	_update_personal_ghost()
 
 
@@ -436,10 +561,15 @@ func _configure_personal_ghost() -> void:
 func _build_field_racers_for_preparation() -> Array[Dictionary]:
 	var entries: Array[Dictionary] = []
 	var pvid := String(_session.get("vehicle_id", "rustbug"))
-	entries.append({"vehicle_id": pvid, "driver_id": "rae", "slot": 0})
+	entries.append({"vehicle_id": pvid, "driver_id": "" if _session.has("player_visual_key") else "rae", "slot": 0})
+	if _is_chase_sprint():
+		var chaser := _chase_driver()
+		if not chaser.is_empty():
+			entries.append({"vehicle_id": chaser["vehicle_id"], "driver_id": chaser["id"], "slot": 1})
+		return entries
 	var ev: Dictionary = _session.get("event", {})
 	var oids: Array = ev.get("opponents", FALLBACK_OPPONENTS) if not ev.is_empty() else FALLBACK_OPPONENTS
-	var ocnt := 0 if String(_session.get("mode", "")) == "mastery" else clampi(int(ev.get("opponent_count", oids.size())), 0, 3)
+	var ocnt := _opponent_count(ev, oids)
 	for i in mini(oids.size(), ocnt):
 		var did := String(oids[i])
 		var d := CATALOG.get_driver(did)
@@ -450,7 +580,68 @@ func _build_field_racers_for_preparation() -> Array[Dictionary]:
 
 func _resolve_field_visual_keys() -> Dictionary:
 	var racers := _build_field_racers_for_preparation()
-	return IDENTITIES.resolve_field_visual_keys(racers)
+	var keys := IDENTITIES.resolve_field_visual_keys(racers)
+	if _session.has("player_visual_key"):
+		keys[0] = String(_session["player_visual_key"])
+	return keys
+
+
+func _opponent_count(event: Dictionary, opponents: Array) -> int:
+	var mode := String(_session.get("mode", ""))
+	if mode == "mastery":
+		return 0
+	var maximum := RunSession.FIELD_OPPONENTS if mode == "run" else FALLBACK_OPPONENTS.size()
+	if String(event.get("race_format", "")) == "rival_duel":
+		maximum = 1
+	return clampi(int(event.get("opponent_count", opponents.size())), 0, maximum)
+
+
+func _configure_player_wear(vehicle: VehicleController, visual_key: String) -> void:
+	var sprite := vehicle.get_node("VisualRoot/CarSprite") as Sprite2D
+	var wear := _run.run_state.get_car_wear(_run.current_car_id)
+	var display_height := roundi(sprite.texture.get_height() * sprite.scale.y)
+	_player_wear_texture = IDENTITIES.car_texture_with_wear_for_key(visual_key, wear, IDENTITIES.NATIVE_PIXEL_SCALE, display_height)
+	if _player_wear_texture == null:
+		return
+	sprite.texture = _player_wear_texture
+	_player_wear_overlay = Sprite2D.new()
+	_player_wear_overlay.name = "CarWear"
+	_player_wear_overlay.texture = IDENTITIES.car_wear_overlay_for_key(visual_key, wear, IDENTITIES.NATIVE_PIXEL_SCALE, display_height)
+	_player_wear_overlay.visible = false
+	sprite.add_child(_player_wear_overlay)
+
+
+func _ensure_nitro_action() -> void:
+	if InputMap.has_action(NITRO_ACTION):
+		return
+	InputMap.add_action(NITRO_ACTION)
+	var key := InputEventKey.new()
+	key.keycode = KEY_N
+	InputMap.action_add_event(NITRO_ACTION, key)
+	var button := InputEventJoypadButton.new()
+	button.button_index = JOY_BUTTON_X
+	InputMap.action_add_event(NITRO_ACTION, button)
+
+
+func fire_nitro() -> bool:
+	if _run == null or _finished or _countdown_active or not _starting_collision_states.is_empty() or not race_manager.is_running or get_tree().paused or not is_instance_valid(_player_vehicle):
+		return false
+	if not _run.spend_nitro():
+		return false
+	var app := get_node_or_null("/root/App")
+	if app and app.has_method("persist_current_run"):
+		app.call("persist_current_run")
+		if not String(app.get("run_save_error")).is_empty():
+			_run.add_nitro()
+			return false
+	var power := _run.nitro_power()
+	# Bottled nitro is a one-shot reserve, not drift recharge. Its kick applies
+	# immediately even when the player isn't holding the ordinary boost input.
+	_player_vehicle.boost_amount = minf(_player_vehicle.get_boost_capacity(), _player_vehicle.boost_amount + _player_vehicle.get_boost_capacity() * power)
+	var forward := Vector2.UP.rotated(_player_vehicle.rotation)
+	_player_vehicle.apply_central_impulse(forward * _player_vehicle.mass * _player_vehicle.get_effective_max_speed() * NITRO_SPEED_FRACTION * power)
+	_update_race_hud()
+	return true
 
 
 func _configure_racers() -> void:
@@ -469,10 +660,14 @@ func _configure_racers() -> void:
 
 	var event: Dictionary = _session.get("event", {})
 	var opponent_ids: Array = event.get("opponents", FALLBACK_OPPONENTS) if not event.is_empty() else FALLBACK_OPPONENTS
-	var opponent_count := 0 if String(_session.get("mode", "")) == "mastery" else clampi(int(event.get("opponent_count", opponent_ids.size())), 0, 3)
+	var opponent_count := _opponent_count(event, opponent_ids)
+	if _is_chase_sprint():
+		var chaser := _chase_driver()
+		opponent_ids = [] if chaser.is_empty() else [chaser["id"]]
+		opponent_count = opponent_ids.size()
 	var difficulty := String(_session.get("difficulty", "club_circuit"))
 	var grid := _grid_transforms(race_manager.is_reverse_direction())
-	if String(_session.get("mode", "")) == "strip":
+	if _is_strip_route():
 		_strip_spawns = _strip_prepared.get("strip_grid", {})
 		if not _strip_spawns.is_empty():
 			grid = grid.duplicate()
@@ -480,7 +675,7 @@ func _configure_racers() -> void:
 	var positional_vehicles: Array[Node] = []
 	for ai_index in mini(opponent_ids.size(), opponent_count):
 		var driver_id := String(opponent_ids[ai_index])
-		var driver := CATALOG.get_driver(driver_id)
+		var driver := _chase_driver() if _is_chase_sprint() else CATALOG.get_driver(driver_id)
 		var ai_vehicle_id := String(driver.get("vehicle_id", "rustbug"))
 		var ai_visual_key := String(field_visuals.get(ai_index + 1, ai_vehicle_id))
 		var ai_vehicle := RUSTBUG_SCENE.instantiate() as VehicleController
@@ -501,11 +696,11 @@ func _configure_racers() -> void:
 		ai_controller.configure(
 			ai_vehicle,
 			race_manager,
-			0.0 if String(_session.get("mode", "")) == "strip" else AI_LANE_OFFSETS[ai_index],
+			0.0 if _is_strip_route() else AI_LANE_OFFSETS[ai_index],
 			difficulty,
 			driver_id,
 			driver.get("ai_style", {}) as Dictionary,
-			_player_vehicle if String(_session.get("mode", "")) == "strip" else null
+			_player_vehicle if _is_strip_route() else null
 		)
 		positional_vehicles.append(ai_vehicle)
 	var director := _audio_director()
@@ -526,18 +721,50 @@ func _setup_strip() -> bool:
 			break
 	if chaser == null:
 		return false
-	_strip_controller = STRIP_CONTROLLER.new() as Node2D
+	_strip_controller = (CHASE_SPRINT_CONTROLLER.new() if _is_chase_sprint() else STRIP_CONTROLLER.new()) as Node2D
 	_strip_controller.name = "StripController"
 	add_child(_strip_controller)
-	_strip_controller.configure(race_manager, _player_vehicle, chaser, float(_strip_prepared["strip_time_limit"]))
-	_strip_controller.outcome_resolved.connect(_on_strip_outcome)
+	var limit := CHASE_SPRINT_CONTROLLER.LIMIT_SECONDS if _is_chase_sprint() else float(_strip_prepared["strip_time_limit"])
+	if _is_chase_sprint():
+		_strip_controller.configure(race_manager, _player_vehicle, chaser, _reduced_motion_enabled())
+		_strip_controller.sprint_resolved.connect(_on_sprint_outcome)
+		camera.rotation = 0.0
+	else:
+		_strip_controller.configure(race_manager, _player_vehicle, chaser, limit)
+		_strip_controller.outcome_resolved.connect(_on_strip_outcome)
 	race_manager.configure_strip_route(1, int(gates[-1]["index"]), Callable(_strip_controller, "may_finish"))
 	_setup_strip_traffic()
 	var marker := STRIP_MARKER.new() as Control
 	marker.name = "StripDestination"
 	$HUD.add_child(marker)
-	marker.configure(gates[-1]["position"], camera, race_manager, float(_strip_prepared["strip_time_limit"]))
+	# Rescue is not a finish deadline; keep only the destination arrow in a haul.
+	marker.configure(gates[-1]["position"], camera, race_manager, INF if _is_chase_sprint() else limit)
 	return true
+
+
+func _is_chase_sprint() -> bool:
+	return String(_session.get("mode", "")) == "chase_sprint"
+
+
+func _is_strip_route() -> bool:
+	return String(_session.get("mode", "")) in ["strip", "chase_sprint"]
+
+
+func _chase_driver() -> Dictionary:
+	return (_session.get("chaser", {}) as Dictionary).duplicate(true)
+
+
+func get_sprint_result() -> Dictionary:
+	return _strip_controller.result() if _is_chase_sprint() and is_instance_valid(_strip_controller) else {}
+
+
+func _on_sprint_outcome(value: String, data: Dictionary) -> void:
+	if bool(data.get("terminal", false)):
+		_on_strip_outcome(value, float(data["elapsed"]))
+		_retry_button.visible = false
+		_present_outcome(value, _format_time(float(data["elapsed"])))
+		_continue_button.grab_focus()
+	sprint_resolved.emit(value, data)
 
 
 func _setup_strip_traffic() -> void:
@@ -557,13 +784,24 @@ func _on_strip_outcome(headline: String, elapsed: float) -> void:
 	_results_finalized = true
 	_race_hud.visible = false
 	_pause_overlay.enabled = false
-	_results_panel.visible = true
-	_results_label.text = "%s\n\n%s\n\nCONTINUE · RETRY TO RUN IT AGAIN" % [headline, _format_time(elapsed) if headline == "STRIP WON" else ""]
+	_present_results_panel()
+	_present_outcome(headline, _format_time(elapsed) if headline == STRIP_CONTROLLER.WIN_OUTCOME else "")
 	_retry_button.text = "RETRY"
 	_retry_button.disabled = false
 	_continue_button.disabled = false
 	_mastery_button.visible = false
 	_retry_button.grab_focus()
+
+
+## A strip or sprint result: the outcome as the headline, its time beside it,
+## and RESULT NOT SAVED for a Quick Strip.
+func _present_outcome(headline: String, time: String) -> void:
+	_results_panel.present({
+		"headline": headline,
+		"won": headline in WINNING_OUTCOMES,
+		"title": time,
+		"status": "RESULT NOT SAVED" if String(_session.get("mode", "")) == "strip" else "",
+	})
 
 
 func _configure_vehicle(
@@ -575,7 +813,7 @@ func _configure_vehicle(
 		visual_key: String = ""
 ) -> void:
 	var grid := _grid_transforms(race_manager.is_reverse_direction())
-	if String(_session.get("mode", "")) == "strip" and not _strip_spawns.is_empty():
+	if _is_strip_route() and not _strip_spawns.is_empty():
 		grid = grid.duplicate()
 		grid[racer_index] = _strip_spawns["player" if is_player else "chaser"]
 	vehicle.freeze = true
@@ -592,6 +830,8 @@ func _configure_vehicle(
 	var vehicle_name := String(vehicle_data.get("name", "Rustbug"))
 	var use_visual := visual_key if not visual_key.is_empty() else vehicle_id
 	vehicle.configure_identity(driver_name, vehicle_name, use_visual)
+	if is_player and _run != null:
+		_configure_player_wear(vehicle, use_visual)
 	vehicle.configure_racer_marker(RACER_MARKER_COLORS[racer_index], racer_index)
 	race_manager.register_racer(vehicle, driver_name, vehicle_name, is_player)
 
@@ -624,12 +864,15 @@ func _configure_session() -> void:
 		var session: Variant = app.call("get_current_race_session")
 		if session is Dictionary and not (session as Dictionary).is_empty():
 			_session = session
+	if String(_session.get("mode", "")) == "run" and app and app.has_method("current_run_session"):
+		_run = app.call("current_run_session") as RunSession
+		_ensure_nitro_action()
 	var event: Dictionary = _session.get("event", {})
 	if not event.is_empty():
 		race_manager.laps_to_finish = clampi(int(event.get("laps", 3)), 1, 99)
-		race_manager.set_reverse_direction(bool(event.get("reverse", false)) and String(_session.get("mode", "")) != "strip")
+		race_manager.set_reverse_direction(bool(event.get("reverse", false)) and not _is_strip_route())
 		if is_instance_valid(_race_hud):
-			if String(_session.get("mode", "")) == "strip":
+			if _is_strip_route():
 				_race_hud.set_strip_mode(true)
 			var vehicle := CATALOG.get_vehicle(String(_session.get("vehicle_id", "rustbug")))
 			_race_hud.set_context(String(event.get("name", "Household Circuit")), String(vehicle.get("name", "Rustbug")))
@@ -640,11 +883,11 @@ func _configure_track_variant() -> bool:
 	var requested_theme := StringName(event.get("theme", "kitchen"))
 	var scene_path := ""
 	var packed: PackedScene = null
-	if String(event.get("circuit", "")) == "generated":
+	if String(event.get("circuit", "")) in ["generated", "authored"]:
 		var circuit_room := StringName(event.get("room", "classic"))
 		var circuit_seed := int(event.get("seed", 0))
 		var built := TRACK_BUILDER.build_packed(requested_theme, circuit_room, circuit_seed, _track_generation_options(event))
-		if String(_session.get("mode", "")) == "strip":
+		if _is_strip_route():
 			_strip_prepared = built.get("strip_prepared", {})
 		packed = built.get("scene") as PackedScene
 		var app := get_node_or_null("/root/App")
@@ -675,7 +918,7 @@ func _configure_track_variant() -> bool:
 
 func _track_generation_options(event: Dictionary) -> Dictionary:
 	var options := TRACK_BUILDER.generated_circuit_options(event)
-	if String(event.get("race_format", "")) == "strip":
+	if _is_strip_route() or String(event.get("race_format", "")) == "strip":
 		options["route_shape"] = "strip"
 	return options
 
@@ -743,7 +986,7 @@ func _configure_route_reference() -> void:
 			for tile: Node in tiles.get_children():
 				if tile is Node2D:
 					route.append((tile as Node2D).global_position)
-	race_manager.configure_route_reference(route, float(track_root.get_meta("corridor_max_half_width", TrackBuilderCore.HALF_WIDTH)), String(_session.get("mode", "")) == "strip")
+	race_manager.configure_route_reference(route, float(track_root.get_meta("corridor_max_half_width", TrackBuilderCore.HALF_WIDTH)), _is_strip_route())
 
 
 func _abort_failed_race() -> void:
@@ -777,12 +1020,34 @@ func _grid_transforms(reverse: bool) -> Array[Transform2D]:
 							var tangent := (end - start) * (-1.0 if reverse else 1.0)
 							heading = tangent.angle() + PI * 0.5
 				transforms.append(Transform2D(heading, marker.position))
-	if transforms.size() == 4:
-		return transforms
-	return REVERSE_GRID_TRANSFORMS if reverse else GRID_TRANSFORMS
+	if transforms.size() < 4:
+		transforms = (REVERSE_GRID_TRANSFORMS if reverse else GRID_TRANSFORMS).duplicate()
+	var required := _build_field_racers_for_preparation().size()
+	while transforms.size() < required:
+		var left := transforms[transforms.size() - 2]
+		var right := transforms[transforms.size() - 1]
+		var center := (left.origin + right.origin) * 0.5
+		var first_center := (transforms[0].origin + transforms[1].origin) * 0.5
+		# Generated grids reserve two rows 120 units apart. Fit the added pair
+		# between those safe rows, rather than extending into unreserved scenery.
+		if first_center.distance_to(center) >= GRID_ROW_SPACING * 0.85:
+			transforms.append(Transform2D(lerp_angle(transforms[0].get_rotation(), left.get_rotation(), 0.5), transforms[0].origin.lerp(left.origin, 0.5)))
+			transforms.append(Transform2D(lerp_angle(transforms[1].get_rotation(), right.get_rotation(), 0.5), transforms[1].origin.lerp(right.origin, 0.5)))
+			continue
+		var next := Transform2D(left.get_rotation(), center + Vector2.UP.rotated(left.get_rotation()) * GRID_ROW_SPACING)
+		var side := Vector2.RIGHT.rotated(next.get_rotation()) * TRACK_BUILDER.GRID_LANE_OFFSET
+		transforms.append(Transform2D(next.get_rotation(), next.origin - side))
+		transforms.append(Transform2D(next.get_rotation(), next.origin + side))
+	return transforms
 
 
 func _run_countdown() -> void:
+	var app := get_node_or_null("/root/App")
+	if app and app.has_method("race_started"):
+		if not bool(app.call("race_started")):
+			_countdown_active = false
+			app.call("abandon_race")
+			return
 	var director := _audio_director()
 	if director != null and director.has_method("stop_live_rotation"):
 		director.call("stop_live_rotation")
@@ -795,9 +1060,9 @@ func _run_countdown() -> void:
 		# process_in_physics keeps the countdown on the fixed physics step so the
 		# race start is deterministic instead of drifting with rendered frame rate.
 		await get_tree().create_timer(COUNTDOWN_STEP_SECONDS, false, true).timeout
-	_present_countdown("GO!")
+	_present_countdown(GO_CALL)
 	_play_sfx(&"go", 0.92)
-	race_manager.report_countdown_tick("GO!")
+	race_manager.report_countdown_tick(GO_CALL)
 	race_manager.start_race()
 	if "--media-capture" in OS.get_cmdline_user_args():
 		print("MEDIA_RACE_READY %s %s" % [String(_session.get("event_id", "unknown")), String(_session.get("vehicle_id", "unknown"))])
@@ -809,7 +1074,10 @@ func _run_countdown() -> void:
 func _update_race_hud() -> void:
 	if not is_instance_valid(_race_hud) or not is_instance_valid(_player_vehicle):
 		return
+	(_race_hud as DeadlineHUD).deadline_seconds = _race_deadline()
+	(_race_hud as DeadlineHUD).finish_grace_countdown = not _is_strip_route()
 	var shown_lap := mini(race_manager.lap_count + 1, race_manager.laps_to_finish)
+	_race_hud.set_nitro_count(_run.nitro_count if _run != null else -1)
 	var boost_ratio := clampf(_player_vehicle.boost_amount / maxf(_player_vehicle.get_boost_capacity(), 0.001), 0.0, 1.0)
 	var speed_ratio := clampf(_player_vehicle.speed / maxf(_player_vehicle.get_effective_max_speed(), 0.001), 0.0, 1.2)
 	_race_hud.set_telemetry(
@@ -825,7 +1093,7 @@ func _update_race_hud() -> void:
 	var progress := PackedFloat32Array()
 	var total_gates := maxf(1.0, race_manager.laps_to_finish * race_manager.get_checkpoint_count())
 	for racer: Node2D in racers:
-		if String(_session.get("mode", "")) == "strip":
+		if _is_strip_route():
 			var gates: Array = _strip_prepared.get("strip_gates", [])
 			progress.append(clampf(race_manager.get_racer_progress(racer) / maxf(1.0, float(gates.size() - 1)), 0.0, 1.0))
 		else:
@@ -834,7 +1102,7 @@ func _update_race_hud() -> void:
 
 
 func _on_race_finished(_total_time: float) -> void:
-	if String(_session.get("mode", "")) == "strip":
+	if _is_strip_route():
 		_strip_controller.call("win", _total_time)
 		return
 	_finished = true
@@ -848,7 +1116,7 @@ func _on_race_finished(_total_time: float) -> void:
 	# the incoming target immediately during transition, which used to cut it).
 	# Grid arrives during results if the player lingers.
 	_cue_live_section("victory" if _race_won else "defeat")
-	_results_panel.visible = true
+	_present_results_panel()
 	_retry_button.disabled = true
 	_continue_button.disabled = true
 	_update_results(race_manager.get_results())
@@ -866,7 +1134,7 @@ func _queue_menu_phase() -> void:
 
 
 func _on_position_changed(racer: Node2D, _position: int, _racer_count: int) -> void:
-	if String(_session.get("mode", "")) == "strip":
+	if _is_strip_route():
 		return
 	if racer != _player_vehicle:
 		return
@@ -907,8 +1175,9 @@ func _on_lap_completed(lap: int) -> void:
 		_last_lap_elapsed = elapsed
 	if lap >= race_manager.laps_to_finish:
 		return
-	_race_flash_label.text = "FINAL LAP" if lap == race_manager.laps_to_finish - 1 else "LAP %d" % (lap + 1)
-	if lap == race_manager.laps_to_finish - 1:
+	var final_lap := lap == race_manager.laps_to_finish - 1
+	_race_flash_label.present("FINAL LAP" if final_lap else "LAP %d" % (lap + 1), final_lap, _player_screen_rect())
+	if final_lap:
 		var director := _audio_director()
 		if director != null and director.has_method("stop_live_rotation"):
 			director.call("stop_live_rotation")
@@ -919,7 +1188,6 @@ func _on_lap_completed(lap: int) -> void:
 		# Re-evaluate the running order at each lap boundary instead of holding
 		# one section through the whole race.
 		_advance_live_rotation()
-	_race_flash_label.visible = true
 	_race_flash_label.modulate.a = 1.0
 	if _race_flash_tween and _race_flash_tween.is_valid():
 		_race_flash_tween.kill()
@@ -944,7 +1212,7 @@ func _on_racer_finished(racer: Node2D, _position: int, total_time: float) -> voi
 
 
 func _on_results_ready(results: Array) -> void:
-	if String(_session.get("mode", "")) == "strip":
+	if _is_strip_route():
 		return
 	_set_paused(false)
 	if _results_finalized:
@@ -953,43 +1221,127 @@ func _on_results_ready(results: Array) -> void:
 	_results_finalized = true
 	_pause_overlay.enabled = false
 	_race_hud.visible = false
-	_results_panel.visible = true
 	_attempt_result_commit(results)
+	_present_results_panel()
+
+
+func _present_results_panel() -> void:
+	if _wear_out_active or _results_panel.visible:
+		return
+	_results_entrance = NIGHT_TRANSITION.results_entrance(
+		_results_panel, NIGHT_TRANSITION.instant_for(get_node_or_null("/root/App")), _reduced_motion_enabled()
+	)
 
 
 func _update_results(results: Array) -> void:
-	var lines: Array[String] = ["RACE RESULTS", ""]
+	_results_panel.present(_results_view(results))
+
+
+## What the results card shows for `results`: the player's place, the field,
+## the night's consequences or mastery record, and whether it is saved.
+func _results_view(results: Array) -> Dictionary:
+	if String(_session.get("mode", "")) == "run" and not _save_error.is_empty():
+		return {
+			"headline": "",
+			"won": false,
+			"title": "RESULT PENDING",
+			"explanation": "COULD NOT SAVE RACE" if _result_save_failed else _save_error.to_upper(),
+			"rows": [],
+			"notes": [],
+			"status": "RETRY SAVE" if _result_save_failed else "RESULT ERROR",
+			"unsaved": true,
+		}
+	var place := ""
+	var won := false
+	var rows: Array[Dictionary] = []
 	for result: Dictionary in results:
-		var status := "DNF" if bool(result.get("dnf", false)) else (_format_time(float(result["time"])) if bool(result["finished"]) else "RACING")
-		lines.append("%d. %s  ·  %s  ·  %s" % [
-			int(result["position"]),
-			String(result["driver_name"]),
-			String(result["vehicle_name"]),
-			status,
-		])
-	lines.append("")
-	var final_prompt := "CONTINUE · RETRY TO RUN IT AGAIN" if String(_session.get("mode", "quick")) in ["quick", "discovery"] else "RESULT SAVED · CONTINUE OR RETRY"
+		var dnf := bool(result.get("dnf", false))
+		var player: bool = result.has("vehicle") and result["vehicle"] == _player_vehicle
+		if player:
+			place = "DNF" if dnf else TEXT_FORMAT.ordinal(int(result["position"]))
+			won = not dnf and int(result["position"]) == 1
+		rows.append({
+			"position": int(result["position"]),
+			"driver": String(result["driver_name"]),
+			"car": String(result["vehicle_name"]),
+			"time": "DNF" if dnf else (_format_time(float(result["time"])) if bool(result["finished"]) else "RACING"),
+			"player": player,
+		})
+	var notes: Array[String] = []
+	var mode := String(_session.get("mode", "quick"))
+	var final_prompt := "" if mode in ["quick", "discovery"] else "RESULT SAVED"
 	var app := get_node_or_null("/root/App")
 	var live_session: Dictionary = app.call("get_current_race_session") if app and app.has_method("get_current_race_session") else {}
 	var summary: Dictionary = live_session.get("result_summary", {})
+	if mode == "run":
+		notes.append(_night_consequences)
 	if bool(summary.get("mastery", false)):
 		var record: Dictionary = summary.get("mastery_record", {})
 		var targets: Dictionary = summary.get("mastery_targets", {})
 		if not record.is_empty():
-			lines.append("MASTERY · %s MEDAL" % String(record.get("medal", "none")).to_upper())
-			lines.append("BEST LAP %s · RACE %s" % [_format_time(float(record["best_lap"])), _format_time(float(record["best_race"]))])
+			notes.append("MASTERY · %s MEDAL" % String(record.get("medal", "none")).to_upper())
+			notes.append("BEST LAP %s · RACE %s" % [_format_time(float(record["best_lap"])), _format_time(float(record["best_race"]))])
 		if not targets.is_empty():
-			lines.append("TARGETS  G %s · S %s · B %s" % [_format_time(float(targets["gold"])), _format_time(float(targets["silver"])), _format_time(float(targets["bronze"]))])
+			notes.append("TARGETS  G %s · S %s · B %s" % [_format_time(float(targets["gold"])), _format_time(float(targets["silver"])), _format_time(float(targets["bronze"]))])
 		if bool(summary.get("ghost_saved", false)):
-			lines.append("PERSONAL BEST GHOST SAVED")
-		final_prompt = "NO TIME SAVED · CONTINUE OR RETRY" if bool(summary.get("mastery_dnf", false)) else "TIME TRIAL SAVED · CONTINUE OR RETRY"
+			notes.append("PERSONAL BEST GHOST SAVED")
+		final_prompt = "NO TIME SAVED" if bool(summary.get("mastery_dnf", false)) else "TIME TRIAL SAVED"
 	if not _save_error.is_empty():
-		final_prompt = "Couldn't save this time trial. Championship is unchanged — continue anytime." if String(_session.get("mode", "")) == "mastery" else "Couldn't save. Retry save, or continue without it."
-	lines.append("FINALIZING..." if not _results_finalized else final_prompt)
-	_results_label.text = "\n".join(lines)
+		final_prompt = "NOT SAVED · RETRY SAVE"
+	return {
+		"headline": place,
+		"won": won,
+		"title": "RACE RESULTS",
+		"explanation": _player_dnf_explanation(results),
+		"rows": rows,
+		"notes": notes,
+		"status": "FINALIZING..." if not _results_finalized else final_prompt,
+		"unsaved": not _save_error.is_empty(),
+	}
+
+
+func _race_deadline() -> float:
+	if _is_chase_sprint():
+		return INF
+	if _is_strip_route():
+		return float(_strip_prepared.get("strip_time_limit", INF))
+	var deadline := INF
+	for racer: Node2D in race_manager.get_rankings():
+		var state := race_manager.get_racer_state_ref(racer)
+		if racer != _player_vehicle and bool(state.get("finished", false)) and not bool(state.get("dnf", false)):
+			deadline = minf(deadline, float(state["finish_time"]) + race_manager.finish_grace_seconds)
+	return deadline
+
+
+func _finish_deadline(results: Array) -> float:
+	var deadline := INF
+	for result: Dictionary in results:
+		if result.get("vehicle") != _player_vehicle and bool(result.get("finished", false)) and not bool(result.get("dnf", false)):
+			deadline = minf(deadline, float(result["time"]) + race_manager.finish_grace_seconds)
+	return deadline
+
+
+func _player_dnf_explanation(results: Array) -> String:
+	var player_dnf := false
+	for result: Dictionary in results:
+		if result.get("vehicle") == _player_vehicle:
+			player_dnf = bool(result.get("dnf", false))
+	if not player_dnf:
+		return ""
+	var deadline := _finish_deadline(results)
+	var limit := "" if is_inf(deadline) else "%d:%02d" % [int(deadline) / 60, int(deadline) % 60]
+	if not is_instance_valid(_player_vehicle):
+		return "CAR WRECKED" if limit.is_empty() else "CAR WRECKED · LIMIT %s" % limit
+	if not limit.is_empty():
+		if race_manager.race_time >= deadline:
+			return "TIME UP (LIMIT %s)" % limit
+		return "DID NOT FINISH · LIMIT %s" % limit
+	return "DID NOT FINISH"
 
 
 func restart_race() -> void:
+	if _is_chase_sprint():
+		return
 	_left_results = true
 	_set_paused(false)
 	var app := get_node_or_null("/root/App")
@@ -1000,6 +1352,8 @@ func restart_race() -> void:
 
 
 func request_return() -> void:
+	if _wear_out_active or (String(_session.get("mode", "")) == "run" and not _save_error.is_empty()):
+		return
 	_left_results = true
 	_set_paused(false)
 	return_requested.emit()
@@ -1024,6 +1378,12 @@ func request_abandon() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if InputMap.has_action(NITRO_ACTION) and event.is_action_pressed(NITRO_ACTION) and not event.is_echo():
+		if fire_nitro():
+			get_viewport().set_input_as_handled()
+		return
+	if _wear_out_active:
+		return
 	if not _results_finalized:
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_R:
@@ -1070,18 +1430,29 @@ func _set_paused(paused: bool) -> void:
 
 
 func _present_countdown(value: String) -> void:
-	_countdown_label.text = value
-	_countdown_label.visible = true
+	_countdown_label.present(value, value == GO_CALL, _player_screen_rect())
 	if _countdown_tween and _countdown_tween.is_valid():
 		_countdown_tween.kill()
-	_countdown_label.pivot_offset = _countdown_label.size * 0.5
 	if _reduced_motion_enabled():
 		_countdown_label.scale = Vector2.ONE
 		return
-	_countdown_label.scale = Vector2(1.24, 1.24)
+	_countdown_label.scale = Vector2.ONE * RaceCallout.STAMP_SCALE
 	_countdown_tween = create_tween()
 	_countdown_tween.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_countdown_tween.tween_property(_countdown_label, "scale", Vector2.ONE, 0.2)
+
+
+func _player_screen_rect() -> Rect2:
+	return _player_vehicle.screen_rect() if is_instance_valid(_player_vehicle) else Rect2()
+
+
+func _racer_tag_reserved_rects() -> Array[Rect2]:
+	var rects: Array[Rect2] = []
+	rects.assign(_race_hud.drawn_rects())
+	for callout: RaceCallout in [_countdown_label, _race_flash_label]:
+		if callout.visible:
+			rects.append(callout.get_global_rect())
+	return rects
 
 
 func _reduced_motion_enabled() -> bool:
@@ -1158,35 +1529,21 @@ func _create_phase_one_ui() -> void:
 	var hud := $HUD as CanvasLayer
 	hud_label.visible = false
 	controls_label.visible = false
-	_race_hud = RACE_HUD_SCRIPT.new() as RaceHUD
+	_race_hud = DeadlineHUD.new()
 	_race_hud.name = "RaceHUD"
 	hud.add_child(_race_hud)
 
-	_countdown_label = Label.new()
-	_countdown_label.name = "CountdownLabel"
-	_countdown_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_countdown_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_countdown_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_countdown_label.add_theme_font_size_override("font_size", 88)
-	_countdown_label.add_theme_color_override("font_color", Color(1.0, 0.86, 0.25))
-	_countdown_label.add_theme_color_override("font_outline_color", Color(0.08, 0.09, 0.12))
-	_countdown_label.add_theme_constant_override("outline_size", 10)
-	_countdown_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud.add_child(_countdown_label)
+	_racer_tags = RacerTagLayer.new()
+	_racer_tags.name = "RacerTags"
+	# Behind the HUD cards, which it also keeps clear of.
+	_racer_tags.show_behind_parent = true
+	_racer_tags.reserved_rects = _racer_tag_reserved_rects
+	_racer_tags.reduced_motion_enabled = _reduced_motion_enabled
+	_race_hud.add_child(_racer_tags)
 
-	_race_flash_label = Label.new()
-	_race_flash_label.name = "RaceFlashLabel"
-	_race_flash_label.offset_left = 440.0
-	_race_flash_label.offset_top = 92.0
-	_race_flash_label.offset_right = 840.0
-	_race_flash_label.offset_bottom = 144.0
-	_race_flash_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_race_flash_label.add_theme_font_size_override("font_size", 30)
-	_race_flash_label.add_theme_color_override("font_color", Color(1.0, 0.86, 0.25))
-	_race_flash_label.add_theme_color_override("font_outline_color", Color(0.08, 0.09, 0.12))
-	_race_flash_label.add_theme_constant_override("outline_size", 6)
-	_race_flash_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_race_flash_label.visible = false
+	_countdown_label = RaceCallout.new().configure("CountdownLabel", MENU_SKIN.TYPE_COUNTDOWN)
+	hud.add_child(_countdown_label)
+	_race_flash_label = RaceCallout.new().configure("RaceFlashLabel", MENU_SKIN.TYPE_DISPLAY)
 	hud.add_child(_race_flash_label)
 
 	_position_label = Label.new()
@@ -1203,53 +1560,41 @@ func _create_phase_one_ui() -> void:
 	_position_label.visible = false
 	hud.add_child(_position_label)
 
-	_results_panel = Panel.new()
+	var results_center := CenterContainer.new()
+	results_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	results_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(results_center)
+	_results_panel = RESULTS_CARD.new()
 	_results_panel.name = "ResultsPanel"
-	_results_panel.offset_left = 330.0
-	_results_panel.offset_top = 150.0
-	_results_panel.offset_right = 950.0
-	_results_panel.offset_bottom = 565.0
 	_results_panel.visible = false
-	_results_panel.add_theme_stylebox_override("panel", _pause_panel_style(Color("0c121c", 0.96), Color("f4c65a")))
-	hud.add_child(_results_panel)
-	_results_label = Label.new()
-	_results_label.offset_left = 28.0
-	_results_label.offset_top = 24.0
-	_results_label.offset_right = 592.0
-	_results_label.offset_bottom = 325.0
-	_results_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_results_label.add_theme_font_size_override("font_size", 20)
-	_results_label.add_theme_color_override("font_color", Color(0.96, 0.94, 0.89))
-	_results_panel.add_child(_results_label)
+	results_center.add_child(_results_panel)
+	var results_actions := _results_panel.actions
 
 	_retry_button = MENU_BUTTON_SCRIPT.new() as Button
 	_retry_button.text = "RETRY"
-	_retry_button.position = Vector2(126.0, 340.0)
-	_retry_button.size = Vector2(170.0, 48.0)
+	_retry_button.custom_minimum_size = Vector2(170.0, 48.0)
 	_retry_button.disabled = true
 	_apply_menu_button_art(_retry_button)
 	_retry_button.add_theme_font_size_override("font_size", 16)
 	_retry_button.pressed.connect(_on_retry_pressed)
-	_results_panel.add_child(_retry_button)
+	results_actions.add_child(_retry_button)
 	_mastery_button = MENU_BUTTON_SCRIPT.new() as Button
 	_mastery_button.text = "SOLO TIME TRIAL"
-	_mastery_button.position = Vector2(225.0, 340.0)
-	_mastery_button.size = Vector2(170.0, 48.0)
+	_mastery_button.custom_minimum_size = Vector2(170.0, 48.0)
 	_mastery_button.disabled = true
 	_mastery_button.visible = false
 	_apply_menu_button_art(_mastery_button)
 	_mastery_button.add_theme_font_size_override("font_size", 16)
 	_mastery_button.pressed.connect(_on_mastery_pressed)
-	_results_panel.add_child(_mastery_button)
+	results_actions.add_child(_mastery_button)
 	_continue_button = MENU_BUTTON_SCRIPT.new() as Button
 	_continue_button.text = "CONTINUE"
-	_continue_button.position = Vector2(324.0, 340.0)
-	_continue_button.size = Vector2(170.0, 48.0)
+	_continue_button.custom_minimum_size = Vector2(170.0, 48.0)
 	_continue_button.disabled = true
 	_apply_menu_button_art(_continue_button, true)
 	_continue_button.add_theme_font_size_override("font_size", 16)
 	_continue_button.pressed.connect(request_return)
-	_results_panel.add_child(_continue_button)
+	results_actions.add_child(_continue_button)
 
 
 func _create_pause_overlay() -> void:
@@ -1284,17 +1629,26 @@ func _create_pause_overlay() -> void:
 	var menu_column := VBoxContainer.new()
 	menu_column.add_theme_constant_override("separation", 18)
 	menu_margin.add_child(menu_column)
-	menu_column.add_child(_pause_checker_strip())
+	menu_column.add_child(MENU_SKIN.flag_strip())
 	var menu_heading := MENU_SKIN.style_label(Label.new(), 34, MENU_SKIN.INK, true)
 	menu_heading.text = "RACE PAUSED"
 	menu_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	menu_column.add_child(menu_heading)
 	_pause_resume_button = _add_pause_button(menu_column, "Resume", _toggle_pause, true)
 	_add_pause_button(menu_column, "Settings", _show_pause_settings)
-	_add_pause_button(menu_column, "Restart", restart_race)
+	var app := get_node_or_null("/root/App")
+	if app == null or not app.has_method("can_retry_race") or bool(app.call("can_retry_race")):
+		_add_pause_button(menu_column, "Restart", restart_race)
 	var mode := String(_session.get("mode", "quick"))
-	var return_label := "Return to Discovery" if mode == "discovery" else ("Return to Title" if mode == "quick" else "Return to Championship")
+	var return_label: String = PAUSE_RETURN_LABELS.get(mode, "Return to Championship")
 	_add_pause_button(menu_column, return_label, request_abandon)
+	if mode == "run":
+		_pause_return_warning = MENU_SKIN.style_label(Label.new(), 15, MENU_SKIN.INK_SOFT)
+		_pause_return_warning.name = "PauseReturnWarning"
+		_pause_return_warning.text = "RETURNING COUNTS THIS RACE AS A LOSS"
+		_pause_return_warning.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_pause_return_warning.visible = false
+		menu_column.add_child(_pause_return_warning)
 
 	_pause_settings_panel = PanelContainer.new()
 	_pause_settings_panel.name = "PauseSettingsPanel"
@@ -1312,35 +1666,22 @@ func _create_pause_overlay() -> void:
 	var settings_column := VBoxContainer.new()
 	settings_column.add_theme_constant_override("separation", 12)
 	settings_margin.add_child(settings_column)
-	settings_column.add_child(_pause_checker_strip())
+	settings_column.add_child(MENU_SKIN.flag_strip())
 	var settings_heading := MENU_SKIN.style_label(Label.new(), 30, MENU_SKIN.INK, true)
 	settings_heading.text = "RACE SETTINGS"
 	settings_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	settings_column.add_child(settings_heading)
-	var app := get_node_or_null("/root/App")
 	var settings: Dictionary = app.call("get_save_data") if app and app.has_method("get_save_data") else {}
-	_pause_settings_first_control = _add_pause_setting_slider(settings_column, "Master", "master_volume", float(settings.get("master_volume", 1.0)))
-	_add_pause_setting_slider(settings_column, "Music", "music_volume", float(settings.get("music_volume", 0.8)))
-	_add_pause_setting_slider(settings_column, "SFX", "sfx_volume", float(settings.get("sfx_volume", 0.9)))
-	_add_pause_setting_slider(settings_column, "Engine", "engine_volume", float(settings.get("engine_volume", settings.get("sfx_volume", 0.9))))
-	_add_pause_setting_slider(settings_column, "Tyres", "tyre_volume", float(settings.get("tyre_volume", settings.get("sfx_volume", 0.9))))
+	var update := Callable(self, "_update_pause_setting")
+	_pause_settings_first_control = SETTINGS_CONTROLS.add_audio(settings_column, settings, update, {
+		"color": MENU_SKIN.INK, "label_width": 120.0, "slider_size": Vector2(360, 38),
+		"separation": 16, "expand": true, "prefix": "Pause",
+	})[0]
 	var comfort_heading := MENU_SKIN.style_label(Label.new(), 18, MENU_SKIN.INK, true)
 	comfort_heading.text = "COMFORT"
 	settings_column.add_child(comfort_heading)
-	var shake := CheckButton.new()
-	shake.name = "PauseReducedCameraShake"
-	shake.text = "Reduced camera shake"
-	shake.custom_minimum_size = Vector2(0.0, 42.0)
-	shake.button_pressed = bool(settings.get("reduced_camera_shake", false))
-	shake.toggled.connect(func(enabled: bool) -> void: _update_pause_setting("reduced_camera_shake", enabled))
-	settings_column.add_child(shake)
-	var motion := CheckButton.new()
-	motion.name = "PauseReducedMotion"
-	motion.text = "Reduced motion"
-	motion.custom_minimum_size = Vector2(0.0, 42.0)
-	motion.button_pressed = bool(settings.get("reduced_motion", false))
-	motion.toggled.connect(func(enabled: bool) -> void: _update_pause_setting("reduced_motion", enabled))
-	settings_column.add_child(motion)
+	for definition: Dictionary in SETTINGS_CONTROLS.COMFORT:
+		SETTINGS_CONTROLS.add_toggle(settings_column, settings, definition, update, "Pause", 42.0)
 	_pause_settings_status = MENU_SKIN.style_label(Label.new(), 15, MENU_SKIN.INK_SOFT)
 	_pause_settings_status.custom_minimum_size = Vector2(0.0, 42.0)
 	_pause_settings_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1354,6 +1695,10 @@ func _show_pause_menu() -> void:
 	_pause_menu_panel.visible = true
 	_pause_settings_panel.visible = false
 	_pause_overlay.settings_open = false
+	if is_instance_valid(_pause_return_warning):
+		var app := get_node_or_null("/root/App")
+		var run: RunSession = app.call("current_run_session") if app else null
+		_pause_return_warning.visible = run != null and not run.race_in_flight.is_empty()
 	if is_instance_valid(_pause_resume_button):
 		_pause_resume_button.grab_focus()
 
@@ -1369,27 +1714,6 @@ func _show_pause_settings() -> void:
 		_pause_settings_first_control.grab_focus()
 
 
-func _add_pause_setting_slider(parent: Control, label_text: String, setting_key: String, value: float) -> HSlider:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 16)
-	var label := MENU_SKIN.style_label(Label.new(), 18, MENU_SKIN.INK, true)
-	label.text = label_text
-	label.custom_minimum_size = Vector2(120.0, 0.0)
-	row.add_child(label)
-	var slider := HSlider.new()
-	slider.name = "PauseSetting_%s" % setting_key
-	slider.custom_minimum_size = Vector2(360.0, 38.0)
-	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	slider.min_value = 0.0
-	slider.max_value = 100.0
-	slider.step = 1.0
-	slider.value = value * 100.0
-	slider.value_changed.connect(func(new_value: float) -> void: _update_pause_setting(setting_key, new_value / 100.0))
-	row.add_child(slider)
-	parent.add_child(row)
-	return slider
-
-
 func _update_pause_setting(setting_key: String, value: Variant) -> void:
 	var app := get_node_or_null("/root/App")
 	var applied := app and app.has_method("update_setting") and bool(app.call("update_setting", setting_key, value))
@@ -1403,25 +1727,8 @@ func _update_pause_setting(setting_key: String, value: Variant) -> void:
 		_pause_settings_status.text = "Saved."
 
 
-func _pause_panel_style(fill: Color, border: Color) -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = fill
-	box.border_color = border
-	box.set_border_width_all(3)
-	box.set_corner_radius_all(10)
-	return box
-
-
 func _apply_menu_button_art(button: Button, primary: bool = false) -> void:
 	MENU_SKIN.apply_button(button, primary)
-
-
-func _pause_checker_strip() -> Control:
-	var strip := Control.new()
-	strip.custom_minimum_size = Vector2(0.0, PAUSE_STRIP_HEIGHT)
-	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	strip.draw.connect(func() -> void: MENU_SKIN.draw_flag(strip, Rect2(Vector2.ZERO, strip.size), PAUSE_STRIP_HEIGHT * 0.5))
-	return strip
 
 
 func _add_pause_button(parent: Control, text: String, callback: Callable, primary: bool = false) -> Button:
@@ -1439,6 +1746,8 @@ func _add_pause_button(parent: Control, text: String, callback: Callable, primar
 
 
 func _on_retry_pressed() -> void:
+	if not _retry_button.visible:
+		return
 	if _save_error.is_empty():
 		restart_race()
 	else:
@@ -1456,40 +1765,109 @@ func _on_mastery_pressed() -> void:
 func _attempt_result_commit(results: Array) -> void:
 	var committed := _report_result_to_app(results)
 	var mastery_mode := String(_session.get("mode", "")) == "mastery"
-	_retry_button.disabled = false
-	_continue_button.disabled = not committed and not mastery_mode
-	_retry_button.text = "RETRY" if committed else "RETRY SAVE"
 	var app := get_node_or_null("/root/App")
+	_retry_button.visible = not committed or app == null or not app.has_method("can_retry_race") or bool(app.call("can_retry_race"))
+	_retry_button.disabled = not _retry_button.visible
+	_continue_button.disabled = not committed and not mastery_mode
+	_continue_button.visible = committed or String(_session.get("mode", "")) != "run"
+	_retry_button.text = "RETRY" if committed else ("RETRY RESULT" if String(_session.get("mode", "")) == "run" and not _result_save_failed else "RETRY SAVE")
 	var mastery_available := committed and app and app.has_method("can_start_mastery_rematch") and bool(app.call("can_start_mastery_rematch"))
 	_mastery_button.visible = mastery_available
 	_mastery_button.disabled = not mastery_available
-	_layout_result_actions(mastery_available)
-	_retry_button.focus_neighbor_right = _retry_button.get_path_to(_mastery_button if mastery_available else _continue_button)
-	_continue_button.focus_neighbor_left = _continue_button.get_path_to(_mastery_button if mastery_available else _retry_button)
+	var retry_target: Control = _mastery_button if mastery_available else (_continue_button if _continue_button.visible else _retry_button)
+	_retry_button.focus_neighbor_right = _retry_button.get_path_to(retry_target)
+	_continue_button.focus_neighbor_left = _continue_button.get_path_to(_mastery_button if mastery_available else (_retry_button if _retry_button.visible else _continue_button))
 	if mastery_available:
 		_mastery_button.focus_neighbor_left = _mastery_button.get_path_to(_retry_button)
 		_mastery_button.focus_neighbor_right = _mastery_button.get_path_to(_continue_button)
 	_update_results(results)
+	if committed and _wear_out_pending and not _wear_out_presented:
+		_present_wear_out()
+		return
 	if committed:
 		_continue_button.grab_focus()
 	else:
 		_retry_button.grab_focus()
 
 
-func _layout_result_actions(mastery_available: bool) -> void:
-	if mastery_available:
-		_retry_button.position.x = 26.0
-		_mastery_button.position.x = 225.0
-		_continue_button.position.x = 424.0
+func _set_wear_out_beat(beat: String) -> void:
+	wear_out_beat = beat
+	wear_out_beat_changed.emit(beat)
+
+
+func _present_wear_out() -> void:
+	_wear_out_presented = true
+	_wear_out_active = true
+	_results_panel.hide()
+	_race_hud.hide()
+	_countdown_label.hide()
+	_pause_overlay.enabled = false
+	race_manager.is_running = false
+	for racer: Node2D in race_manager.get_rankings():
+		if racer is VehicleController:
+			(racer as VehicleController).set_controls_locked(true)
+			(racer as VehicleController).linear_velocity = Vector2.ZERO
+			(racer as VehicleController).angular_velocity = 0.0
+			(racer as VehicleController).freeze = true
+	camera.set_physics_process(false)
+	camera.global_position = _player_vehicle.global_position
+	camera.reset_smoothing()
+	_set_wear_out_beat("wreck")
+	var reduced := _reduced_motion_enabled()
+	await get_tree().create_timer(REDUCED_BEAT_SECONDS if reduced else WEAR_HOLD_SECONDS).timeout
+	if not _wear_out_towed:
+		_set_wear_out_beat("run_over")
+		_race_flash_label.present("RUN OVER", false, _player_screen_rect())
+		_race_flash_label.modulate.a = 1.0
+		await get_tree().create_timer(REDUCED_BEAT_SECONDS if reduced else WEAR_HOLD_SECONDS).timeout
 	else:
-		_retry_button.position.x = 126.0
-		_continue_button.position.x = 324.0
+		var pickup := TowPickup.new()
+		pickup.name = "TowPickup"
+		pickup.rotation = _player_vehicle.rotation
+		var forward := Vector2.UP.rotated(pickup.rotation)
+		var hooked := _player_vehicle.global_position + forward * pickup.hook_target.y
+		add_child(pickup)
+		pickup.global_position = hooked if reduced else hooked + forward * 180.0
+		_set_wear_out_beat("pickup")
+		var backing := create_tween()
+		backing.tween_property(pickup, "global_position", hooked, REDUCED_BEAT_SECONDS if reduced else TOW_PICKUP_SECONDS)
+		await backing.finished
+		_player_vehicle.reparent(pickup, true)
+		_set_wear_out_beat("passenger")
+		var frame := PassengerFrame.new()
+		frame.name = "TowPassengerView"
+		$HUD.add_child(frame)
+		# The driver stays out of control: the right-seat framing rides past the
+		# oversized room while the frozen car follows the pickup's hook.
+		var ride_offset := forward * 480.0
+		camera.global_position = pickup.global_position + Vector2.RIGHT.rotated(pickup.rotation) * 70.0
+		var ride := create_tween().set_parallel(true)
+		if not reduced:
+			ride.tween_property(pickup, "global_position", pickup.global_position + ride_offset, TOW_RIDE_SECONDS)
+			ride.tween_property(camera, "global_position", camera.global_position + ride_offset, TOW_RIDE_SECONDS)
+		else:
+			ride.tween_interval(REDUCED_BEAT_SECONDS)
+		await ride.finished
+		frame.queue_free()
+		var bench := TowPickup.new()
+		bench.name = "TowDestinationBench"
+		bench.bench = true
+		add_child(bench)
+		bench.global_position = pickup.global_position + forward * 170.0
+		camera.global_position = bench.global_position
+		_set_wear_out_beat("bench")
+		_race_flash_label.present("THE NEXT BENCH", false, _player_screen_rect())
+		_race_flash_label.modulate.a = 1.0
+		await get_tree().create_timer(REDUCED_BEAT_SECONDS if reduced else WEAR_HOLD_SECONDS).timeout
+	_wear_out_active = false
+	request_return()
 
 
 func _report_result_to_app(results: Array) -> bool:
-	if String(_session.get("mode", "")) == "strip":
+	if _is_strip_route():
 		return true
 	_save_error = ""
+	_result_save_failed = false
 	var app := get_node_or_null("/root/App")
 	if app == null or _session.is_empty() or not app.has_method("report_race_result"):
 		return true
@@ -1500,24 +1878,74 @@ func _report_result_to_app(results: Array) -> bool:
 				"best_lap": 0.0 if is_inf(_best_lap) else _best_lap,
 				"ghost_samples": PERSONAL_GHOST_SCRIPT.finalize_samples(_ghost_samples, finish_time),
 			}
+			var run: RunSession = app.call("current_run_session") as RunSession if String(_session.get("mode", "")) == "run" else null
+			var before := _night_result_snapshot(run) if run != null else {}
+			var live: Dictionary = app.call("get_current_race_session")
+			var already_applied := bool(live.get("run_result_applied", false))
 			var committed := bool(app.call("report_race_result", int(result["position"]), finish_time, results, bool(result.get("dnf", false)), performance))
+			live = app.call("get_current_race_session")
+			_result_save_failed = bool(live.get("result_save_failed", false))
+			if run != null and not already_applied and bool(live.get("run_result_applied", false)):
+				_night_consequences = _night_result_consequences(before, run, live.get("result", {}))
+				run.set_meta("night_result_consequences", _night_consequences)
+				var worn_out := RunSession.RUN_STATE.is_worn_out(run.run_state.get_car_wear(String(before["car_id"])))
+				_wear_out_towed = run.towed_to_bench and run.tow_count < int(before["tow_count"])
+				_wear_out_pending = worn_out or _wear_out_towed
 			if not committed and app.has_method("get_last_save_error"):
 				_save_error = String(app.call("get_last_save_error"))
+				if app.has_method("get_current_race_session"):
+					var pending: Dictionary = app.call("get_current_race_session")
+					_save_error = String(pending.get("save_error", _save_error))
 			return committed
 	return true
 
 
+func _night_result_snapshot(run: RunSession) -> Dictionary:
+	var node_type := String(run.current_node().get("type", ""))
+	var opponents: Array = run.opponents_for_node(run.current_node_id).get("opponents", []) if node_type in ["rival", "act_rival"] else []
+	return {
+		"points": run.run_points,
+		"car_id": run.current_car_id,
+		"wear": run.run_state.get_car_wear(run.current_car_id),
+		"act": run.current_map.act,
+		"cars": run.owned_cars.keys(),
+		"pending_offer": run.pending_offer,
+		"completed": run.is_complete(),
+		"rival_car": String(opponents[0]["vehicle_id"]) if not opponents.is_empty() else "",
+		"node_type": node_type,
+		"tow_count": run.tow_count,
+	}
+
+
+func _night_result_consequences(before: Dictionary, run: RunSession, result: Dictionary) -> String:
+	var changes: Array[String] = []
+	var points := run.run_points - int(before["points"])
+	if points > 0:
+		changes.append("+%d POINTS" % points)
+	if String(before["node_type"]) == "rival" and (int(result.get("position", 1)) != 1 or bool(result.get("dnf", false))):
+		changes.append("RIVAL LOSS: -%d POINTS" % absi(points))
+	var wear := run.run_state.get_car_wear(String(before["car_id"]))
+	if wear != String(before["wear"]):
+		changes.append("WEAR: %s -> %s" % [String(before["wear"]).to_upper(), wear.to_upper()])
+	if RunState.is_worn_out(wear) and int(before["tow_count"]) == 0:
+		changes.append("NO TOW")
+	for car: Dictionary in run.won_cars():
+		var car_id := String(car["id"])
+		var offered := run.pending_offer == car_id and run.pending_offer != String(before["pending_offer"])
+		var final_reward := run.is_complete() and not bool(before["completed"]) and car_id == String(before["rival_car"])
+		if car_id not in (before["cars"] as Array) or offered or final_reward:
+			var vehicle := CATALOG.get_vehicle(car_id)
+			if vehicle.is_empty():
+				vehicle = CATALOG.generated_vehicle(car)
+			var decision := " - DECIDE AT THE BOARD" if run.pending_offer == car_id else " - BANKED"
+			changes.append("WON: " + String(vehicle["name"]).to_upper() + decision)
+	if run.current_map.act > int(before["act"]):
+		var nbsp := String.chr(0xA0)
+		changes.append("ACT%s%d%sUNLOCKED" % [nbsp, run.current_map.act, nbsp])
+	if run.is_failed() or run.is_complete():
+		changes.append("THE NIGHT IS OVER")
+	return " · ".join(changes) if not changes.is_empty() else "NIGHT UNCHANGED"
+
+
 func _format_time(total_seconds: float) -> String:
 	return "%02d:%04.1f" % [int(total_seconds / 60.0), fmod(total_seconds, 60.0)]
-
-
-func _ordinal(value: int) -> String:
-	match value:
-		1:
-			return "1ST"
-		2:
-			return "2ND"
-		3:
-			return "3RD"
-		_:
-			return "%dTH" % value

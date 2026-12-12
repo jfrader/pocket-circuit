@@ -179,8 +179,8 @@ const VEHICLES := [
 		"id": "rustbug",
 		"name": "Rustbug",
 		"archetype": "Balanced",
-		"strength": "Predictable recovery and all-round pace",
-		"tradeoff": "No dominant specialty",
+		"strength": "Finds its feet quickly after a slide",
+		"tradeoff": "Won't outrun the heavy cars on a straight",
 		"unlock": "Start",
 		"tint": "f5d25c",
 		"car_art": {
@@ -197,8 +197,8 @@ const VEHICLES := [
 		"id": "pinbolt",
 		"name": "Pinbolt",
 		"archetype": "Grip",
-		"strength": "Braking and technical corner speed",
-		"tradeoff": "Lower drift boost and top speed",
+		"strength": "Brakes hard and sticks to tight bends",
+		"tradeoff": "Slides give little boost; straights cost ground",
 		"unlock": "Win Act I",
 		"tint": "71b7ff",
 		"car_art": {
@@ -215,8 +215,8 @@ const VEHICLES := [
 		"id": "scrapjaw",
 		"name": "Scrapjaw",
 		"archetype": "Heavy",
-		"strength": "Stability, collisions, and straight-line speed",
-		"tradeoff": "Slow turn-in and recovery",
+		"strength": "Takes a shove and keeps pulling down the straight",
+		"tradeoff": "Needs room to turn and time to straighten after a slide",
 		"unlock": "Win Act II",
 		"tint": "db724d",
 		"car_art": {
@@ -233,8 +233,8 @@ const VEHICLES := [
 		"id": "flicker",
 		"name": "Flicker",
 		"archetype": "Drift",
-		"strength": "Rotation and boost generation",
-		"tradeoff": "Demands precise counter-steer",
+		"strength": "Swings into long slides that fill the boost tank",
+		"tradeoff": "Steer against the slide or the tail keeps coming round",
 		"unlock": "Complete championship",
 		"tint": "ca78ff",
 		"car_art": {
@@ -251,8 +251,8 @@ const VEHICLES := [
 		"id": "thimble",
 		"name": "Thimble",
 		"archetype": "Lightweight",
-		"strength": "Nimble acceleration and tight steering",
-		"tradeoff": "Lower top speed and crash durability",
+		"strength": "Darts off the line and nips through tight gaps",
+		"tradeoff": "Gets knocked about; runs out of pace on straights",
 		"unlock": "Quick Race",
 		"tint": "ffd166",
 		"car_art": {
@@ -270,8 +270,8 @@ const VEHICLES := [
 		"id": "spindle",
 		"name": "Spindle",
 		"archetype": "Technical",
-		"strength": "Precision grip and confident braking",
-		"tradeoff": "Minimal drift assistance",
+		"strength": "Stops short and holds the inside of a bend",
+		"tradeoff": "The tyres catch before a slide earns much boost",
 		"unlock": "Quick Race",
 		"tint": "9ad1ff",
 		"car_art": {
@@ -289,8 +289,8 @@ const VEHICLES := [
 		"id": "anvil",
 		"name": "Anvil",
 		"archetype": "Bruiser",
-		"strength": "Brute straight-line speed and collision resistance",
-		"tradeoff": "Sluggish steering and turn-in",
+		"strength": "Powers down straights without being shoved aside",
+		"tradeoff": "Turn early or it runs wide",
 		"unlock": "Quick Race",
 		"tint": "c98a6b",
 		"car_art": {
@@ -308,8 +308,8 @@ const VEHICLES := [
 		"id": "dustmite",
 		"name": "Dustmite",
 		"archetype": "Off-Road",
-		"strength": "Wild boost and loose rotation",
-		"tradeoff": "Requires throttle discipline",
+		"strength": "Kicks its tail out and leaps forward on boost",
+		"tradeoff": "Too much throttle sends the rear wheels wide",
 		"unlock": "Quick Race",
 		"tint": "c9e07b",
 		"car_art": {
@@ -455,7 +455,58 @@ static func get_vehicle(vehicle_id: String) -> Dictionary:
 	for vehicle: Dictionary in VEHICLES:
 		if String(vehicle["id"]) == vehicle_id:
 			return vehicle.duplicate(true)
+	return VehicleDirectory.get_vehicle(vehicle_id)
+
+
+## The shipped car whose chassis and engine a generated car of this type builds on.
+static func base_vehicle_for_type(car_type: String) -> Dictionary:
+	for vehicle: Dictionary in VEHICLES:
+		if String((vehicle["car_art"] as Dictionary)["type"]) == car_type:
+			return vehicle.duplicate(true)
 	return {}
+
+
+## Describes a won car ({id, seed, type, roll, won_from, act, fitted_parts?}) in the
+## catalog's vehicle shape: its name, look and handling line come from the
+## procedural generator, its physics from its type's base car moved by its roll
+## and then by the run parts fitted to it.
+static func is_shipped(vehicle_id: String) -> bool:
+	for vehicle: Dictionary in VEHICLES:
+		if String(vehicle["id"]) == vehicle_id:
+			return true
+	return false
+
+
+static func generated_vehicle(car: Dictionary) -> Dictionary:
+	if is_shipped(String(car.get("id", ""))):
+		# A rival's shipped car keeps its authored name, art and physics.
+		var shipped := get_vehicle(String(car["id"]))
+		shipped["fitted_parts"] = RunParts.normalize_list(car.get("fitted_parts", []))
+		shipped["won_from"] = String(car.get("won_from", ""))
+		shipped["act"] = int(car.get("act", 0))
+		return shipped
+	var car_type := String(car.get("type", ""))
+	var base := base_vehicle_for_type(car_type)
+	var generated := ProceduralCarGenerator.generate(int(car.get("seed", 0)), car_type)
+	if base.is_empty() or generated.is_empty():
+		return {}
+	var handling: Dictionary = generated["handling"]
+	return {
+		"id": String(car["id"]),
+		"name": String(generated["display_name"]),
+		"archetype": String(handling["display_name"]),
+		"strength": String(handling["description"]),
+		"tradeoff": "",
+		"unlock": "Won in a run",
+		"tint": String((generated["palette"] as Dictionary)["body_mid"]).trim_prefix("#"),
+		"car_art": {"seed": int(car["seed"]), "type": car_type, "options": {"palette": String(generated["palette_id"]), "parts": (generated["parts"] as Dictionary).duplicate(true)}},
+		"stats_path": String(base["stats_path"]),
+		"base_vehicle": String(base["id"]),
+		"roll": (car.get("roll", {}) as Dictionary).duplicate(true),
+		"fitted_parts": RunParts.normalize_list(car.get("fitted_parts", [])),
+		"won_from": String(car.get("won_from", "")),
+		"act": int(car.get("act", 0)),
+	}
 
 
 static func get_driver(driver_id: String) -> Dictionary:
@@ -497,6 +548,17 @@ static func championship_vehicle_ids() -> Array[String]:
 		if avail != "quick_race":
 			ids.append(String(vehicle["id"]))
 	return ids
+
+
+## Garage order: grouped by car type, then by handling line, then by name.
+static func garage_order(vehicle_ids: Array[String]) -> Array[String]:
+	var ordered := vehicle_ids.duplicate()
+	var key := func(vehicle_id: String) -> Array:
+		var vehicle := get_vehicle(vehicle_id)
+		var car_type := String((vehicle.get("car_art", {}) as Dictionary).get("type", ""))
+		return [ProceduralCarGenerator.SUPPORTED_TYPES.find(car_type), String(vehicle.get("archetype", "")), String(vehicle.get("name", vehicle_id))]
+	ordered.sort_custom(func(a: String, b: String) -> bool: return key.call(a) < key.call(b))
+	return ordered
 
 
 static func quick_race_vehicle_ids() -> Array[String]:
@@ -590,14 +652,22 @@ static func apply_event_result(progress: Dictionary, event_id: String, position:
 
 static func create_vehicle_stats(vehicle_id: String) -> VehicleStats:
 	var vehicle := get_vehicle(vehicle_id)
-	if vehicle.is_empty():
-		vehicle = get_vehicle("rustbug")
+	return build_vehicle_stats(vehicle if not vehicle.is_empty() else get_vehicle("rustbug"))
+
+
+## The physics of a described vehicle: its shipped stats, moved by its roll and
+## then by its fitted run parts when it has them.
+static func build_vehicle_stats(vehicle: Dictionary) -> VehicleStats:
 	var stats_path := String(vehicle.get("stats_path", ""))
 	var source := ResourceLoader.load(stats_path) as VehicleStats
 	if source == null:
-		push_error("Vehicle '%s' could not load VehicleStats from %s" % [String(vehicle.get("id", vehicle_id)), stats_path])
+		push_error("Vehicle '%s' could not load VehicleStats from %s" % [String(vehicle.get("id", "")), stats_path])
 		return VehicleStats.new()
 	var resource := source.duplicate(true) as VehicleStats
+	if vehicle.has("roll"):
+		resource = CarProfile.apply_roll(resource, vehicle["roll"])
+	if vehicle.has("fitted_parts"):
+		resource = RunParts.apply(resource, vehicle["fitted_parts"])
 	for validation_error: String in resource.get_validation_errors():
 		push_error("Vehicle '%s' has invalid physics data: %s" % [String(vehicle["id"]), validation_error])
 	return resource

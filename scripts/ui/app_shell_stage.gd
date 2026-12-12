@@ -7,11 +7,18 @@ const SKIN := preload("res://scripts/ui/motorsport_skin.gd")
 const DriverDirectory := preload("res://scripts/progression/driver_directory.gd")
 const CAR_ASPECT := 0.75
 const CARD_ASPECT := 1.24
-const STAT_KEYS: Array[String] = ["speed", "grip", "mass", "drift"]
-const SPEC_CARD_MAX_HEIGHT := 300.0
+const SHAPE_CARD_MAX_HEIGHT := 330.0
 const CONFETTI_SEED := 1278
 const CONFETTI_PIECES := 46
 const ROOM_ICON_RADIUS := 32.0
+## The ending's podium: each place's centre across the stage and step height,
+## first in the middle and tallest.
+const PODIUM_X := {1: 0.5, 2: 0.19, 3: 0.81}
+## Step centres when only two drivers stand on the podium.
+const PODIUM_X_PAIR := {1: 0.655, 2: 0.345}
+const PODIUM_HEIGHT := {1: 0.27, 2: 0.19, 3: 0.12}
+const PODIUM_FLOOR := 0.94
+const PODIUM_STEP_WIDTH := 0.3
 
 var mode: StringName = &"title"
 var vehicle_id := "rustbug"
@@ -19,6 +26,16 @@ var driver_id := "rae"
 var secondary_driver_id := ""
 var theme_id := "kitchen"
 var unlocked_vehicle_ids: Array[String] = ["rustbug"]
+## The garage's six-axis shape: the car shown, the car it is compared with,
+## and how far the drawing has travelled from the previous car (0..1).
+var shape: Dictionary = {}
+var compare_shape: Dictionary = {}
+var compare_label := ""
+var shape_blend := 1.0:
+	set(value):
+		shape_blend = value
+		queue_redraw()
+var _shape_from: Dictionary = {}
 
 
 func _ready() -> void:
@@ -85,7 +102,7 @@ static func draw_portrait_card(item: CanvasItem, center: Vector2, width: float, 
 	item.draw_texture_rect(texture, photo, false)
 	item.draw_rect(photo, SKIN.INK, false, 2.0)
 	if captioned:
-		var caption_size := clampi(roundi(width * 0.1), 11, 20)
+		var caption_size := clampi(roundi(width * 0.1), SKIN.TYPE_CAPTION, SKIN.TYPE_SUBHEAD)
 		var caption_y := photo.end.y + (card.end.y - photo.end.y) * 0.5 + caption_size * 0.36
 		SKIN.draw_text(item, Vector2(card.position.x, caption_y), _first_name(id), caption_size, SKIN.INK, width, HORIZONTAL_ALIGNMENT_CENTER)
 	SKIN.draw_tape(item, Vector2(0.0, card.position.y + 2.0), Vector2(width * 0.42, maxf(12.0, width * 0.12)))
@@ -177,13 +194,29 @@ func _draw_title_stage() -> void:
 	_draw_roster(Rect2(mat.position.x + 16.0, mat.end.y - mat.size.y * 0.2, mat.size.x - 32.0, mat.size.y * 0.17), CATALOG.championship_vehicle_ids())
 
 
+## Moves the garage shape to a new car; the caller animates shape_blend to 1.
+func show_shape(next_shape: Dictionary, next_compare: Dictionary, next_compare_label: String) -> void:
+	_shape_from = _blended_shape() if not shape.is_empty() else next_shape
+	shape = next_shape
+	compare_shape = next_compare
+	compare_label = next_compare_label
+	shape_blend = 0.0
+
+
+func _blended_shape() -> Dictionary:
+	var out := {}
+	for axis: String in CarProfile.AXES:
+		out[axis] = lerpf(float(_shape_from.get(axis, 0.0)), float(shape.get(axis, 0.0)), shape_blend)
+	return out
+
+
 func _draw_vehicle_stage() -> void:
-	var table_radius := minf(size.x * 0.34, size.y * 0.46)
-	var table_center := Vector2(size.x * 0.36, size.y * 0.5)
+	var table_radius := minf(size.x * 0.21, size.y * 0.42)
+	var table_center := Vector2(size.x * 0.23, size.y * 0.5)
 	_draw_turntable(table_center, table_radius)
 	draw_car(self, table_center, table_radius * 1.45, vehicle_id, -0.35)
-	var card_height := minf(size.y * 0.76, SPEC_CARD_MAX_HEIGHT)
-	_draw_spec_card(Rect2(size.x * 0.7, (size.y - card_height) * 0.5, size.x * 0.28, card_height), CATALOG.get_vehicle(vehicle_id))
+	var card_height := minf(size.y, SHAPE_CARD_MAX_HEIGHT)
+	_draw_shape_card(Rect2(size.x * 0.47, (size.y - card_height) * 0.5, size.x * 0.53, card_height))
 
 
 func _draw_briefing_stage() -> void:
@@ -264,13 +297,42 @@ func _draw_cast_stage() -> void:
 		draw_portrait_card(self, center, card_width, String(cast[index]["id"]), (-0.07 if (index % 2 == 0) else 0.06))
 
 
+## Who stands on each podium step: the player first, the final rival second and
+## another act rival third, when the acts name one.
+func podium() -> Dictionary:
+	var runner_up := secondary_driver_id if not secondary_driver_id.is_empty() else "cass"
+	var on_step := {1: driver_id, 2: runner_up}
+	for act: Dictionary in CATALOG.ACTS:
+		var rival := act_rival(int(act["number"]))
+		if not rival in ["", runner_up, driver_id]:
+			on_step[3] = rival
+			break
+	return on_step
+
+
+## The championship podium: the player on the top step with their car and the
+## trophy, and the rest of `podium` beside them.
 func _draw_ending_stage() -> void:
 	_draw_confetti()
-	var champion := secondary_driver_id if not secondary_driver_id.is_empty() else "cass"
-	draw_portrait_card(self, size * Vector2(0.25, 0.23), minf(size.x * 0.26, 140.0), driver_id, -0.08)
-	draw_portrait_card(self, size * Vector2(0.75, 0.23), minf(size.x * 0.26, 140.0), champion, 0.08)
-	_draw_trophy(size * Vector2(0.52, 0.64), minf(size.y / 460.0, 1.5))
-	draw_car(self, size * Vector2(0.16, 0.8), minf(size.y * 0.18, 110.0), vehicle_id, -0.35)
+	var on_step := podium()
+	var step_x: Dictionary = PODIUM_X if on_step.has(3) else PODIUM_X_PAIR
+	var step_width := size.x * PODIUM_STEP_WIDTH
+	var card_width := minf(step_width * 0.78, 132.0)
+	var floor_y := size.y * PODIUM_FLOOR
+	var winner_top := 0.0
+	for place: int in [2, 3, 1]:
+		if not on_step.has(place):
+			continue
+		var height := size.y * float(PODIUM_HEIGHT[place])
+		var step := Rect2(size.x * float(step_x[place]) - step_width * 0.5, floor_y - height, step_width, height)
+		SKIN.draw_plate(self, step, SKIN.YELLOW if place == 1 else SKIN.CREAM)
+		SKIN.draw_text(self, Vector2(step.position.x, step.position.y + SKIN.TYPE_TITLE + SKIN.SPACE_3), str(place), SKIN.TYPE_TITLE, SKIN.INK, step.size.x, HORIZONTAL_ALIGNMENT_CENTER)
+		var card_center := Vector2(step.get_center().x, step.position.y - card_width * CARD_ASPECT * 0.5 - SKIN.SPACE_2)
+		draw_portrait_card(self, card_center, card_width, String(on_step[place]), 0.0 if place == 1 else (-0.06 if place == 2 else 0.06))
+		if place == 1:
+			winner_top = card_center.y - card_width * CARD_ASPECT * 0.5
+			draw_car(self, Vector2(step.get_center().x, step.end.y - step.size.y * 0.32), minf(step.size.y * 0.42, 72.0), vehicle_id, PI * 0.5)
+	_draw_trophy(Vector2(size.x * float(step_x[1]), winner_top * 0.5), minf(winner_top / 150.0, 1.1))
 
 
 func _draw_mug(center: Vector2) -> void:
@@ -313,17 +375,8 @@ func _draw_turntable(center: Vector2, radius: float) -> void:
 	draw_arc(center, radius + SKIN.LINE + 5.0, PI * 0.1, PI * 0.65, 24, SKIN.ORANGE, 6.0, true)
 
 
-func _draw_spec_card(rect: Rect2, vehicle: Dictionary) -> void:
-	SKIN.draw_plate(self, rect, SKIN.CREAM)
-	SKIN.draw_tape(self, Vector2(rect.get_center().x, rect.position.y + 2.0), Vector2(rect.size.x * 0.5, 20.0), -0.05)
-	var ratings: Dictionary = vehicle.get("ratings", {})
-	var row_height := (rect.size.y - 30.0) / float(STAT_KEYS.size())
-	var tube_width := rect.size.x - 28.0 - SKIN.SHADOW
-	for index in STAT_KEYS.size():
-		var key := STAT_KEYS[index]
-		var top := rect.position.y + 22.0 + row_height * index
-		SKIN.draw_text(self, Vector2(rect.position.x + 15.0, top + 18.0), key.to_upper(), 14, SKIN.INK)
-		SKIN.draw_tube(self, Rect2(rect.position.x + 14.0, top + 26.0, tube_width, 18.0), float(ratings.get(key, 0.0)), _stat_color(key), SKIN.CREAM)
+func _draw_shape_card(rect: Rect2) -> void:
+	CarShapeView.draw_card(self, rect, _blended_shape(), shape, compare_shape, compare_label, 26.0, mode == &"vehicle")
 
 
 func _draw_track_card(rect: Rect2, room: String) -> void:
@@ -383,8 +436,6 @@ func _draw_wrench(center: Vector2, scale_factor: float) -> void:
 
 func _draw_trophy(center: Vector2, scale_factor: float) -> void:
 	draw_set_transform(center, 0.0, Vector2.ONE * scale_factor)
-	SKIN.draw_plate(self, Rect2(-62.0, 64.0, 124.0, 44.0), SKIN.WOOD)
-	SKIN.draw_text(self, Vector2(-62.0, 96.0), "1", 26, SKIN.YELLOW, 124.0, HORIZONTAL_ALIGNMENT_CENTER)
 	var cup := PackedVector2Array([Vector2(-44, -62), Vector2(44, -62), Vector2(32, 4), Vector2(12, 24), Vector2(-12, 24), Vector2(-32, 4)])
 	for pass_index in 2:
 		var grow := SKIN.LINE if pass_index == 0 else 0.0
@@ -424,14 +475,3 @@ func _ring(color: Color, width: int, radius: int) -> StyleBoxFlat:
 
 static func _first_name(id: String) -> String:
 	return String(CATALOG.get_driver(id).get("name", id)).get_slice(" ", 0).to_upper()
-
-
-func _stat_color(key: String) -> Color:
-	match key:
-		"speed":
-			return SKIN.ORANGE
-		"grip":
-			return SKIN.LIME
-		"mass":
-			return SKIN.BLUE
-	return SKIN.YELLOW

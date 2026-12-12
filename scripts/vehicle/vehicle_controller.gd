@@ -4,6 +4,9 @@ extends RigidBody2D
 const IDENTITIES := preload("res://scripts/presentation/procedural_identity_library.gd")
 const COLLISION_RESPONSE := preload("res://scripts/vehicle/collision_response_policy.gd")
 const DYNAMICS := preload("res://scripts/vehicle/vehicle_dynamics.gd")
+const SURFACE_CARRY := preload("res://scripts/vehicle/surface_carry.gd")
+const SURFACE_TRAIL := preload("res://scripts/vehicle/surface_trail_painter.gd")
+const CARRY_TINT_WEIGHT := 0.7
 const CONTACT_RELEASE_GRACE := 0.12
 ## A small steer is not tyre sound. The bed stays at zero until the wheel is
 ## well past a correction, then rises slowly toward full lock.
@@ -15,7 +18,6 @@ const TYRE_FULL_SPEED := 120.0
 ## Slip angle where a sliding tyre starts to screech, and where the screech peaks.
 const SCREECH_ONSET_DEG := 12.0
 const SCREECH_FULL_DEG := 35.0
-const RACER_TAG_Y_OFFSETS := [-64.0, -84.0, -84.0, -64.0]
 const MAX_EXTERNAL_POWER_MULTIPLIER := 1.15
 const LEGACY_ANGULAR_DAMP := 2.5
 const LEGACY_ENGINE_CURVE_MIN := 0.1
@@ -55,6 +57,8 @@ var surface_grip_multiplier: float = 1.0
 var surface_speed_multiplier: float = 1.0
 var driver_display_name: String = "Driver"
 var vehicle_display_name: String = "Rustbug"
+## The name tag the race draws over this car (see RacerTagLayer).
+var racer_tag_text := ""
 var controls_locked: bool = false
 
 var _steer_input: float = 0.0
@@ -71,6 +75,9 @@ var _external_power_multiplier: float = 1.0
 var _base_surface: StringName = &"polished counter"
 var _surface_modifiers: Dictionary = {}
 var _surface_sequence: int = 0
+var surface_carry := SURFACE_CARRY.new()
+var surface_trail: Node2D
+var _carry_sprite: Sprite2D
 var _contact_elapsed := 0.0
 var _contact_pair_last_seen: Dictionary = {}
 var _last_output_velocity := Vector2.ZERO
@@ -82,8 +89,6 @@ var _seen_pairs: Dictionary = {}
 var _snapshot_result: Dictionary = {}
 var has_static_contact := false
 var static_contact_normal := Vector2.ZERO
-var _racer_tag: Label
-var _racer_tag_offset := Vector2(-45.0, -64.0)
 var _car_sprite: Sprite2D
 var _visual_key := ""
 var _wheel_travel := 0.0
@@ -111,11 +116,17 @@ var _rear_grip_recovery := 1.0  # 0..1 interpolation factor during recovery
 var _front_lateral_force := 0.0  # cached for friction circle
 var _rear_lateral_force := 0.0  # cached for friction circle
 var _slide: Dictionary = {}
+var _carry_active := false
+var _carry_finished := false
 
 
 
 func _ready() -> void:
 	apply_stats(stats)
+	surface_trail = SURFACE_TRAIL.new()
+	surface_trail.name = "SurfaceTrail"
+	add_child(surface_trail)
+	_carry_sprite = get_node_or_null("VisualRoot/CarSprite") as Sprite2D
 	gravity_scale = 0.0
 	linear_damp = 0.0
 	angular_damp = 0.0 if stats.physics_model_version != 0 else LEGACY_ANGULAR_DAMP
@@ -128,9 +139,10 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if is_instance_valid(_racer_tag):
-		_racer_tag.global_position = global_position + _racer_tag_offset
 	_read_input()
+	update_surface_carry(delta)
+	if not controls_locked:
+		_steer_input = clampf(_steer_input + surface_carry.steering_noise, -1.0, 1.0)
 	_update_car_animation(delta)
 	var ver := stats.physics_model_version
 	if ver == 1:
@@ -355,7 +367,7 @@ func configure_identity(driver_name: String, racer_vehicle_name: String, vehicle
 	set_meta(&"driver_display_name", driver_name)
 	set_meta(&"vehicle_display_name", racer_vehicle_name)
 	configure_visual_identity(vehicle_id)
-	_configure_racer_tag(driver_name)
+	racer_tag_text = "YOU" if control_mode == ControlMode.PLAYER else driver_name.to_upper()
 
 
 func configure_visual_identity(identity: Variant) -> void:
@@ -406,35 +418,15 @@ func _resolve_car_motion_texture(key: String, travel: float, steer: float) -> Te
 	return IDENTITIES.car_motion_texture_for_key(key, travel, steer)
 
 
-func _configure_racer_tag(driver_name: String) -> void:
-	var visual_root := get_node_or_null("VisualRoot") as Node2D
-	if visual_root == null:
-		return
-	var existing := visual_root.get_node_or_null("RacerTag")
-	if existing:
-		existing.free()
-	var tag := Label.new()
-	tag.name = "RacerTag"
-	tag.text = "YOU" if control_mode == ControlMode.PLAYER else driver_name.to_upper()
-	tag.position = _racer_tag_offset
-	tag.size = Vector2(90.0, 18.0)
-	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	tag.add_theme_font_size_override("font_size", 10)
-	tag.add_theme_color_override("font_color", Color("f5f0e3"))
-	tag.add_theme_color_override("font_outline_color", Color("0e151f"))
-	tag.add_theme_constant_override("outline_size", 4)
-	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tag.top_level = true
-	tag.z_index = 4
-	visual_root.add_child(tag)
-	_racer_tag = tag
-	_racer_tag.global_position = global_position + _racer_tag_offset
+## The car's footprint in viewport pixels, so screen-space UI can keep clear of it.
+func screen_rect() -> Rect2:
+	var sprite := _car_sprite if _car_sprite != null else get_node_or_null("VisualRoot/CarSprite") as Sprite2D
+	if sprite == null:
+		return Rect2(get_global_transform_with_canvas().origin, Vector2.ZERO)
+	return sprite.get_global_transform_with_canvas() * sprite.get_rect()
 
 
-func configure_racer_marker(_marker_color: Color, racer_index: int = 0) -> void:
-	_racer_tag_offset.y = RACER_TAG_Y_OFFSETS[clampi(racer_index, 0, RACER_TAG_Y_OFFSETS.size() - 1)]
-	if is_instance_valid(_racer_tag):
-		_racer_tag.global_position = global_position + _racer_tag_offset
+func configure_racer_marker(_marker_color: Color, _racer_index: int = 0) -> void:
 	var visual_root := get_node_or_null("VisualRoot") as Node2D
 	if visual_root == null:
 		return
@@ -480,10 +472,37 @@ func configure_base_surface(surface_name: StringName) -> void:
 	_refresh_surface_modifier()
 
 
-func apply_surface_modifier(source_id: int, surface_name: StringName, grip_multiplier: float, speed_multiplier: float) -> void:
+func start_surface_carry(race_seed: int, racer_slot: int) -> void:
+	surface_carry.set_seed((str(racer_slot) + ":" + str(race_seed)).hash())
+	_carry_active = true
+	_carry_finished = false
+
+
+func prepare_surface_carry() -> void:
+	_carry_active = false
+	_carry_finished = false
+	surface_carry.reset()
+	for source_id: int in _surface_modifiers:
+		var modifier: Dictionary = _surface_modifiers[source_id]
+		surface_carry.enter(source_id, modifier["name"], modifier["carry"])
+	if is_instance_valid(surface_trail):
+		surface_trail.reset()
+	_refresh_surface_modifier()
+
+
+func finish_surface_carry() -> void:
+	_carry_active = false
+	_carry_finished = true
+	reset_surface_modifiers()
+
+
+func apply_surface_modifier(source_id: int, surface_name: StringName, grip_multiplier: float, speed_multiplier: float, carry_profile: Dictionary = {}) -> void:
+	if not _carry_finished:
+		surface_carry.enter(source_id, surface_name, carry_profile)
 	_surface_sequence += 1
 	_surface_modifiers[source_id] = {
 		"name": surface_name,
+		"carry": carry_profile,
 		"grip": clampf(grip_multiplier, 0.2, 1.5),
 		"speed": clampf(speed_multiplier, 0.2, 1.5),
 		"sequence": _surface_sequence,
@@ -492,13 +511,33 @@ func apply_surface_modifier(source_id: int, surface_name: StringName, grip_multi
 
 
 func clear_surface_modifier(source_id: int) -> void:
+	surface_carry.leave(source_id)
 	_surface_modifiers.erase(source_id)
 	_refresh_surface_modifier()
 
 
 func reset_surface_modifiers() -> void:
+	surface_carry.reset()
+	if is_instance_valid(_carry_sprite):
+		_carry_sprite.modulate = Color.WHITE
+	if is_instance_valid(surface_trail):
+		surface_trail.reset()
 	_surface_modifiers.clear()
 	_refresh_surface_modifier()
+	update_surface_carry(0.0)
+
+
+func update_surface_carry(delta: float) -> void:
+	if not _carry_active:
+		return
+	var previous_grip := surface_carry.grip_multiplier
+	surface_carry.step(delta)
+	if previous_grip != surface_carry.grip_multiplier:
+		_refresh_surface_modifier()
+	if is_instance_valid(_carry_sprite):
+		_carry_sprite.modulate = Color.WHITE.lerp(surface_carry.color, surface_carry.amount * CARRY_TINT_WEIGHT)
+	if is_instance_valid(surface_trail):
+		surface_trail.step(delta, global_transform, surface_carry.color, surface_carry.amount)
 
 
 func _refresh_surface_modifier() -> void:
@@ -513,6 +552,11 @@ func _refresh_surface_modifier() -> void:
 		current_surface = modifier["name"]
 		surface_grip_multiplier = float(modifier["grip"])
 		surface_speed_multiplier = float(modifier["speed"])
+	surface_grip_multiplier = effective_surface_grip(surface_grip_multiplier)
+
+
+func effective_surface_grip(zone_grip: float) -> float:
+	return zone_grip * surface_carry.grip_multiplier
 
 
 # ═══════════════════════════════════════════════════════════════════════

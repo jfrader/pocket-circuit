@@ -1,9 +1,13 @@
 extends Node
 
+## A race scene load that has not finished by then fails instead of leaving
+## the loading screen waiting forever.
+const RACE_LOAD_TIMEOUT_MSEC := 60000
 const BOOT_SCENE := "res://scenes/boot/boot.tscn"
 const RACE_SCENE := "res://scenes/race/prototype_race.tscn"
 const CATALOG := preload("res://data/championship/catalog.gd")
 const SAVE_STORE_SCRIPT := preload("res://scripts/persistence/save_store.gd")
+const OUTCOME_RECEIPT := preload("res://scripts/persistence/run_outcome_receipt.gd")
 const CIRCUIT_IDENTITIES := preload("res://scripts/progression/championship_circuit_identity.gd")
 const MASTERY := preload("res://scripts/progression/mastery_run.gd")
 const PERSONAL_GHOST := preload("res://scripts/race/personal_ghost.gd")
@@ -14,14 +18,32 @@ const GENERATED_RULES := preload("res://scripts/race/generated_circuit_rules.gd"
 const CIRCUIT_LIBRARY := preload("res://scripts/persistence/circuit_library.gd")
 const CIRCUIT_PREVIEW_QUEUE := preload("res://scripts/race/circuit_preview_queue.gd")
 const RACE_ASSET_PRELOADER := preload("res://scripts/race/race_asset_preloader.gd")
+const STEAM_SERVICE := preload("res://scripts/steam/steam_service.gd")
 const IDENTITIES := preload("res://scripts/presentation/procedural_identity_library.gd")
 const DRIVER_ROSTER := preload("res://scripts/progression/driver_roster.gd")
 const DRIVER_DIRECTORY := preload("res://scripts/progression/driver_directory.gd")
+const RUN_SESSION := preload("res://scripts/progression/run_session.gd")
+const RUN_FINALE := preload("res://scripts/race/run_finale_circuit.gd")
 ## Every race fields the player plus three opponents.
 const ROSTER_SIZE := 3
-const LOADING_FRAME_BUDGET_USEC := 50_000
+const RUN_ACT_RIVAL_DIFFICULTY := "clockwork"
+const RUN_SEED_MAX := 0x7FFFFFFF
+## A run race finished this far down the field (or not at all) costs wear.
+const RUN_CRASH_FINISH_POSITION := 3
+const RUN_CRASH_SEVERITY := 0.6
+
+signal joypad_connection_changed(connected: bool)
 
 var current_race_session: Dictionary = {}
+## Active roguelike run, restored from the save on boot (null when there is none).
+var _current_run_session: RunSession = null
+## Presentation only: never resumed, persisted or used to transfer rewards.
+var _ended_run_board: RunSession = null
+var last_run_error: String = ""
+## Why the run is not on disk yet ("" once a run save lands); the board shows it.
+var run_save_error := ""
+var run_haul_note := ""
+var _run_sprint_destination := ""
 var _quick_roster: Dictionary = {}
 
 
@@ -64,6 +86,8 @@ static func _roster_ids(roster: Dictionary) -> Array:
 ## event is built; screen syncs can use the session's own mode.
 func _install_roster_for(mode: String) -> void:
 	var roster := _quick_roster if mode == "quick" else _championship_roster()
+	if mode == "run":
+		roster = current_race_session.get("driver_roster", {})
 	DRIVER_DIRECTORY.install_opponents(roster.get("opponents", []))
 
 
@@ -103,6 +127,9 @@ var reduced_motion := false
 var audio_director: Node
 
 var _save_store: SaveStore
+var _pending_outcome_applied := false
+var _run_drop_pending := false
+var outcome_barrier: Callable
 var _save_data: Dictionary
 var _shell: CanvasLayer
 var _shell_script: Script
@@ -116,7 +143,6 @@ var _transitioning_to_race := false
 var _loading_screen: CanvasLayer
 var _loading_cancelled := false
 var _loading_failed := false
-var _last_loading_frame_yield := 0
 var loading_metrics: Dictionary = {}
 var _mastery_calibration_queue: Array[String] = []
 var _mastery_calibration_active := false
@@ -124,6 +150,10 @@ var _mastery_calibration_worker: Node
 var _mastery_calibration_failures: Dictionary = {}
 var _circuit_preview_queue: Node
 var _race_asset_preloader: Node
+## Steam's inventory, when Steam is there; see SteamService.
+var steam: Node
+## Cars Steam dropped for this night's wins, until a run screen shows them.
+var steam_drops: Array[Dictionary] = []
 
 
 func _enter_tree() -> void:
@@ -131,6 +161,12 @@ func _enter_tree() -> void:
 	_ensure_joypad_button(&"ui_cancel", JOY_BUTTON_B)
 	_ensure_key(&"pause", KEY_ESCAPE)
 	_ensure_joypad_button(&"pause", JOY_BUTTON_START)
+
+	Input.joy_connection_changed.connect(_on_joy_connection_changed)
+	# Emit initial state once at startup if a pad is already present (Godot does not
+	# emit joy_connection_changed for pads that were connected before the game launched).
+	if not Input.get_connected_joypads().is_empty():
+		joypad_connection_changed.emit(true)
 
 
 func _ready() -> void:
@@ -156,6 +192,24 @@ func _ready() -> void:
 	if _test_mode:
 		_save_store.remove_save()
 	_save_data = _save_store.load_data()
+	var stored_run: Variant = _save_data.get("current_run", {})
+	if stored_run is Dictionary and not (stored_run as Dictionary).is_empty():
+		_current_run_session = RUN_SESSION.deserialize(stored_run as Dictionary)
+		if _current_run_session == null:
+			# The run cannot be resumed; the cars it won still go to the garage.
+			_save_data["garage_cars"] = _garage_with(RUN_SESSION.salvage_won_cars(stored_run as Dictionary))
+			_save_data["current_run"] = {}
+			if not is_save_read_only():
+				_save_candidate(_save_data.duplicate(true))
+	steam = STEAM_SERVICE.new()
+	steam.name = "SteamService"
+	add_child(steam)
+	steam.cars_changed.connect(_on_steam_cars_changed)
+	steam.car_dropped.connect(_on_steam_car_dropped)
+	if not _test_mode and steam.connect_steam():
+		steam.refresh()
+	_install_held_vehicles()
+	_settle_race_in_flight()
 	reduced_camera_shake = bool(_save_data["reduced_camera_shake"])
 	reduced_motion = bool(_save_data["reduced_motion"])
 	_apply_settings()
@@ -171,10 +225,17 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if Input.joy_connection_changed.is_connected(_on_joy_connection_changed):
+		Input.joy_connection_changed.disconnect(_on_joy_connection_changed)
 	# The prewarm builds the room off-tree; free it if the app is torn down mid-build.
 	if _prewarm_room_root != null and is_instance_valid(_prewarm_room_root):
 		_prewarm_room_root.free()
 	_prewarm_room_root = null
+	# A race scene load still running is waited for, like the prewarm workers.
+	if _race_scene_thread != null and _race_scene_thread.is_started():
+		_race_scene_thread.wait_to_finish()
+	_race_scene_thread = null
+	_race_scene = null
 	if _test_mode and _save_store:
 		_save_store.remove_save()
 
@@ -203,6 +264,10 @@ func is_save_read_only() -> bool:
 	return _save_store != null and _save_store.is_read_only
 
 
+func get_save_recovery_message() -> String:
+	return _save_store.recovery_message if _save_store != null else ""
+
+
 func get_last_save_error() -> String:
 	return _last_save_error
 
@@ -213,6 +278,11 @@ func get_save_data() -> Dictionary:
 
 func get_championship_event(event_id: String) -> Dictionary:
 	return _event_with_roster(CATALOG.get_event(event_id), _championship_roster())
+
+
+func has_joypad() -> bool:
+	# Returns true if at least one joypad is currently connected.
+	return not Input.get_connected_joypads().is_empty()
 
 
 ## The player drives one cast slot; only its portrait seed is customizable.
@@ -278,26 +348,13 @@ func request_new_championship() -> void:
 
 
 func confirm_new_championship() -> bool:
-	var preserved_settings := {
-		"difficulty": _save_data["difficulty"],
-		"master_volume": _save_data["master_volume"],
-		"music_volume": _save_data["music_volume"],
-		"sfx_volume": _save_data["sfx_volume"],
-		"engine_volume": _save_data["engine_volume"],
-		"tyre_volume": _save_data["tyre_volume"],
-		"fullscreen": _save_data["fullscreen"],
-		"reduced_camera_shake": _save_data["reduced_camera_shake"],
-		"reduced_motion": _save_data["reduced_motion"],
-		"player_avatar_seed": get_player_avatar_seed(),
-		"first_run": false,
-		"mastery_records": _save_data.get("mastery_records", []).duplicate(true),
-		"personal_ghosts": _save_data.get("personal_ghosts", []).duplicate(true),
-		"circuit_history": _save_data.get("circuit_history", []).duplicate(true),
-		"favorite_circuits": _save_data.get("favorite_circuits", []).duplicate(true),
-	}
-	var candidate := _save_store.default_data()
-	for key: String in preserved_settings:
-		candidate[key] = preserved_settings[key]
+	# Reset championship state only. Other modes own their complete state,
+	# including an outstanding run outcome and its pre-result snapshot.
+	var candidate := _save_data.duplicate(true)
+	var defaults := _save_store.default_data()
+	for key: String in ["best_event_finishes", "best_event_points", "completed_events", "completed_acts", "unlocked_vehicles", "selected_vehicle", "mastery_circuit_metrics", "ending_seen"]:
+		candidate[key] = defaults[key]
+	candidate["first_run"] = false
 	candidate["championship_started"] = true
 	candidate["championship_circuit"] = CIRCUIT_IDENTITIES.create_championship(_random_seed(CIRCUIT_IDENTITIES.MAX_SEED))
 	candidate["driver_roster"] = DRIVER_ROSTER.create(
@@ -576,30 +633,72 @@ func generated_circuit_identity(theme: StringName, room: StringName, seed: int, 
 ## Off-tree room being built by the prewarm; freed on app teardown if a quit
 ## happens mid-build.
 var _prewarm_room_root: Node = null
+## The worker loading the race scene, while it runs; waited for on exit.
+var _race_scene_thread: Thread = null
+## The loaded race scene, kept so later races start from the cache.
+var _race_scene: PackedScene = null
+## Circuits waiting to be prewarmed, one job at a time, and the keys queued or running.
+var _prewarm_queue: Array[Dictionary] = []
+var _prewarm_keys: Dictionary = {}
+var _prewarm_running := false
 
 
-## Fire-and-forget pre-generation for a generated circuit event while the player
-## is on a preview or results screen that has idle time. The prepared layout
-## is computed on a NORMAL data job; the continuation then also warms scenery
-## outlines (on data jobs), the assembled room (off-tree via assemble_runtime
-## + pack), and per-vehicle motion plans (where reproducible from the event).
-## All steps yield cooperatively. Failures are ignored; the race path will
-## still do any missing work on demand.
+## Queues a generated circuit to be prepared while the player is on a screen
+## with idle time: the layout on a data job, then the scenery outlines and the
+## packed room. Jobs run one at a time (they share the off-tree room slot), the
+## newest request first (it is what the player is looking at), and a circuit is
+## queued at most once until it is cached. A failed job is ignored; the race
+## path still does any missing work on demand.
 func prewarm_generated_circuit(event: Dictionary) -> void:
 	if String(event.get("circuit", "")) != "generated":
 		return
 	var key := TRACK_BUILDER.generated_circuit_cache_key(event)
+	if not key.is_empty() and (_prewarm_keys.has(key) or TRACK_BUILDER.has_prepared(key)):
+		return
 	if not key.is_empty():
-		var prepared: Dictionary = TRACK_BUILDER.cached_prepared(key)
-		if not prepared.is_empty():
-			return
-	var theme := StringName(event.get("theme", "kitchen"))
-	var room := StringName(event.get("room", "classic"))
-	var seed := int(event.get("seed", 0))
-	var options: Dictionary = TRACK_BUILDER.generated_circuit_options(event)
-	var preparation := RACE_PREPARATION.new()
-	add_child(preparation)
-	call_deferred("_execute_prewarm_job", preparation, theme, room, seed, options, key)
+		_prewarm_keys[key] = true
+	_prewarm_queue.push_front({
+		"theme": StringName(event.get("theme", "kitchen")),
+		"room": StringName(event.get("room", "classic")),
+		"seed": int(event.get("seed", 0)),
+		"options": TRACK_BUILDER.generated_circuit_options(event),
+		"key": key,
+	})
+	if not _prewarm_running:
+		_prewarm_running = true
+		call_deferred("_run_prewarm_queue")
+
+
+## Warms the circuits of the race-type stops the run board offers right now.
+func prewarm_run_stops() -> void:
+	if _current_run_session == null:
+		return
+	for stop: Dictionary in _current_run_session.available_nodes():
+		if String(stop.get("type", "")) in RunSession.RACE_NODE_TYPES:
+			var circuit := _run_circuit(String(stop["id"]))
+			if not circuit.is_empty():
+				prewarm_generated_circuit(GENERATED_CIRCUITS.apply_to_event(circuit))
+
+
+func _run_prewarm_queue() -> void:
+	while not _prewarm_queue.is_empty():
+		var job: Dictionary = _prewarm_queue.pop_front()
+		var key := String(job["key"])
+		if key.is_empty() or not TRACK_BUILDER.has_prepared(key):
+			var preparation := RACE_PREPARATION.new()
+			add_child(preparation)
+			await _execute_prewarm_job(preparation, job["theme"], job["room"], int(job["seed"]), job["options"], key)
+		_prewarm_keys.erase(key)
+	_prewarm_running = false
+
+
+## A race that starts loading takes the CPU: circuits still waiting in the
+## prewarm queue are dropped, and the job already running stops after its
+## current stage (see _execute_prewarm_job).
+func _drop_queued_prewarms() -> void:
+	for job: Dictionary in _prewarm_queue:
+		_prewarm_keys.erase(String(job["key"]))
+	_prewarm_queue.clear()
 
 
 func _execute_prewarm_job(preparation: Node, theme: StringName, room: StringName, seed: int, options: Dictionary, key: String) -> void:
@@ -609,8 +708,12 @@ func _execute_prewarm_job(preparation: Node, theme: StringName, room: StringName
 	)
 	if not prepared.is_empty() and not key.is_empty():
 		TRACK_BUILDER.store_prepared(key, prepared)
-		await _warm_scenery_outlines(preparation, prepared)
-		await _warm_room_if_missing(key, prepared)
+		# A race that started loading meanwhile needs the main thread more than
+		# the room and outlines of a circuit it may not even race.
+		if not _transitioning_to_race:
+			await _warm_scenery_outlines(preparation, prepared)
+		if not _transitioning_to_race:
+			await _warm_room_if_missing(key, prepared)
 		# Motions warmed via separate RaceAssetPreloader pool + roster hooks (see prewarm_championship_event).
 	if preparation:
 		preparation.queue_free()
@@ -945,20 +1048,7 @@ func loading_step(phase: String) -> void:
 	await _yield_loading_frame()
 
 
-func _throttled_loading_step(phase: String) -> void:
-	# Dense per-resource loops update the phase text every iteration but only
-	# yield a rendered frame once the time budget is spent. This keeps the
-	# loading screen responsive and cancellable without paying a full frame
-	# (plus GPU sync) for every dependency or generated image.
-	if is_instance_valid(_loading_screen):
-		_loading_screen.call("set_phase", phase)
-	if Time.get_ticks_usec() - _last_loading_frame_yield < LOADING_FRAME_BUDGET_USEC:
-		return
-	await _yield_loading_frame()
-
-
 func _yield_loading_frame() -> void:
-	_last_loading_frame_yield = Time.get_ticks_usec()
 	await get_tree().process_frame
 	if DisplayServer.get_name() != "headless":
 		await RenderingServer.frame_post_draw
@@ -966,6 +1056,7 @@ func _yield_loading_frame() -> void:
 
 func _begin_race_transition(vehicle_id: String = "") -> void:
 	_transitioning_to_race = true
+	_drop_queued_prewarms()
 	_loading_cancelled = false
 	_loading_failed = false
 	get_tree().paused = false
@@ -985,15 +1076,13 @@ func _begin_race_transition(vehicle_id: String = "") -> void:
 	if _loading_cancelled:
 		_leave_race_loading()
 		return
-	var resources: Dictionary = {}
-	var loaded := await _load_scene_resources(RACE_SCENE, resources)
+	var packed := await _load_race_scene()
 	if _loading_cancelled:
 		_leave_race_loading()
 		return
-	if not loaded:
+	if packed == null:
 		fail_race_loading("Race resources could not be loaded")
 		return
-	var packed := resources.get(RACE_SCENE) as PackedScene
 	# Synthesize this car's engine voice and crash/boost one-shots behind the
 	# loading screen; the race scene would otherwise pay for them on its first
 	# live frame.
@@ -1033,35 +1122,50 @@ func _opponent_audio_vehicle_ids() -> PackedStringArray:
 	return ids
 
 
-func _load_scene_resources(path: String, resources: Dictionary) -> bool:
-	if _loading_cancelled:
-		return false
-	if resources.has(path):
-		return true
-	# Yield to the loading screen on a time budget (rather than once per
-	# dependency) so it stays responsive and can cancel without paying a
-	# rendered frame + GPU sync for every resource.
-	await _throttled_loading_step("Loading race resources")
-	if _loading_cancelled:
-		return false
-	resources[path] = null
-	var scripts: Array[String] = []
-	var assets: Array[String] = []
-	for dependency in ResourceLoader.get_dependencies(path):
-		var resource_path := String(dependency).split("::")[-1]
-		if resource_path.get_extension() == "gd":
-			scripts.append(resource_path)
-		else:
-			assets.append(resource_path)
-	assets.append_array(scripts)
-	for dependency: String in assets:
-		if not await _load_scene_resources(dependency, resources):
-			return false
-	# Scene scripts can preload textures. Keep their compilation and GPU resource
-	# creation on the main thread; the throttled yield above covers responsiveness
-	# while `change_scene_to_packed`'s own frame yield handles the final GPU sync.
-	resources[path] = load(path)
-	return resources[path] != null
+## Loads the race scene and everything it depends on on a worker thread,
+## painting loading frames while it compiles: the race script alone is a
+## ~190 ms compile, too long for one frame. Returns null when the player
+## cancels, or the load fails or outlasts RACE_LOAD_TIMEOUT_MSEC; a load left
+## running finishes in the background and the next race joins it.
+func _load_race_scene() -> PackedScene:
+	_start_race_scene_load()
+	var deadline := Time.get_ticks_msec() + RACE_LOAD_TIMEOUT_MSEC
+	while _race_scene_thread != null and _race_scene_thread.is_alive():
+		if _loading_cancelled or Time.get_ticks_msec() > deadline:
+			return null
+		await _yield_loading_frame()
+	_collect_race_scene_load()
+	return _race_scene
+
+
+## Loads the race scene on the same worker during menu idle, so the first race
+## starts from it. A race started meanwhile joins this load.
+func warm_race_scene() -> void:
+	_start_race_scene_load()
+	while _race_scene_thread != null and _race_scene_thread.is_alive():
+		await get_tree().process_frame
+	_collect_race_scene_load()
+
+
+func _start_race_scene_load() -> void:
+	if _race_scene != null or _race_scene_thread != null:
+		return
+	_race_scene_thread = Thread.new()
+	if _race_scene_thread.start(_load_in_worker.bind(RACE_SCENE)) != OK:
+		_race_scene_thread = null
+		_race_scene = load(RACE_SCENE) as PackedScene
+
+
+## Takes a finished load's scene; a failed load leaves none, so the next race
+## starts a new one.
+func _collect_race_scene_load() -> void:
+	if _race_scene_thread != null and not _race_scene_thread.is_alive():
+		_race_scene = _race_scene_thread.wait_to_finish() as PackedScene
+		_race_scene_thread = null
+
+
+static func _load_in_worker(path: String) -> Resource:
+	return load(path)
 
 
 func complete_race_loading() -> bool:
@@ -1102,7 +1206,7 @@ func _leave_race_loading() -> void:
 	_transitioning_to_race = false
 	_loading_failed = false
 	var mode := String(current_race_session.get("mode", "quick"))
-	_destination = "discovery" if mode == "discovery" else ("title" if mode == "quick" else "map")
+	_destination = "run_board" if mode == "run" else ("discovery" if mode == "discovery" else ("title" if mode == "quick" else "map"))
 	current_race_session.clear()
 	get_tree().change_scene_to_file(BOOT_SCENE)
 
@@ -1113,19 +1217,58 @@ func report_race_result(player_position: int, total_time: float, results: Array,
 	if bool(current_race_session.get("result_committed", false)):
 		return true
 	var event: Dictionary = current_race_session.get("event", {})
-	# The declared field size is authoritative: a session may carry its opponents
-	# from a saved roster, but the event always states how many cars it fields.
-	var declared := maxi((event.get("opponents", []) as Array).size(), int(event.get("opponent_count", 0)))
-	var racer_count := clampi(declared + 1, 1, 4)
-	current_race_session["result"] = {
-		"position": clampi(player_position, 1, racer_count),
-		"time": maxf(0.0, total_time),
-		"results": results,
-		"dnf": player_dnf,
-	}
+	var racer_count := _field_size(event)
+	if String(current_race_session.get("mode", "")) != "run" or not current_race_session.has("result"):
+		current_race_session["result"] = {
+			"position": clampi(player_position, 1, racer_count),
+			"time": maxf(0.0, total_time),
+			"results": results,
+			"dnf": player_dnf,
+		}
 	var mode := String(current_race_session["mode"])
 	if mode in ["quick", "discovery"]:
 		current_race_session["result_committed"] = true
+		current_race_session.erase("save_error")
+		return true
+
+	if mode == "run":
+		var res: Dictionary = current_race_session.get("result", {}) as Dictionary
+		current_race_session["result_save_failed"] = false
+		var pos: int = int(res.get("position", 4))
+		var dnf_flag: bool = bool(res.get("dnf", false))
+		var node_id: String = String(current_race_session.get("run_node_id", ""))
+		# An act advance clears resolved_nodes; retain the pending result's
+		# application state until its save lands, including terminal results.
+		if not bool(current_race_session.get("run_result_applied", false)):
+			if not _record_run_outcome(node_id, pos, dnf_flag, racer_count):
+				current_race_session["save_error"] = last_run_error
+				return false
+			var receipt: Dictionary = _save_data["pending_outcome"]
+			pos = int(receipt["position"])
+			dnf_flag = bool(receipt["dnf"])
+			racer_count = int(receipt["field"])
+			res["position"] = pos
+			res["dnf"] = dnf_flag
+			if not _commit_run_result(node_id, pos, dnf_flag, racer_count):
+				current_race_session["save_error"] = last_run_error
+				return false
+			current_race_session["run_result_applied"] = true
+			_pending_outcome_applied = true
+			_outcome_barrier("mutation")
+		current_race_session["result_summary"] = {
+			"run": true,
+			"position": pos,
+			"node_id": node_id,
+		}
+		current_race_session["post_race_destination"] = "run_board"
+		persist_current_run()
+		if not run_save_error.is_empty():
+			current_race_session["save_error"] = run_save_error
+			current_race_session["result_save_failed"] = true
+			return false
+		current_race_session["result_committed"] = true
+		_outcome_barrier("acknowledgement")
+		_deliver_run_drop()
 		current_race_session.erase("save_error")
 		return true
 
@@ -1236,8 +1379,20 @@ func continue_after_race(transition_scene: bool = true) -> void:
 		get_tree().change_scene_to_file(BOOT_SCENE)
 
 
+## The declared field size is authoritative: a session may carry its opponents
+## from a saved roster, but the event always states how many cars it fields.
+static func _field_size(event: Dictionary) -> int:
+	var declared := maxi((event.get("opponents", []) as Array).size(), int(event.get("opponent_count", 0)))
+	return clampi(declared + 1, 1, 6)
+
+
+## A run race is raced once: no restart mid-race and no retry after it.
+func can_retry_race() -> bool:
+	return String(current_race_session.get("mode", "")) != "run"
+
+
 func retry_race(reload_scene: bool = true) -> void:
-	if current_race_session.is_empty() or _transitioning_to_race:
+	if current_race_session.is_empty() or _transitioning_to_race or not can_retry_race():
 		return
 	if String(current_race_session.get("mode", "")) == "mastery":
 		var identity: Dictionary = current_race_session.get("mastery_identity", {})
@@ -1298,9 +1453,544 @@ func abandon_race() -> void:
 	if current_race_session.is_empty() or current_race_session.has("result"):
 		return
 	var mode := String(current_race_session.get("mode", "quick"))
-	_destination = "discovery" if mode == "discovery" else ("title" if mode in ["quick", "strip"] else "map")
+	if mode == "chase_sprint":
+		resolve_run_sprint("CAUGHT", {"terminal": true})
+		return
+	if mode == "run":
+		_settle_race_in_flight()
+	_destination = "run_board" if mode == "run" else ("discovery" if mode == "discovery" else ("title" if mode in ["quick", "strip"] else "map"))
 	current_race_session.clear()
 	get_tree().change_scene_to_file(BOOT_SCENE)
+
+
+## The active roguelike run, or null. Only this path writes the run; Quick Race
+## never writes back to it.
+func current_run_session() -> RunSession:
+	return _current_run_session
+
+
+func run_board_session() -> RunSession:
+	return _current_run_session if _current_run_session != null else _ended_run_board
+
+
+func dismiss_run_intro() -> bool:
+	if bool(_save_data.get("run_intro_seen", true)):
+		return true
+	_save_data["run_intro_seen"] = true
+	return _save_candidate(_save_data)
+
+
+## Starts a fresh run for the seed and persists its opening state.
+func start_run(run_seed: int) -> RunSession:
+	if _current_run_session != null:
+		abandon_run()
+		if _current_run_session != null and not is_save_read_only():
+			# The old night could not be saved; it stays until it can. A read-only
+			# save never will, so there the new night simply replaces it.
+			return null
+	_ended_run_board = null
+	_run_drop_pending = false
+	_current_run_session = RUN_SESSION.create(run_seed)
+	steam_drops.clear()
+	persist_current_run()
+	return _current_run_session
+
+
+## Persists the active run. A run that has ended (won or lost) is written out
+## in the same save as the cars it won joining the garage (one-way); the run is
+## only dropped once that save lands, so a failed write loses nothing.
+func persist_current_run() -> void:
+	last_run_error = ""
+	var ended := _current_run_session != null and (_current_run_session.is_complete() or _current_run_session.is_failed())
+	var candidate := _save_data.duplicate(true)
+	if _pending_outcome_applied:
+		candidate["pending_outcome"] = {}
+	if ended:
+		candidate["garage_cars"] = _garage_with(_current_run_session.collection_safe_cars())
+		candidate["current_run"] = {}
+	else:
+		candidate["current_run"] = RUN_SESSION.serialize(_current_run_session) if _current_run_session != null else {}
+	if candidate != _save_data:
+		if is_save_read_only():
+			last_run_error = "save is read-only"
+		elif not _save_candidate(candidate):
+			last_run_error = "save failed"
+		else:
+			_save_data = candidate
+			_pending_outcome_applied = false
+	run_save_error = last_run_error
+	if ended and last_run_error.is_empty():
+		_ended_run_board = _current_run_session
+		_current_run_session = null
+	_install_held_vehicles()
+
+
+## Abandoning is losing the night: the run ends like any failed run, so the
+## cars it won still join the garage and the saved run is cleared.
+func abandon_run() -> void:
+	_run_drop_pending = false
+	if _current_run_session != null:
+		_current_run_session.failed = true
+	persist_current_run()
+
+
+## Every car in the garage plus the ones this night won (append only, no duplicates).
+func _garage_with(won: Array[Dictionary]) -> Array:
+	var garage: Array = (_save_data.get("garage_cars", []) as Array).duplicate(true)
+	var held := {}
+	for car: Dictionary in garage:
+		held[String(car["id"])] = true
+	for car: Dictionary in won:
+		if not held.has(String(car["id"])):
+			garage.append(car)
+	return garage
+
+
+## Installs every generated car the player holds (the garage, their Steam cars
+## and the active run) so they resolve by id like shipped cars.
+func _install_held_vehicles() -> void:
+	var cars: Array = (_save_data.get("garage_cars", []) as Array).duplicate(true)
+	cars.append_array(_save_data.get("steam_cars", []))
+	if _current_run_session != null:
+		cars.append_array(_current_run_session.car_records())
+	elif _ended_run_board != null:
+		var held := {}
+		for car: Dictionary in cars:
+			held[String(car["id"])] = true
+		for car: Dictionary in _ended_run_board.car_records():
+			if not held.has(String(car["id"])):
+				cars.append(car)
+	VehicleDirectory.install(cars.map(func(car: Dictionary) -> Dictionary: return CATALOG.generated_vehicle(car)))
+
+
+## Quick Race is the garage: the shipped cars plus every car won, in garage order.
+func quick_race_roster() -> Array[String]:
+	var ids := CATALOG.quick_race_vehicle_ids()
+	ids.append_array(garage_car_ids())
+	for car: Dictionary in _save_data.get("steam_cars", []):
+		ids.append(String(car["id"]))
+	var held := {}
+	for id: String in ids:
+		held[id] = true
+	ids.assign(held.keys())
+	return CATALOG.garage_order(ids)
+
+
+## The Steam inventory as read: it replaces the cached copy, which offline
+## play keeps showing. A cache that cannot be saved still installs.
+func _on_steam_cars_changed(cars: Array[Dictionary]) -> void:
+	var candidate := _save_data.duplicate(true)
+	candidate["steam_cars"] = cars.duplicate(true)
+	if candidate == _save_data:
+		return
+	# A cache write: it never reports into the player's save errors.
+	if not is_save_read_only():
+		_save_store.save_data(candidate)
+	_save_data["steam_cars"] = cars.duplicate(true)
+	_install_held_vehicles()
+
+
+func _on_steam_car_dropped(car: Dictionary) -> void:
+	steam_drops.append(car.duplicate(true))
+	if is_instance_valid(_shell):
+		_shell.call("show_steam_drops")
+
+
+## The garage's won cars, newest last.
+func garage_car_ids() -> Array[String]:
+	var ids: Array[String] = []
+	for car: Dictionary in _save_data.get("garage_cars", []):
+		ids.append(String(car["id"]))
+	return ids
+
+
+## Starts a new run on a random seed (every NEW RUN is a different night).
+## Tests and reproducible cases use start_run(fixed_seed) directly.
+func start_new_run() -> RunSession:
+	return start_run(_random_seed(RUN_SEED_MAX))
+
+
+## Delegates to the session to move to a child node (if allowed), then persists
+## the run. Returns true on success. Real per-node outcomes (races, benches,
+## rivals, etc) are resolved in later slices; this slice only advances position.
+func enter_run_node(node_id: String) -> bool:
+	if _current_run_session == null:
+		return false
+	var ok: bool = _current_run_session.enter_node(node_id)
+	if ok:
+		persist_current_run()
+	else:
+		last_run_error = "refused"
+	return ok
+
+func _advance_or_check_node(node_id: String, allowed_types: Array) -> bool:
+	if _current_run_session == null:
+		last_run_error = "no active run"
+		return false
+	var target_id := node_id
+	if target_id.is_empty():
+		target_id = String(_current_run_session.current_node().get("id", ""))
+	if target_id == String(_current_run_session.current_node().get("id", "")):
+		var ntype := String(_current_run_session.current_node().get("type", ""))
+		if not allowed_types.has(ntype):
+			last_run_error = "wrong node type"
+			return false
+		return true
+	var allowed := false
+	for entry: Dictionary in _current_run_session.available_nodes():
+		if String(entry.get("id", "")) == target_id:
+			allowed = true
+			break
+	if not allowed:
+		last_run_error = "node not an available child"
+		return false
+	var node: Dictionary = _current_run_session.current_map.get_node(target_id) if _current_run_session.current_map != null else {}
+	var ntype: String = String(node.get("type", ""))
+	if not allowed_types.has(ntype):
+		last_run_error = "wrong node type"
+		return false
+	if not _current_run_session.enter_node(target_id):
+		last_run_error = "failed to enter node"
+		return false
+	persist_current_run()
+	return true
+
+func start_run_race(node_id: String = "") -> bool:
+	return _start_run_event(node_id, ["race", "act_rival"])
+
+
+func start_run_rival(node_id: String = "") -> bool:
+	return _start_run_event(node_id, ["rival"])
+
+
+func start_run_sprint(node_id: String) -> bool:
+	var sess := _current_run_session
+	if sess == null or sess.pending_chaser == null or _transitioning_to_race or not _run_sprint_destination.is_empty():
+		return false
+	var available := false
+	for node: Dictionary in sess.available_nodes():
+		if String(node["id"]) == node_id:
+			available = true
+	if not available:
+		return false
+	var seed := sess.circuit_seed(node_id)
+	var identity := GENERATED_CIRCUITS.create(StringName(CATALOG.get_act(sess.current_map.act)["id"]), GENERATED_CIRCUITS.room_for_route_seed(seed), seed, false, sess.current_map.act, "", "", {}, "standard", GENERATED_CIRCUITS.DEFAULT_ROAD_WIDTH, "strip")
+	var chaser: Dictionary = sess.pending_chaser.duplicate(true)
+	chaser["vehicle_id"] = chaser["chase_vehicle_id"]
+	DRIVER_DIRECTORY.install_opponents([chaser])
+	var event := GENERATED_CIRCUITS.apply_to_event(identity, [chaser["id"]])
+	if event.is_empty():
+		return false
+	event["race_format"] = "strip"
+	event["opponent_count"] = 1
+	_run_sprint_destination = node_id
+	current_race_session = {"mode": "chase_sprint", "vehicle_id": sess.current_car_id, "player_visual_key": IDENTITIES.resolve_visual_key(String(sess.car_record(sess.current_car_id)["id"])), "chaser": chaser, "event": event, "difficulty": String(_save_data.get("difficulty", "club_circuit"))}
+	if not _test_mode:
+		_begin_race_transition(sess.current_car_id)
+	return true
+
+
+func resolve_run_sprint(outcome: String, _data: Dictionary = {}) -> void:
+	if outcome not in ["ARRIVED", "CAUGHT"] or _current_run_session == null or _run_sprint_destination.is_empty():
+		return
+	var stop_id := _run_sprint_destination
+	_run_sprint_destination = ""
+	if outcome == "ARRIVED":
+		_current_run_session.bank_haul()
+	else:
+		var captured := _current_run_session.impound_haul()
+		var names: Array[String] = []
+		for vid: String in captured:
+			names.append(String(CATALOG.get_vehicle(vid).get("name", vid)))
+		run_haul_note = "IMPOUNDED · " + ", ".join(names)
+	persist_current_run()
+	current_race_session.clear()
+	_destination = "run_arrival" if outcome == "ARRIVED" else "run_board"
+	if outcome == "ARRIVED":
+		_run_sprint_destination = stop_id
+	if _test_mode:
+		_open_run_sprint_return()
+	else:
+		get_tree().call_deferred("change_scene_to_file", BOOT_SCENE)
+
+
+func _open_run_sprint_return() -> void:
+	_shell.call("show_run_board")
+	if not _run_sprint_destination.is_empty():
+		var stop_id := _run_sprint_destination
+		_run_sprint_destination = ""
+		_shell.call("_on_run_node_pressed", stop_id)
+
+
+## Enters (or re-checks) a race-type run node and builds its race session: a
+## full field for races, the hardest difficulty for the act rival, a one-on-one
+## duel for rivals.
+func _start_run_event(node_id: String, allowed_types: Array) -> bool:
+	if _transitioning_to_race:
+		last_run_error = "transitioning to race"
+		return false
+	if _current_run_session == null:
+		last_run_error = "no active run"
+		return false
+	# Draw the circuit before entering the stop, so a failed draw never leaves
+	# the run standing on a stop it cannot race.
+	var target_id := node_id if not node_id.is_empty() else _current_run_session.current_node_id
+	var circuit := _run_circuit(target_id)
+	if circuit.is_empty():
+		last_run_error = "circuit could not be drawn"
+		return false
+	if not _advance_or_check_node(node_id, allowed_types):
+		return false
+	if not _current_run_session.is_race_pending():
+		last_run_error = "already raced"
+		return false
+	var node: Dictionary = _current_run_session.current_node()
+	var node_type := String(node.get("type", ""))
+	var duel := node_type == "rival"
+	var vehicle_id: String = _current_run_session.current_car_id
+	var roster := _current_run_session.opponents_for_node(target_id)
+	DRIVER_DIRECTORY.install_opponents(roster.get("opponents", []))
+	var opponents: Array = _roster_ids(roster)
+	var event_id: String = "run_%s" % target_id
+	var finale := RUN_FINALE.is_finale(_current_run_session.current_map.act, node)
+	var event := RUN_FINALE.event() if finale else _event_with_generated_identity({"opponents": opponents}, circuit)
+	if event.is_empty():
+		last_run_error = "circuit could not be drawn"
+		return false
+	# The circuit decides the track; the stop decides who races on it.
+	event["id"] = event_id
+	event["race_format"] = "rival_duel" if duel else "circuit"
+	event["opponents"] = opponents
+	event["opponent_count"] = opponents.size()
+	current_race_session = {
+		"mode": "run",
+		"event_id": event_id,
+		"event": event,
+		"vehicle_id": vehicle_id,
+		"player_visual_key": IDENTITIES.resolve_visual_key(String(_current_run_session.car_record(vehicle_id)["id"])),
+		"difficulty": RUN_ACT_RIVAL_DIFFICULTY if node_type == "act_rival" else String(_save_data.get("difficulty", "club_circuit")),
+		"result_committed": false,
+		"run_node_id": target_id,
+		"driver_roster": roster,
+	}
+	if not _test_mode:
+		_begin_race_transition(vehicle_id)
+	return true
+
+
+## The circuit a run stop races on, for the board to show before it is raced.
+func run_stop_circuit(stop_id: String) -> Dictionary:
+	return _run_circuit(stop_id) if _current_run_session != null else {}
+
+## Assigned drivers (id, name, vehicle_id, avatar_art, ai_style); slot 0 leads.
+func run_stop_opponents(stop_id: String) -> Dictionary:
+	return _current_run_session.opponents_for_node(stop_id) if _current_run_session != null else {}
+
+
+## The circuit a run stop races on: drawn from the run seed, the act and the
+## stop like a Quick Race draw, in the act's room. The same stop always gets the
+## same circuit; different stops and acts get different ones.
+func _run_circuit(stop_id: String) -> Dictionary:
+	var act := _current_run_session.current_map.act
+	if RUN_FINALE.is_finale(act, _current_run_session.current_map.get_node(stop_id)):
+		return RUN_FINALE.identity()
+	var seed := _current_run_session.circuit_seed(stop_id)
+	return GENERATED_CIRCUITS.create(
+		StringName(CATALOG.get_act(act)["id"]),
+		GENERATED_CIRCUITS.room_for_route_seed(seed),
+		seed,
+		_current_run_session.circuit_reversed(stop_id),
+		act
+	)
+
+
+## The race scene calls this when its countdown begins: from here a run race
+## counts, so it is marked (and saved) as running until its result lands.
+## A race that never got this far (cancelled or failed loading) costs nothing.
+func race_started() -> bool:
+	if String(current_race_session.get("mode", "")) != "run" or _current_run_session == null:
+		return true
+	if _current_run_session.start_race(String(current_race_session.get("run_node_id", "")), _field_size(current_race_session.get("event", {}))):
+		persist_current_run()
+		if not run_save_error.is_empty():
+			_current_run_session.race_in_flight = {}
+			return false
+		return true
+	return false
+
+
+## A run race that started and was never reported (quit, abandoned, or the game
+## closed mid-race) ends as a did-not-finish in last place. A mark that no longer
+## matches the run is dropped rather than retried on every boot.
+func _settle_race_in_flight() -> void:
+	if not _replay_run_outcome():
+		return
+	if _current_run_session == null or _current_run_session.race_in_flight.is_empty():
+		return
+	var flight: Dictionary = _current_run_session.race_in_flight
+	var field := int(flight.get("field", 1))
+	_commit_run_result(String(flight.get("node", "")), field, true, field)
+	if _current_run_session != null and not _current_run_session.race_in_flight.is_empty():
+		_current_run_session.race_in_flight = {}
+	persist_current_run()
+
+
+## Applies a run race outcome exactly once: rivals through resolve_rival (which
+## owns its own loss penalty), races and the act rival through resolve_race plus
+## the crash wear of a poor finish. A refused resolution applies nothing.
+func _commit_run_result(node_id: String, position: int, dnf: bool, field_size: int) -> bool:
+	if _current_run_session == null or node_id.is_empty():
+		last_run_error = "no active run race"
+		return false
+	var outcome: Dictionary
+	if String(_current_run_session.current_node().get("type", "")) == "rival":
+		outcome = _current_run_session.resolve_rival(node_id, position == 1 and not dnf)
+	else:
+		outcome = _current_run_session.resolve_race(node_id, position, field_size)
+		if not outcome.has("error") and (dnf or position >= RUN_CRASH_FINISH_POSITION):
+			_current_run_session.register_crash(RUN_CRASH_SEVERITY)
+	if outcome.has("error"):
+		last_run_error = String(outcome["error"])
+		return false
+	if not (outcome.get("car", {}) as Dictionary).is_empty():
+		_run_drop_pending = true
+	return true
+
+
+func _record_run_outcome(node: String, position: int, dnf: bool, field: int) -> bool:
+	if _current_run_session == null:
+		last_run_error = "no active run race"
+		return false
+	var pending: Dictionary = _save_data.get("pending_outcome", {})
+	if not pending.is_empty():
+		if pending["node"] == node and OUTCOME_RECEIPT.valid(pending, RUN_SESSION.serialize(_current_run_session)):
+			return true
+		last_run_error = "another outcome is pending"
+		return false
+	var candidate := _save_data.duplicate(true)
+	candidate["current_run"] = RUN_SESSION.serialize(_current_run_session)
+	candidate["pending_outcome"] = OUTCOME_RECEIPT.create(_current_run_session, node, position, dnf, field)
+	if not _save_candidate(candidate):
+		last_run_error = "outcome receipt save failed"
+		current_race_session["result_save_failed"] = true
+		return false
+	_save_data = candidate
+	_outcome_barrier("receipt")
+	return true
+
+
+func _replay_run_outcome() -> bool:
+	var receipt: Dictionary = _save_data.get("pending_outcome", {})
+	if receipt.is_empty():
+		return true
+	if not _pending_outcome_applied:
+		if not _commit_run_result(String(receipt["node"]), int(receipt["position"]), bool(receipt["dnf"]), int(receipt["field"])):
+			return false
+		_pending_outcome_applied = true
+	persist_current_run()
+	if not run_save_error.is_empty():
+		return false
+	_deliver_run_drop()
+	return true
+
+
+func _deliver_run_drop() -> void:
+	# At most once after local commit, not an external delivery outbox. A crash
+	# between committing and this call can miss a Steam drop; replay cannot retry it.
+	if _run_drop_pending:
+		_run_drop_pending = false
+		steam.trigger_car_drop()
+
+
+func _outcome_barrier(point: String) -> void:
+	if outcome_barrier.is_valid():
+		outcome_barrier.call(point)
+
+
+## Run node outcome seams (non-race). Each validates the node, applies the
+## session action and persists it. The return value is the logical outcome; a
+## failed save is reported through last_run_error, never by undoing the move.
+func run_bench_repair(car_key: String, node_id: String = "") -> bool:
+	return _run_seam(node_id, "bench", func() -> bool: return _current_run_session.bench_repair(car_key))
+
+
+func run_bench_fit(held_index: int, node_id: String = "") -> bool:
+	return _run_seam(node_id, "bench", func() -> bool: return _current_run_session.bench_fit(_current_run_session.current_car_id, held_index))
+
+
+func run_bench_bank_haul() -> bool:
+	return _run_seam("", "bench", func() -> bool: return _current_run_session.bench_bank_haul())
+
+
+func run_bench_swap(car_key: String) -> bool:
+	return _run_seam("", "bench", func() -> bool: return _current_run_session.bench_swap(car_key))
+
+
+func run_ransom_car(vehicle_id: String) -> bool:
+	return _run_seam("", "parts_van", func() -> bool: return _current_run_session.ransom_car(vehicle_id))
+
+
+func run_race_it_now() -> bool:
+	return _resolve_offer(func() -> bool: return _current_run_session.race_it_now())
+
+
+func run_send_it_ahead() -> bool:
+	return _resolve_offer(func() -> bool: return _current_run_session.send_it_ahead())
+
+
+func run_send_it_home() -> bool:
+	return _resolve_offer(func() -> bool: return _current_run_session.send_it_home())
+
+
+## Drives the car just won from now on; the offer closes.
+func run_take_offer() -> bool:
+	return _resolve_offer(func() -> bool: return _current_run_session.take_offer())
+
+
+## Keeps the current car; the won one stays won and the offer closes.
+func run_decline_offer() -> bool:
+	return _resolve_offer(func() -> bool: return _current_run_session.decline_offer())
+
+
+func _resolve_offer(action: Callable) -> bool:
+	if _current_run_session == null or not bool(action.call()):
+		last_run_error = "no offer"
+		return false
+	persist_current_run()
+	return true
+
+
+func run_buy_part(part_id: String, node_id: String = "") -> bool:
+	return _run_seam(node_id, "parts_van", func() -> bool: return _current_run_session.buy_part(part_id))
+
+
+func run_buy_tow() -> bool:
+	return _run_seam("", "parts_van", func() -> bool: return _current_run_session.buy_tow())
+
+
+func run_buy_nitro() -> bool:
+	return _run_seam("", "parts_van", func() -> bool: return _current_run_session.buy_nitro())
+
+
+func run_open_lockup(node_id: String = "") -> bool:
+	var opened := _run_seam(node_id, "lockup", func() -> bool: return not _current_run_session.open_lockup().is_empty())
+	if opened:
+		steam.trigger_car_drop()
+	return opened
+
+
+func run_resolve_errand(choice: int, node_id: String = "") -> bool:
+	return _run_seam(node_id, "errand", func() -> bool: return not _current_run_session.resolve_errand(choice).has("error"))
+
+
+func _run_seam(node_id: String, node_type: String, action: Callable) -> bool:
+	if not _advance_or_check_node(node_id, [node_type]):
+		return false
+	if not bool(action.call()):
+		last_run_error = "refused"
+		return false
+	persist_current_run()
+	return true
 
 
 func update_setting(key: String, value: Variant) -> bool:
@@ -1383,6 +2073,10 @@ func _sync_current_scene() -> void:
 				_shell.call("show_map", _last_result_summary)
 			"discovery":
 				_shell.call("show_discovery")
+			"run_board":
+				_shell.call("show_run_board")
+			"run_arrival":
+				_open_run_sprint_return()
 			"ending":
 				_shell.call("show_ending")
 			_:
@@ -1393,6 +2087,8 @@ func _sync_current_scene() -> void:
 		_last_result_summary = {}
 		_destination = "title"
 	else:
+		if scene.has_signal("sprint_resolved") and not scene.is_connected("sprint_resolved", resolve_run_sprint):
+			scene.connect("sprint_resolved", resolve_run_sprint)
 		if scene.scene_file_path == RACE_SCENE and is_instance_valid(audio_director) and not _transitioning_to_race:
 			audio_director.play_race_music()
 		if _shell:
@@ -1465,6 +2161,29 @@ func _ensure_key(action: StringName, keycode: Key) -> void:
 	var event := InputEventKey.new()
 	event.keycode = keycode
 	InputMap.action_add_event(action, event)
+
+
+func _on_joy_connection_changed(device: int, connected: bool) -> void:
+	if not connected:
+		_release_joypad_actions()
+	# Emit live state on every change (connect or disconnect). Callers can react to
+	# presence without polling.
+	joypad_connection_changed.emit(not Input.get_connected_joypads().is_empty())
+
+
+func _release_joypad_actions() -> void:
+	# Release every action that has a joypad event bound and is currently held.
+	# This prevents a disconnected pad from leaving throttle/steer/pause/ui_* stuck.
+	for action: StringName in InputMap.get_actions():
+		if not Input.is_action_pressed(action):
+			continue
+		var has_joypad_event := false
+		for event: InputEvent in InputMap.action_get_events(action):
+			if event is InputEventJoypadButton or event is InputEventJoypadMotion:
+				has_joypad_event = true
+				break
+		if has_joypad_event:
+			Input.action_release(action)
 
 
 func _save() -> bool:

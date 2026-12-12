@@ -17,7 +17,6 @@ const TRACK_BUILDER_CATALOG := preload("res://scripts/race/track_builder_catalog
 const IDENTITIES := preload("res://scripts/presentation/procedural_identity_library.gd")
 const CATALOG := preload("res://data/championship/catalog.gd")
 const RACE_PREPARATION := preload("res://scripts/race/race_preparation.gd")
-const RACE_SCENE := "res://scenes/race/prototype_race.tscn"
 
 var _app: Node
 var _active := false
@@ -27,7 +26,6 @@ var _texture_index := 0
 var _vehicle_ids: Array[String] = []
 var _vehicle_index := 0
 var _worker: Node
-var _prewarmed_resources: Dictionary = {}  # retain strong refs so cache holds the race scene + dep set
 
 
 func start(app: Node) -> void:
@@ -52,8 +50,22 @@ func debug_metrics() -> Dictionary:
 		"visual_keys_remaining": maxi(0, _vehicle_ids.size() - _vehicle_index),
 		# "vehicles_remaining" kept for back-compat with any external prints
 		"vehicles_remaining": maxi(0, _vehicle_ids.size() - _vehicle_index),
-		"prewarmed_resources": _prewarmed_resources.size(),
 	}
+
+
+func _exit_tree() -> void:
+	# Deterministic teardown (GURI-1680): a quit mid-pass must not leave workers,
+	# retained resources or queued keys behind.
+	_active = false
+	_texture_paths.clear()
+	_vehicle_ids.clear()
+	_roster_keys.clear()
+	if is_instance_valid(_worker):
+		_worker.free()
+	_worker = null
+	if is_instance_valid(_roster_worker):
+		_roster_worker.free()
+	_roster_worker = null
 
 
 func _collect_texture_paths() -> Array[String]:
@@ -76,9 +88,6 @@ func _run() -> void:
 	await _precompute_vehicles()
 	if not is_inside_tree():
 		return
-	await _prewarm_race_resources()
-	if not is_inside_tree():
-		return
 	await _prewarm_vehicle_audios()
 	if not is_inside_tree():
 		return
@@ -87,65 +96,33 @@ func _run() -> void:
 	completed.emit()
 
 
-## Suspends the coroutine until the menu shell is visible again. This is the
-## whole gate: as soon as a race begins (loading screen or race scene) the shell
-## hides, so a quick race start always wins and the precompute never competes
-## with a live load or rasterizes wheels during gameplay.
+## Suspends the coroutine until the menu shell is visible and no race owns the
+## frame. Menu visibility alone is not enough: the shell can remain visible
+## behind an overlaid race scene, and prewarming there caused hitches.
 func _wait_until_menu() -> bool:
-	while is_inside_tree() and is_instance_valid(_app) and _app.has_method("is_menu_visible") and not _app.is_menu_visible():
+	while is_inside_tree() and is_instance_valid(_app):
+		if _is_menu_window():
+			return true
 		await get_tree().process_frame
 	return is_inside_tree()
 
 
-## Compiles the race scene's scripts on a worker so `App._load_scene_resources`
-## no longer pays GDScript compilation on its first dependency pass.
+func _is_menu_window() -> bool:
+	if not is_instance_valid(_app):
+		return false
+	if bool(_app.call("is_race_loading")) or get_tree().get_first_node_in_group("race_manager") != null:
+		return false
+	return bool(_app.call("is_menu_visible"))
+
+
+## Loads the race scene, scripts and all, on the App's race loader during menu
+## idle: one loader, so a race started meanwhile joins it instead of compiling
+## the same scripts a second time.
 func _warm_race_compilation() -> void:
 	if not await _wait_until_menu():
 		return
-	_worker = RACE_PREPARATION.new()
-	_worker.name = "RaceAssetCompileWorker"
-	add_child(_worker)
-	await _worker.run_data_job(_load_scene_tree.bind(RACE_SCENE, {}))
-	_worker.queue_free()
-	_worker = null
-
-
-func _prewarm_race_resources() -> void:
-	# Use threaded load for the race scene and its full dep tree (scripts, packed
-	# sub-scenes, textures, shaders). Request during menu idle; poll+retrieve to
-	# force cache population and retain refs. Best-effort, yields to menu gate.
-	if not await _wait_until_menu():
-		return
-	var paths: Array[String] = []
-	_collect_race_resource_paths(RACE_SCENE, {}, paths)
-	var requested := 0
-	for p: String in paths:
-		if ResourceLoader.exists(p) and ResourceLoader.load_threaded_get_status(p) == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
-			ResourceLoader.load_threaded_request(p)
-			requested += 1
-	if requested == 0:
-		return
-	# Poll completion (spreading over frames) and retain.
-	var pending: Array[String] = paths
-	var attempts := 0
-	while pending and attempts < 180:  # generous ~3s ceiling
-		if not await _wait_until_menu():
-			return
-		attempts += 1
-		var still: Array[String] = []
-		for p: String in pending:
-			var st := ResourceLoader.load_threaded_get_status(p)
-			if st == ResourceLoader.THREAD_LOAD_LOADED:
-				if not _prewarmed_resources.has(p):
-					var res: Resource = ResourceLoader.load_threaded_get(p)
-					if res != null:
-						_prewarmed_resources[p] = res
-			elif st == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-				still.append(p)
-			# drop failed/unknown
-		pending = still
-		if pending:
-			await get_tree().process_frame
+	if is_instance_valid(_app) and _app.has_method("warm_race_scene"):
+		await _app.warm_race_scene()
 
 
 func _prewarm_vehicle_audios() -> void:
@@ -168,34 +145,6 @@ func _prewarm_vehicle_audios() -> void:
 
 func _noop_audio_progress() -> void:
 	pass
-
-
-static func _load_scene_tree(path: String, visited: Dictionary) -> Dictionary:
-	# Mirrors App._load_scene_resources' recursive dependency walk, but on a
-	# worker thread. `load()` compiles GDScript and is thread-safe; the compiled
-	# resources land in the shared loader cache for the race to reuse.
-	if visited.has(path):
-		return {}
-	visited[path] = true
-	for dependency in ResourceLoader.get_dependencies(path):
-		_load_scene_tree(String(dependency).split("::")[-1], visited)
-	load(path)
-	return {}
-
-
-static func _collect_race_resource_paths(path: String, visited: Dictionary, out: Array[String]) -> void:
-	# Mirrors the dep walk in _load_scene_resources and _load_scene_tree.
-	# We request threaded loads for the scene and every asset/script dep so
-	# that the race's loading walk sees only cache hits.
-	if visited.has(path):
-		return
-	visited[path] = true
-	if not ResourceLoader.exists(path):
-		return
-	out.append(path)
-	for dependency in ResourceLoader.get_dependencies(path):
-		var rp := String(dependency).split("::")[-1]
-		_collect_race_resource_paths(rp, visited, out)
 
 
 func _precompute_outlines() -> void:
@@ -280,6 +229,8 @@ func _run_roster_pass() -> void:
 	_roster_worker.name = "RaceRosterMotionWorker"
 	add_child(_roster_worker)
 	while not _roster_keys.is_empty():
+		if not await _wait_outside_live_race():
+			break
 		var visual_key: String = _roster_keys.pop_front()
 		var plan := IDENTITIES.motion_preparation_plan_for_key(visual_key)
 		if (plan["jobs"] as Array).is_empty():
@@ -287,6 +238,12 @@ func _run_roster_pass() -> void:
 		var rendered: Dictionary = await _roster_worker.run_data_job(IDENTITIES.render_motion_plan.bind(plan))
 		if rendered.is_empty():
 			continue
+		# Installing a pose creates an ImageTexture on the main thread. Finish a
+		# key while a menu or the loading screen is up, but never upload the
+		# batch into a live race: park the key for the next menu window instead.
+		if not _is_prewarm_window():
+			_roster_keys.push_front(visual_key)
+			break
 		var jobs: Array = rendered["jobs"]
 		var images: Array = rendered["images"]
 		for index in jobs.size():
@@ -294,6 +251,28 @@ func _run_roster_pass() -> void:
 	if _roster_worker != null:
 		_roster_worker.queue_free()
 	_roster_worker = null
+
+
+## Roster motion installs belong to menu idle and the loading screen. A live
+## race owns the main thread: wait for the next window instead of uploading
+## car poses while the player is driving.
+func _wait_outside_live_race() -> bool:
+	while is_inside_tree() and is_instance_valid(_app):
+		if _is_prewarm_window():
+			return true
+		await get_tree().process_frame
+	return is_inside_tree()
+
+
+func _is_prewarm_window() -> bool:
+	if not is_instance_valid(_app):
+		return false
+	# The shell can stay visible behind an overlaid race scene, so visibility
+	# alone is not proof that gameplay is not live. A race manager in the tree
+	# means the race scene owns the frame.
+	if not bool(_app.call("is_race_loading")) and get_tree().get_first_node_in_group("race_manager") != null:
+		return false
+	return bool(_app.call("is_menu_visible")) or bool(_app.call("is_race_loading"))
 
 
 ## Shared implementation. count_toward_index only for the boot full-pool pass.

@@ -165,6 +165,12 @@ func _run_test() -> void:
 	ui.configure(app)
 	app.set("_shell", ui)
 	var writes_before_preview := store.save_count
+	ui.show_driver()
+	var records := ui.find_child("DriverRecords", true, false) as GridContainer
+	if not _expect(records != null and records.get_child_count() == ui.call("_driver_records", app.call("get_save_data")).size() * 2 and records.is_visible_in_tree(), "the driver screen shows the driver's records beside the portrait"):
+		return
+	if not _check_cars_won(ui, app.call("get_save_data")):
+		return
 	for back_path in ["button", "cancel"]:
 		ui.show_driver()
 		ui.set("_preview_avatar_seed", CANDIDATE_SEED + 1)
@@ -247,6 +253,32 @@ func _check_driver_save_recovery(app: Node, ui: CanvasLayer, store: RecordingSav
 			ui.call("go_back")
 			if not _expect(String(ui.get("_screen")) == "vehicle_select" and bool(ui.get("_quick_race")), context + ": leaving the driver screen should return to the original Quick Race garage"):
 				return false
+	return true
+
+
+## CARS WON counts act prizes, run wins and Steam cars, never the starter.
+func _check_cars_won(ui: CanvasLayer, base: Dictionary) -> bool:
+	var prize := String(CATALOG.ACTS[0]["unlock_vehicle"])
+	var run_car := {"id": "run_car_test"}
+	var steam_car := {"id": "steam_car_test"}
+	var cases: Array = [
+		["fresh save", ["rustbug"], [], [], "0"],
+		["championship unlock", ["rustbug", prize], [], [], "1"],
+		["run-car win", ["rustbug"], [run_car], [], "1"],
+		["championship unlock and run-car win", ["rustbug", prize], [run_car], [], "2"],
+		["both plus a Steam car", ["rustbug", prize], [run_car], [steam_car], "3"],
+	]
+	for case: Array in cases:
+		var progress := base.duplicate(true)
+		progress["unlocked_vehicles"] = case[1]
+		progress["garage_cars"] = case[2]
+		progress["steam_cars"] = case[3]
+		var value := ""
+		for row: Array in ui.call("_driver_records", progress):
+			if row[0] == "CARS WON":
+				value = String(row[1])
+		if not _expect(value == case[4], "CARS WON on a %s reads %s, got %s" % [case[0], case[4], value]):
+			return false
 	return true
 
 

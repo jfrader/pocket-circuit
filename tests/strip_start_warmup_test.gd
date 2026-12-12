@@ -17,6 +17,9 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	if not ClassDB.class_exists("GamestrumentsPlayer"):
+		_fail("Native Gamestruments addon is required to verify opening-music continuity")
+		return
 	if not await _check_draw_hook():
 		return
 	change_scene_to_file("res://scenes/boot/boot.tscn")

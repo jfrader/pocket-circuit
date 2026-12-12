@@ -15,11 +15,20 @@ class MockApp extends Node:
 	var favorites: Array = []
 	var save_read_only := false
 
+	func current_run_session() -> RunSession:
+		return null
+
+	func quick_race_roster() -> Array[String]:
+		return preload("res://data/championship/catalog.gd").quick_race_vehicle_ids()
+
 	func get_save_data() -> Dictionary:
 		return {"selected_vehicle": "rustbug", "unlocked_vehicles": ["rustbug"], "reduced_motion": false}
 
 	func is_save_read_only() -> bool:
 		return save_read_only
+
+	func get_save_recovery_message() -> String:
+		return ""
 
 	func get_last_save_error() -> String:
 		return ""

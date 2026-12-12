@@ -2,6 +2,7 @@ extends SceneTree
 
 const BUILDER := preload("res://scripts/race/track_builder_core.gd")
 const HERO_ASSETS := ["hero_kitchen_mug", "hero_kitchen_plate_stack", "hero_kitchen_tea_board"]
+const REQUIRES_RENDERING := true
 
 
 func _initialize() -> void:
@@ -75,6 +76,8 @@ func _run_test() -> void:
 		return
 	world.queue_free()
 	await process_frame
+	if DisplayServer.get_name() == "headless":
+		print("SKIP KITCHEN_PRESENTATION_TEST framebuffer=headless")
 	print("KITCHEN_PRESENTATION_TEST PASS world_material_alignment_island_and_clean_sprites")
 	quit(0)
 

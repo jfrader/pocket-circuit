@@ -4,7 +4,7 @@ extends VBoxContainer
 signal back_requested
 
 const BUTTON_SCRIPT := preload("res://scripts/ui/motorsport_button.gd")
-const PREVIEW_CONTROL := preload("res://scripts/ui/circuit_preview_control.gd")
+const CIRCUIT_CARD := preload("res://scripts/ui/circuit_card.gd")
 const SKIN := preload("res://scripts/ui/motorsport_skin.gd")
 const GENERATED_RULES := preload("res://scripts/race/generated_circuit_rules.gd")
 const GENERATED_CIRCUITS := preload("res://scripts/race/generated_circuit_identity.gd")
@@ -20,13 +20,19 @@ var _launch_button: Button
 var _favorite_status: Label
 var _is_favorite := false
 var _size_selector: OptionButton
-var _preview_control: CircuitPreviewControl
+var _card: CIRCUIT_CARD
+## Where the circuit card sits: the shell's right column, or this panel.
+var _card_host: Node
+## A circuit to show, code and all, while the player has saved none.
+var _sample: Dictionary = {}
 var _share_line: LineEdit
 var _back_button: Button
 
 
-func configure(app: Node) -> void:
+func configure(app: Node, card_host: Node = null, sample: Dictionary = {}) -> void:
 	_app = app
+	_card_host = card_host if card_host != null else self
+	_sample = sample
 	add_theme_constant_override("separation", 7)
 	show_browser()
 
@@ -54,6 +60,14 @@ func show_browser() -> void:
 	_add_library_section("FAVORITES", library.get("favorites", []), 2)
 	_add_library_section("RECENT", library.get("history", []), 2)
 	var back := _button("BACK TO TITLE", _request_back, false, "DiscoveryBack")
+	_add_card()
+	var saved: Array = (library.get("favorites", []) as Array) + (library.get("history", []) as Array)
+	if not saved.is_empty():
+		_preview_entry(saved[0])
+	elif not _sample.is_empty():
+		_preview_entry(_sample)
+	else:
+		_card.show_empty("PASTE A SHARE CODE")
 	var focusables: Array[Control] = [code_edit, import_button]
 	for child: Node in get_children():
 		if child is Button and child != import_button and child != back:
@@ -79,11 +93,8 @@ func show_confirmation(identity_value: Dictionary) -> void:
 	var summary := _add_label(String(_identity.get("summary", "")), 15, SKIN.CREAM_DIM)
 	summary.custom_minimum_size = Vector2(0.0, 58.0)
 	_size_selector = _add_size_selector()
-	_preview_control = PREVIEW_CONTROL.new() as CircuitPreviewControl
-	_preview_control.name = "CircuitRoutePreview"
-	_preview_control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_preview_control.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	add_child(_preview_control)
+	_add_card()
+	_card.show_identity(_identity, "", [], _vehicle_id())
 	var encoded: Dictionary = _app.call("circuit_share_code", _identity)
 	_share_line = LineEdit.new()
 	_share_line.name = "DiscoveryShareCode"
@@ -136,14 +147,14 @@ func _refresh_preview(generation: int) -> void:
 	_launch_button.text = "PREPARING PREVIEW…"
 	_launch_button.disabled = true
 	var preview: Dictionary = await _app.call("prepare_circuit_preview", _identity)
-	if generation != _generation or _mode != "confirmation" or not is_instance_valid(_preview_control):
+	if generation != _generation or _mode != "confirmation" or not is_instance_valid(_card):
 		return
+	_card.land_route(String(_identity.get("fingerprint", "")), preview)
 	if preview.is_empty() or String(preview.get("identity_fingerprint", "")) != String(_identity.get("fingerprint", "")):
-		_launch_button.text = "PREVIEW FAILED"
+		_launch_button.text = CIRCUIT_CARD.FAILED
 		_launch_button.disabled = true
 		return
 	_preview = preview.duplicate(true)
-	_preview_control.set_preview(preview)
 	_launch_button.text = "RACE THIS CIRCUIT"
 	_launch_button.disabled = false
 	if not _launch_button.pressed.is_connected(_launch):
@@ -169,6 +180,8 @@ func _on_size_selected(index: int) -> void:
 	_preview.clear()
 	_generation += 1
 	var generation := _generation
+	if is_instance_valid(_card):
+		_card.show_identity(_identity, "", [], _vehicle_id())
 	if is_instance_valid(_share_line):
 		var encoded: Dictionary = _app.call("circuit_share_code", _identity)
 		_share_line.text = String(encoded.get("code", ""))
@@ -214,16 +227,24 @@ func _add_library_section(title: String, entries_value: Variant, count: int) -> 
 	var entries: Array = entries_value if entries_value is Array else []
 	_add_label(title, 14, SKIN.YELLOW, true)
 	if entries.is_empty():
-		_add_label("NONE YET", 13, SKIN.CREAM_DIM)
+		var empty := PanelContainer.new()
+		empty.name = "Discovery%sEmpty" % title.capitalize()
+		empty.add_theme_stylebox_override("panel", SKIN.card_style(SKIN.DISABLED, SKIN.SPACE_3))
+		var line := Label.new()
+		line.text = "NONE YET"
+		SKIN.style_label(line, SKIN.TYPE_LABEL, SKIN.DISABLED_INK, true)
+		empty.add_child(line)
+		add_child(empty)
 		return
 	for index in mini(count, entries.size()):
 		var identity: Dictionary = entries[index]
-		_button(
+		var entry := _button(
 			"%s · %s · %s" % [String(identity.get("display_name", "CIRCUIT")).to_upper(), _profile_label(identity), String(identity.get("fingerprint", "")).substr(0, 6).to_upper()],
 			show_confirmation.bind(identity),
 			false,
 			"Discovery%s%d" % [title.capitalize(), index]
 		)
+		entry.focus_entered.connect(_preview_entry.bind(identity))
 	if entries.size() > count:
 		_button("VIEW ALL %s · %d" % [title, entries.size()], _show_library.bind(title, entries, 0), false, "DiscoveryAll%s" % title.capitalize())
 
@@ -256,6 +277,7 @@ func _show_library(title: String, entries: Array, page: int) -> void:
 			"DiscoveryLibrary%d" % index
 		)
 		entry_button.custom_minimum_size.y = 52.0
+		entry_button.focus_entered.connect(_preview_entry.bind(identity))
 		focusables.append(entry_button)
 	if current_page > 0:
 		focusables.append(_button("← PREVIOUS PAGE", _show_library.bind(title, entries, current_page - 1), false, "DiscoveryPreviousPage"))
@@ -263,6 +285,8 @@ func _show_library(title: String, entries: Array, page: int) -> void:
 		focusables.append(_button("NEXT PAGE →", _show_library.bind(title, entries, current_page + 1), false, "DiscoveryNextPage"))
 	var back := _button("BACK TO DISCOVERY", show_browser, false, "DiscoveryLibraryBack")
 	focusables.append(back)
+	_add_card()
+	_preview_entry(entries[start])
 	_wire_vertical(focusables)
 	call_deferred("_focus_control", focusables[0], generation)
 
@@ -286,9 +310,13 @@ func _set_favorite_error(message: String) -> void:
 func _launch() -> void:
 	if _preview.is_empty():
 		return
+	_app.call("start_discovery_race", _identity, _vehicle_id(), String(_preview["loaded_fingerprint"]))
+
+
+## The car a discovered circuit is raced in: the player's selected car.
+func _vehicle_id() -> String:
 	var progress: Dictionary = _app.call("get_save_data")
-	var vehicle_id := String(progress.get("selected_vehicle", "rustbug"))
-	_app.call("start_discovery_race", _identity, vehicle_id, String(_preview["loaded_fingerprint"]))
+	return String(progress.get("selected_vehicle", "rustbug"))
 
 
 func _profile_label(identity: Dictionary) -> String:
@@ -345,7 +373,25 @@ func _focus_control(control: Control, generation: int) -> void:
 		control.grab_focus()
 
 
+func _add_card() -> void:
+	_card = CIRCUIT_CARD.new()
+	_card_host.add_child(_card)
+
+
+## A saved circuit on the card while its entry has focus.
+func _preview_entry(identity: Dictionary) -> void:
+	if not _mode in ["browser", "library"] or not is_instance_valid(_card):
+		return
+	var code := String((_app.call("circuit_share_code", identity) as Dictionary).get("code", ""))
+	_card.show_identity(identity, String(identity.get("display_name", "")), [["CODE", code]] if not code.is_empty() else [], _vehicle_id())
+	_card.load_route(_app)
+
+
 func _clear() -> void:
+	if is_instance_valid(_card):
+		_card.get_parent().remove_child(_card)
+		_card.queue_free()
+	_card = null
 	for child: Node in get_children():
 		remove_child(child)
 		child.queue_free()

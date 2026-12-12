@@ -3,6 +3,7 @@ extends SceneTree
 const CORE := preload("res://scripts/race/track_builder_core.gd")
 const ART := preload("res://scripts/race/world_environment_art.gd")
 const CATALOG := preload("res://scripts/race/world_environment_catalog.gd")
+const REQUIRES_RENDERING := true
 
 var failures: Array[String] = []
 var contact_material: Material
@@ -56,6 +57,8 @@ func _run() -> void:
 			printerr("ENVIRONMENT_GROUNDING_TEST FAIL: ", message)
 		quit(1)
 		return
+	if DisplayServer.get_name() == "headless":
+		print("SKIP ENVIRONMENT_GROUNDING_TEST framebuffer=headless")
 	print("ENVIRONMENT_GROUNDING_TEST PASS props=", props, " grip_assets=", paths.size())
 	quit(0)
 

@@ -5,6 +5,7 @@ const SAVE_STORE_SCRIPT := preload("res://scripts/persistence/save_store.gd")
 const CIRCUIT_IDENTITIES := preload("res://scripts/progression/championship_circuit_identity.gd")
 const MASTERY := preload("res://scripts/progression/mastery_run.gd")
 const PERSONAL_GHOST := preload("res://scripts/race/personal_ghost.gd")
+const RUN_SESSION := preload("res://scripts/progression/run_session.gd")
 const TEST_PATH := "user://tests/pocket_circuit_save_store_test.json"
 
 
@@ -16,9 +17,20 @@ func _run_test() -> void:
 	var store := SAVE_STORE_SCRIPT.new(TEST_PATH) as SaveStore
 	store.remove_save()
 	var data := store.default_data()
+	if not _expect(data.get("run_intro_seen", true) == false, "brand-new profiles have not seen the run intro"):
+		return
+	if not _expect(store.save_data(data), "intro migration fixture creates its save directory"):
+		return
+	var legacy_intro := data.duplicate(true)
+	legacy_intro.erase("run_intro_seen")
+	_write_raw(TEST_PATH, JSON.stringify(legacy_intro))
+	if not _expect(not _read_json(TEST_PATH).has("run_intro_seen") and bool(store.load_data().get("run_intro_seen", false)), "existing saves without the additive intro flag normalize to seen"):
+		return
+	if not _expect(store.save_data(data) and store.load_data().get("run_intro_seen", true) == false, "an explicitly unseen intro flag survives saving before dismissal"):
+		return
 	if not _expect(not bool(data["championship_started"]), "new saves should not start a championship implicitly"):
 		return
-	if not _expect(int(data["version"]) == 4 and int(data["championship_circuit"]["seed"]) == 665001 and data["championship_circuit"]["events"].size() == CATALOG.EVENTS.size() and (data["mastery_circuit_metrics"] as Dictionary).is_empty() and data["circuit_history"].is_empty() and data["favorite_circuits"].is_empty(), "new saves should carry complete circuit identity and empty mastery/discovery collections"):
+	if not _expect(int(data["version"]) == int(SAVE_STORE_SCRIPT.CURRENT_VERSION) and int(data["championship_circuit"]["seed"]) == 665001 and data["championship_circuit"]["events"].size() == CATALOG.EVENTS.size() and (data["mastery_circuit_metrics"] as Dictionary).is_empty() and data["circuit_history"].is_empty() and data["favorite_circuits"].is_empty(), "new saves should carry complete circuit identity and empty mastery/discovery collections"):
 		return
 	if not _expect(not bool(data["reduced_motion"]), "reduced motion should default off"):
 		return
@@ -94,6 +106,8 @@ func _run_test() -> void:
 		return
 	if not _expect(store.last_load_error.contains("backup"), "backup recovery should expose a diagnostic"):
 		return
+	if not _expect(store.recovery_message == "Save recovered from backup", "backup recovery should set clean recovery message for title"):
+		return
 
 	_write_raw(TEST_PATH, "{ definitely not json")
 	loaded = store.load_data()
@@ -126,6 +140,8 @@ func _run_test() -> void:
 		return
 	if not _expect(store.is_read_only, "a future save should make the store read-only for this process"):
 		return
+	if not _expect(store.recovery_message == "Save is from a newer version (v99) — running read-only", "future version should set clean recovery message for title"):
+		return
 	if not _expect(not store.save_data(store.default_data()), "read-only mode must reject every replacement save"):
 		return
 	if not _expect(store.last_save_error.contains("newer Pocket Circuit version") and int(_read_json(TEST_PATH)["version"]) == 99, "a rejected write must explain and preserve the future save"):
@@ -149,14 +165,14 @@ func _run_test() -> void:
 	if not _expect(is_equal_approx(float(loaded["engine_volume"]), float(loaded["sfx_volume"])) and is_equal_approx(float(loaded["tyre_volume"]), float(loaded["sfx_volume"])), "saves without engine or tyre volume should start from the saved SFX level"):
 		return
 	var migrated_identity: Dictionary = loaded["championship_circuit"]
-	if not _expect(int(loaded["version"]) == 4 and int(migrated_identity["seed"]) == 665001 and migrated_identity["events"].size() == CATALOG.EVENTS.size() and loaded["mastery_records"].is_empty() and loaded["personal_ghosts"].is_empty() and loaded["circuit_history"].is_empty() and loaded["favorite_circuits"].is_empty(), "version 1 saves should receive deterministic identity and empty mastery/discovery archives in memory"):
+	if not _expect(int(loaded["version"]) == int(SAVE_STORE_SCRIPT.CURRENT_VERSION) and int(migrated_identity["seed"]) == 665001 and migrated_identity["events"].size() == CATALOG.EVENTS.size() and loaded["mastery_records"].is_empty() and loaded["personal_ghosts"].is_empty() and loaded["circuit_history"].is_empty() and loaded["favorite_circuits"].is_empty(), "version 1 saves should receive deterministic identity and empty mastery/discovery archives in memory"):
 		return
 	if not _expect(int(_read_json(TEST_PATH)["version"]) == 1, "loading a legacy save should not rewrite it before a validated save action"):
 		return
 	if not _expect(store.save_data(loaded), "a migrated save should persist safely: %s" % store.last_save_error):
 		return
 	var migrated_on_disk := _read_json(TEST_PATH)
-	if not _expect(int(migrated_on_disk["version"]) == 4 and int(migrated_on_disk["best_event_finishes"]["kitchen_crumb_rush"]) == 2, "persisting migration should upgrade the schema without changing player progress"):
+	if not _expect(int(migrated_on_disk["version"]) == int(SAVE_STORE_SCRIPT.CURRENT_VERSION) and int(migrated_on_disk["best_event_finishes"]["kitchen_crumb_rush"]) == 2, "persisting migration should upgrade the schema without changing player progress"):
 		return
 	if not _expect(store.load_data()["championship_circuit"] == migrated_identity, "reloading a persisted migration should retain the exact generated identity"):
 		return
@@ -164,10 +180,52 @@ func _run_test() -> void:
 		return
 	if not _test_generator_version_migration(store):
 		return
+	if not _test_current_run_migration(store):
+		return
+	if not _test_interrupted_staging(store):
+		return
 
 	store.remove_save()
 	print("SAVE_STORE_TEST PASS")
 	quit(0)
+
+
+func _test_interrupted_staging(store: SaveStore) -> bool:
+	store.remove_save()
+	var original := store.default_data()
+	if not _expect(store.save_data(original), "staging recovery fixture"):
+		return false
+	var staged := _read_json(TEST_PATH)
+	staged["_generation"] = int(staged["_generation"]) + 1
+	staged["difficulty"] = "clockwork"
+	_write_raw(TEST_PATH + ".tmp", JSON.stringify(staged))
+	if not _expect(store.load_data()["difficulty"] == "clockwork", "newest validated temporary wins over intact older primary"):
+		return false
+	var replacement := store.load_data()
+	replacement["difficulty"] = "sunday_drive"
+	if not _expect(store.save_data(replacement) and store.load_data()["difficulty"] == "sunday_drive", "a recovered temporary survives the next staging write"):
+		return false
+	staged = _read_json(TEST_PATH)
+	staged["_generation"] = int(staged["_generation"]) + 1
+	staged["garage_cars"] = [{"id": "broken"}]
+	_write_raw(TEST_PATH + ".tmp", JSON.stringify(staged))
+	if not _expect(store.load_data()["difficulty"] == "sunday_drive", "schema-invalid temporary cannot supersede a valid primary"):
+		return false
+	staged = _read_json(TEST_PATH)
+	staged["pending_outcome"] = {"id": "invalid"}
+	_write_raw(TEST_PATH + ".tmp", JSON.stringify(staged))
+	if not _expect(store.load_data()["pending_outcome"].is_empty(), "invalid receipt staging is rejected"):
+		return false
+	if not _expect(not store.save_data(staged), "invalid receipts cannot be recorded"):
+		return false
+	staged = _read_json(TEST_PATH)
+	staged["current_run"] = {"schema_version": -1}
+	staged["pending_outcome"] = {"id": "old-schema-receipt"}
+	staged["difficulty"] = "clockwork"
+	staged["garage_cars"] = [{"id": "pinbolt", "seed": 92002, "type": "coupe", "roll": {}, "won_from": "rival", "act": 1}]
+	_write_raw(TEST_PATH, JSON.stringify(staged))
+	var salvaged := store.load_data()
+	return _expect(salvaged["current_run"].is_empty() and salvaged["pending_outcome"].is_empty() and salvaged["difficulty"] == "clockwork" and salvaged["garage_cars"].size() == 1, "an unreadable run with a receipt still preserves unrelated settings and garage")
 
 
 func _test_legacy_vehicle_selections(store: SaveStore) -> bool:
@@ -243,6 +301,95 @@ func _test_generator_version_migration(store: SaveStore) -> bool:
 		return false
 	return true
 
+
+
+func _test_current_run_migration(store: SaveStore) -> bool:
+	# v4 legacy without current_run -> {} , progress untouched, disk not yet upgraded
+	_write_raw(TEST_PATH, "{\"version\":4,\"best_event_finishes\":{\"kitchen_crumb_rush\":1},\"completed_events\":[\"kitchen_crumb_rush\"]}")
+	var loaded := store.load_data()
+	if not _expect(loaded.get("current_run") == {} and loaded["completed_events"] == ["kitchen_crumb_rush"], "old v4 normalises current_run to {} and leaves progress/records untouched"):
+		return false
+	# intentional old-fixture assertion: version 4 load leaves disk at version 4
+	if not _expect(int(_read_json(TEST_PATH)["version"]) == 4, "v4 load leaves disk at old version"):
+		return false
+	# persist migrates version to current and keeps current_run
+	if not _expect(store.save_data(loaded), "save of migrated v4+current_run"):
+		return false
+	var on_disk := _read_json(TEST_PATH)
+	if not _expect(int(on_disk["version"]) == int(SAVE_STORE_SCRIPT.CURRENT_VERSION) and on_disk.get("current_run") == {}, "save after v4 load writes current version and current_run:{} "):
+		return false
+
+	# A complete supported run persists and reloads through the save boundary.
+	var with_run := store.default_data()
+	var run := RUN_SESSION.create(424242)
+	run.run_points = 12
+	with_run["current_run"] = RUN_SESSION.serialize(run)
+	if not _expect(store.save_data(with_run), "save supported current_run data"):
+		return false
+	loaded = store.load_data()
+	if not _expect(int(loaded["version"]) == int(SAVE_STORE_SCRIPT.CURRENT_VERSION) and int(loaded["current_run"].get("run_seed",0)) == 424242 and int(loaded["current_run"].get("run_points",0)) == 12, "supported current_run data roundtrips via normalize"):
+		return false
+	var restored := RUN_SESSION.deserialize(loaded["current_run"])
+	if not _expect(restored != null and restored.node_opponents == run.node_opponents, "save store preserves every node's assigned drivers"):
+		return false
+	with_run["current_run"].erase("node_opponents")
+	if not _expect(store.save_data(with_run), "save legacy run without assigned drivers"):
+		return false
+	restored = RUN_SESSION.deserialize(store.load_data()["current_run"])
+	if not _expect(restored != null and not restored.opponents_for_node(restored.current_node_id).is_empty(), "legacy run loads and supplies a race field"):
+		return false
+	for key: String in ["boot_cars", "impounded_cars", "pending_chaser", "pending_offer_driver", "pending_offer_points", "tow_count", "nitro_count"]:
+		with_run["current_run"].erase(key)
+	if not _expect(store.save_data(with_run), "save legacy run without haul state"):
+		return false
+	restored = RUN_SESSION.deserialize(store.load_data()["current_run"])
+	if not _expect(restored != null and restored.boot_cars.is_empty() and restored.pending_chaser == null and restored.tow_count == 0, "legacy haul state normalizes cold through SaveStore"):
+		return false
+	var haul := RUN_SESSION.create(33333)
+	var offered := haul._win_car(haul.current_node_id, RUN_SESSION.CAR_ORIGIN_RIVAL, RUN_SESSION.STARTER_TYPES)
+	if not _expect(haul.race_it_now() and haul.add_tow(2) and haul.add_nitro(3), "haul save fixture"):
+		return false
+	with_run["current_run"] = RUN_SESSION.serialize(haul)
+	if not _expect(store.save_data(with_run), "save hot haul"):
+		return false
+	restored = RUN_SESSION.deserialize(store.load_data()["current_run"])
+	if not _expect(restored != null and restored.boot_cars == haul.boot_cars and restored.pending_chaser == haul.pending_chaser and restored.tow_count == 2 and restored.nitro_count == 3, "haul identities, counts and chaser survive SaveStore normalization"):
+		return false
+	haul.impound_haul()
+	with_run["current_run"] = RUN_SESSION.serialize(haul)
+	if not _expect(store.save_data(with_run), "save impounded haul"):
+		return false
+	restored = RUN_SESSION.deserialize(store.load_data()["current_run"])
+	if not _expect(restored != null and restored.impounded_cars == [offered["id"]] and restored.collection_safe_cars().is_empty(), "impounded cars survive SaveStore without becoming collection rewards"):
+		return false
+
+	# garage: a v5 save has none; stored won cars are validated and deduplicated
+	_write_raw(TEST_PATH, "{\"version\":5,\"current_run\":{}}")
+	loaded = store.load_data()
+	if not _expect(loaded["garage_cars"] == [], "a v5 save migrates to an empty garage"):
+		return false
+	var good := {"id": "car-1-a1-3_2", "seed": 77, "type": "coupe", "roll": {"speed": 0.1, "accel": -0.05, "grip": 0.02, "drift": -0.02, "boost": 0.05, "tough": -0.1}, "won_from": "rival", "act": 1}
+	var with_garage := store.default_data()
+	with_garage["garage_cars"] = [good, good, {"id": "car-x", "type": "suv", "roll": good["roll"], "won_from": "rival"}, {"id": "car-y", "type": "coupe", "roll": {"speed": 0.1}, "won_from": "rival"}, "junk"]
+	if not _expect(store.save_data(with_garage), "a save with garage cars writes"):
+		return false
+	loaded = store.load_data()
+	if not _expect(loaded["garage_cars"] == [good], "the garage keeps one copy of each valid car and drops broken ones (got %s)" % str(loaded["garage_cars"])):
+		return false
+
+	# a save from a future version -> read only, defaults (current_run={}), disk untouched
+	var future := int(SAVE_STORE_SCRIPT.CURRENT_VERSION) + 1
+	_write_raw(TEST_PATH, "{\"version\":%d,\"current_run\":{\"run_seed\":999},\"best_event_finishes\":{\"kitchen_crumb_rush\":1}}" % future)
+	loaded = store.load_data()
+	if not _expect(loaded["current_run"] == {} and loaded["best_event_finishes"].is_empty(), "a future save yields safe defaults including empty current_run, no old data"):
+		return false
+	if not _expect(int(_read_json(TEST_PATH)["version"]) == future and store.is_read_only, "a future save stays on disk and sets read-only"):
+		return false
+	if not _expect(not store.save_data(store.default_data()), "read-only rejects writes over a future save"):
+		return false
+	if not _expect(int(_read_json(TEST_PATH)["version"]) == future, "a rejected write leaves the future save untouched"):
+		return false
+	return true
 
 func _write_raw(path: String, text: String) -> void:
 	var file := FileAccess.open(path, FileAccess.WRITE)

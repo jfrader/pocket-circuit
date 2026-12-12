@@ -11,6 +11,8 @@ from unittest.mock import Mock, patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 HAS_PILLOW = importlib.util.find_spec("PIL") is not None
+if not HAS_PILLOW and os.environ.get("PC_RELEASE_GATE") == "1":
+    raise RuntimeError("Release gate requires Pillow; asset preparation tests cannot be skipped")
 if HAS_PILLOW:
     from PIL import Image
     import prepare_track_art

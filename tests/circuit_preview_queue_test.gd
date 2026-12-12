@@ -67,7 +67,18 @@ func _run_test() -> void:
 	metrics = queue.call("get_debug_metrics")
 	if not _expect(String(cached.get("identity_fingerprint", "")) == String(shared["fingerprint"]) and int(metrics["job_count"]) == jobs_before, "a completed preview should be served from the bounded cache"):
 		return
+	var running := _identity(900)
+	_capture(queue, running, "teardown_running")
+	_capture(queue, _identity(901), "teardown_pending")
+	while int(queue.call("get_debug_metrics")["active_workers"]) == 0:
+		await process_frame
+	var worker: Node = queue.get("_worker")
 	root.remove_child(queue)
+	metrics = queue.call("get_debug_metrics")
+	if not _expect(_results.get("teardown_running") == {} and _results.get("teardown_pending") == {} and int(metrics["active_workers"]) == 0 and int(metrics["pending_count"]) == 0, "leaving the tree resolves the running and pending requests empty"):
+		return
+	if not _expect(worker.get("_worker") == null, "leaving the tree joins the running preview thread"):
+		return
 	root.remove_child(ticker)
 	queue.free()
 	ticker.free()

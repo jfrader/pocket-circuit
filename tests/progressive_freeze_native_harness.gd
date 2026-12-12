@@ -29,12 +29,16 @@ const RACE_MANAGER_SCRIPT := preload("res://scripts/race/race_manager.gd")
 const NUM_RACES := 3
 const BASE_SEED := 424242
 const DRIVE_SECONDS := 5.5  # real driving time per race to exercise per-tick costs
+const REQUIRES_RENDERING := true
+const MAX_WARM_OBJECT_GROWTH := 256
+const MIN_WARM_FPS_RATIO := 0.5
 
 ## Long single-race trace (PC_LONG_TRACE=1): drive one race for a minute+ and
 ## sample ~once per second so we can see exactly what grows (or does not) over a
 ## long driving session instead of the ~5s window every prior harness used.
 const LONG_TRACE_SECONDS := 90.0
 const LONG_TRACE_SAMPLE_SECONDS := 1.0
+const RACE_LOAD_WAIT := preload("res://tests/support/race_load_wait.gd")
 
 var _race_results: Array[Dictionary] = []
 
@@ -85,11 +89,27 @@ func _run_test() -> void:
 
 	_print_report()
 
-	# For native harness we do not assert (gate runs are headless only); we only
-	# measure and name what grows. The progressive_freeze_harness.gd is extended
-	# separately to regress the bounded-object part.
+	if DisplayServer.get_name() == "headless":
+		print("SKIP PROGRESSIVE_FREEZE_NATIVE_HARNESS renderer=headless")
+	elif not _check_warm_native_bounds():
+		return
 	print("PROGRESSIVE_FREEZE_NATIVE_HARNESS PASS races=%d" % NUM_RACES)
 	quit(0)
+
+
+func _check_warm_native_bounds() -> bool:
+	# Exclude cold initialization: compare the last two warmed races.
+	var baseline: Dictionary = _race_results[1]
+	var final: Dictionary = _race_results[-1]
+	var object_growth := int(final["after"]["object_count"]) - int(baseline["after"]["object_count"])
+	var baseline_fps := float(baseline["drive"]["fps_avg"])
+	var final_fps := float(final["drive"]["fps_avg"])
+	print("NATIVE_FREEZE_BOUNDS object_growth=%d max=%d fps_baseline=%.1f fps_final=%.1f min_ratio=%.2f" % [object_growth, MAX_WARM_OBJECT_GROWTH, baseline_fps, final_fps, MIN_WARM_FPS_RATIO])
+	if not _expect(object_growth <= MAX_WARM_OBJECT_GROWTH, "warmed native object growth exceeds bound: %d > %d" % [object_growth, MAX_WARM_OBJECT_GROWTH]):
+		return false
+	if not _expect(baseline_fps > 0.0 and final_fps >= baseline_fps * MIN_WARM_FPS_RATIO, "warmed native FPS must retain at least %.0f%% of baseline" % (MIN_WARM_FPS_RATIO * 100.0)):
+		return false
+	return true
 
 
 func _run_long_trace(app: Node) -> void:
@@ -106,9 +126,7 @@ func _run_long_trace(app: Node) -> void:
 	if not _expect(ok, "start_circuit_race must succeed for long trace seed %d" % seed):
 		return
 
-	var deadline := Time.get_ticks_msec() + 60000
-	while app.call("is_race_loading") and Time.get_ticks_msec() < deadline:
-		await process_frame
+	await RACE_LOAD_WAIT.finished(self, app)
 	if not _expect(not app.call("is_race_loading") and not app.get("_loading_failed"), "loading must complete for long trace"):
 		return
 
@@ -276,14 +294,12 @@ func _find_node_named(from: Node, wanted: String) -> Node:
 func _run_one_real_drive_race(app: Node, seed: int) -> Dictionary:
 	var ok: bool = app.call("start_circuit_race", &"kitchen", &"classic", seed, "rustbug")
 
-	var deadline := Time.get_ticks_msec() + 30000
-	while app.call("is_race_loading") and Time.get_ticks_msec() < deadline:
-		await process_frame
-	if not _expect(not app.call("is_race_loading"), "loading must complete for seed %d"):
+	await RACE_LOAD_WAIT.finished(self, app)
+	if not _expect(not app.call("is_race_loading"), "loading must complete for seed %d" % seed):
 		return {}
 	if app.get("_loading_failed"):
-		_expect(false, "loading must not fail")
-		return {}
+		if not _expect(false, "loading must not fail"):
+			return {}
 
 	var race := current_scene
 	if not _expect(race != null and race.scene_file_path == RACE_SCENE, "must be in race scene"):
@@ -359,7 +375,7 @@ func _run_one_real_drive_race(app: Node, seed: int) -> Dictionary:
 
 	app.call("continue_after_race", true)
 
-	deadline = Time.get_ticks_msec() + 10000
+	var deadline := Time.get_ticks_msec() + 10000
 	while current_scene != null and current_scene.scene_file_path == RACE_SCENE and Time.get_ticks_msec() < deadline:
 		await process_frame
 	await process_frame

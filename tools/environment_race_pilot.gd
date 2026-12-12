@@ -42,8 +42,7 @@ func _ready() -> void:
 	var definition: Dictionary = pilot_art.manifest["themes"][pilot_theme]
 	_session = {"mode": "pilot", "vehicle_id": "rustbug", "event": {"name": definition["story"], "theme": pilot_theme, "circuit": "generated", "laps": 3}}
 	_configure_session()
-	_countdown_label.text = "Loading"
-	_countdown_label.show()
+	_countdown_label.present("Loading", false, Rect2())
 	await get_tree().process_frame
 	var preparation := PREPARATION_SCRIPT.new()
 	add_child(preparation)
@@ -155,12 +154,12 @@ func _attempt_result_commit(results: Array) -> void:
 	_update_results(results)
 
 
-func _update_results(results: Array) -> void:
-	var lines := PackedStringArray(["PILOT RESULTS", ""])
+func _results_view(results: Array) -> Dictionary:
+	var rows: Array[Dictionary] = []
 	for result: Dictionary in results:
 		var status := "DNF" if bool(result.get("dnf", false)) else (_format_time(float(result["time"])) if bool(result.get("finished", false)) else "RACING")
-		lines.append("%d. %s · %s" % [int(result["position"]), String(result["driver_name"]), status])
-	_results_label.text = "\n".join(lines)
+		rows.append({"position": int(result["position"]), "driver": String(result["driver_name"]), "car": "", "time": status})
+	return {"title": "PILOT RESULTS", "rows": rows}
 
 
 func restart_race() -> void:

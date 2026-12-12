@@ -4,14 +4,20 @@ const GENERATOR := preload("res://scripts/vendor/procedural_2d/procedural_car_ge
 const SPRITES := preload("res://scripts/vendor/procedural_2d/procedural_car_sprites.gd")
 const PALETTES := ["citrus_pop", "marina_blue", "desert_sage", "plum_soda", "candy_red"]
 const TYPES := ["compact", "coupe", "muscle"]
-const PIXEL_SCALE := 2
-const SPRITE_SCALE := 0.5
+## Civilian art is background: render at the native 1x pixel grid and draw it
+## 1:1. The old 2x render downscaled to 0.5 produced the same on-screen size but
+## cost ~8x more per pose (571 ms vs 65 ms for 20 poses on this host).
+const PIXEL_SCALE := 1
+const SPRITE_SCALE := 1.0
 const TRUCK_STRETCH := Vector2(1.12, 1.35)
 const HEADLIGHT_SIZE := Vector2(5.0, 3.0)
 const ROOF_MARKER_SIZE := Vector2(4.0, 2.0)
 const ROOF_MARKER_COLOR := Color("f4c65a")
-const STEER_POSE_COUNT := 5
-const MOTION_POSE_COUNT := SPRITES.WHEEL_FRAME_COUNT * STEER_POSE_COUNT
+const NEUTRAL_STEER_POSE := 2
+## Traffic keeps its spinning wheels; wheel steering is not prewarmed. Four
+## poses per car instead of twenty keeps a 41-car strip under a second of
+## traffic preparation while preserving the motion that reads at speed.
+const MOTION_POSE_COUNT := SPRITES.WHEEL_FRAME_COUNT
 
 static var motion_image_generations := 0
 static var motion_image_generation_usec := 0
@@ -48,17 +54,15 @@ func configure(vehicle_id: String, seed_value: int, truck: bool, oncoming: bool 
 				_add_panel("RoofMarkerLeft" if side < 0 else "RoofMarkerRight", Rect2(roof - ROOF_MARKER_SIZE * 0.5, ROOF_MARKER_SIZE), ROOF_MARKER_COLOR)
 
 
-func animate(speed: float, steering: float, delta: float) -> void:
+func animate(speed: float, _steering: float, delta: float) -> void:
 	_travel += speed * delta
 	var spin := SPRITES.wheel_frame_index(1.0, _travel)
-	var steer := SPRITES.steer_pose_index(steering)
-	var key := spin * STEER_POSE_COUNT + steer
-	if not _frames.has(key):
+	if not _frames.has(spin):
 		var started := Time.get_ticks_usec()
-		_frames[key] = ImageTexture.create_from_image(SPRITES.car_pose_image(_payload, spin, steer, PIXEL_SCALE))
+		_frames[spin] = ImageTexture.create_from_image(SPRITES.car_pose_image(_payload, spin, NEUTRAL_STEER_POSE, PIXEL_SCALE))
 		motion_image_generations += 1
 		motion_image_generation_usec += Time.get_ticks_usec() - started
-	_sprite.texture = _frames[key]
+	_sprite.texture = _frames[spin]
 
 
 func motion_preparation_plan() -> Dictionary:
@@ -73,7 +77,7 @@ static func render_motion_plan(plan: Dictionary) -> Dictionary:
 	var started := Time.get_ticks_usec()
 	var images: Array[Image] = []
 	for pose: int in plan["poses"]:
-		images.append(SPRITES.car_pose_image(plan["payload"], pose / STEER_POSE_COUNT, pose % STEER_POSE_COUNT, PIXEL_SCALE))
+		images.append(SPRITES.car_pose_image(plan["payload"], pose, NEUTRAL_STEER_POSE, PIXEL_SCALE))
 	return {"poses": plan["poses"], "images": images, "usec": Time.get_ticks_usec() - started}
 
 
