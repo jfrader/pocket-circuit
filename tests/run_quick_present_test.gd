@@ -3,6 +3,8 @@ extends SceneTree
 const BOOT := preload("res://scenes/boot/boot.tscn")
 const WALK := preload("res://tests/support/run_walk.gd")
 const RULES := preload("res://scripts/race/generated_circuit_rules.gd")
+const CIRCUIT_CARD := preload("res://scripts/ui/circuit_card.gd")
+const PREVIEW_IDLE_TIMEOUT_MSEC := 30000
 
 
 func _initialize() -> void:
@@ -71,8 +73,26 @@ func _run() -> void:
 	var garage_caption: Dictionary = card.call("caption_geometry", Rect2(0, 0, 247, 330))
 	if not _expect((garage_caption["bounds"] as Rect2).position.x >= 0 and (garage_caption["bounds"] as Rect2).end.x <= 247, "caption fits the narrower garage card"):
 		return
-	print("RUN_QUICK_PRESENT_TEST PASS race=actual_room strip=two_rooms labels=player_copy shape=delta_units")
+	var settled_jobs := await _settle_previews(app)
+	if not _expect(settled_jobs >= 0, "every route preview the quick cards and title queued resolves before quit"):
+		return
+	print("RUN_QUICK_PRESENT_TEST PASS race=actual_room strip=two_rooms labels=player_copy shape=delta_units preview_jobs=%d" % settled_jobs)
 	quit(0)
+
+
+## Waits out the cards' settle timer, then until the app's preview queue has
+## no pending or running job; returns its job count, or -1 past the deadline.
+func _settle_previews(app: Node) -> int:
+	await create_timer(CIRCUIT_CARD.ROUTE_SETTLE_SEC).timeout
+	await process_frame
+	var queue := app.get_node("CircuitPreviewQueue")
+	var deadline := Time.get_ticks_msec() + PREVIEW_IDLE_TIMEOUT_MSEC
+	while Time.get_ticks_msec() < deadline:
+		var metrics: Dictionary = queue.call("get_debug_metrics")
+		if int(metrics["pending_count"]) == 0 and int(metrics["active_workers"]) == 0:
+			return int(metrics["job_count"])
+		await process_frame
+	return -1
 
 
 func _player_text(node: Node) -> String:
