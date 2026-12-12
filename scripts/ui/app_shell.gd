@@ -1769,10 +1769,6 @@ func go_back() -> void:
 	match _screen:
 		"run_driving_intro":
 			_driving_intro.call("cancel")
-		"title":
-			var keep := _root.find_child("ActionKeepDriving", true, false) as Button
-			if keep != null:
-				keep.pressed.emit()
 		"map", "settings", "credits", "reset_confirmation", "quick_race", "quick_strip":
 			show_title()
 		"driver":
