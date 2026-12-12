@@ -1838,20 +1838,18 @@ func _commit_run_result(node_id: String, position: int, dnf: bool, field_size: i
 	if _current_run_session == null or node_id.is_empty():
 		last_run_error = "no active run race"
 		return false
+	var outcome: Dictionary
 	if String(_current_run_session.current_node().get("type", "")) == "rival":
-		var duel: Dictionary = _current_run_session.resolve_rival(node_id, position == 1 and not dnf)
-		if duel.has("error"):
-			last_run_error = String(duel["error"])
-			return false
-		if not (duel.get("car", {}) as Dictionary).is_empty():
-			_run_drop_pending = true
+		outcome = _current_run_session.resolve_rival(node_id, position == 1 and not dnf)
 	else:
-		var outcome: Dictionary = _current_run_session.resolve_race(node_id, position, field_size)
-		if outcome.has("error"):
-			last_run_error = String(outcome["error"])
-			return false
-		if dnf or position >= RUN_CRASH_FINISH_POSITION:
+		outcome = _current_run_session.resolve_race(node_id, position, field_size)
+		if not outcome.has("error") and (dnf or position >= RUN_CRASH_FINISH_POSITION):
 			_current_run_session.register_crash(RUN_CRASH_SEVERITY)
+	if outcome.has("error"):
+		last_run_error = String(outcome["error"])
+		return false
+	if not (outcome.get("car", {}) as Dictionary).is_empty():
+		_run_drop_pending = true
 	return true
 
 

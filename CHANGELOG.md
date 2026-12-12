@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Fixed
+- Act-rival car prizes request a Steam inventory drop, just like optional-duel car wins.
 - Run results stay blocked on RETRY SAVE until the outcome is saved; a victory is never shown with an undurable result.
 - The title keeps one PLAY button: resume the current Run, or start a fresh Run when none is active.
 - The Run's FITTED part summary slides into place after fitting; reduced motion shows it immediately without travel or fading.

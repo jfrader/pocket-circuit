@@ -13,6 +13,12 @@ const RACE_SCENE_FRAME_LIMIT := 3000
 
 var _failed := false
 
+class FakeSteam extends Node:
+	var requests := 0
+
+	func trigger_car_drop() -> void:
+		requests += 1
+
 class ReceiptFailingSaveStore extends SaveStore:
 	func save_data(_data: Dictionary) -> bool:
 		last_save_error = "Injected receipt save failure"
@@ -197,6 +203,9 @@ func _run_test() -> void:
 	if not _expect(String(duel_event.get("race_format", "")) == "rival_duel" and int(duel_event.get("opponent_count", 0)) == 1 and duel_event.has("generated_circuit_identity"), "a duel stays one on one on its generated circuit"):
 		return
 	var cars_before_duel := duel_run.won_cars().size()
+	var live_steam: Node = app.get("steam")
+	var fake_steam := FakeSteam.new()
+	app.set("steam", fake_steam)
 	app.set("_save_store", FailingSaveStore.new(path))
 	if not _expect(not bool(app.call("report_race_result", 1, 2.0, [], false, {})), "an unsaved rival reward reports failure"):
 		return
@@ -204,28 +213,43 @@ func _run_test() -> void:
 	app.set("_save_store", live_store)
 	if not _expect(bool(app.call("report_race_result", 1, 2.0, [], false, {})) and RunSession.serialize(duel_run) == duel_applied and duel_run.won_cars().size() == cars_before_duel + 1, "retrying a rival reward does not deal another car"):
 		return
+	app.call("report_race_result", 1, 2.0, [], false, {})
+	if not _expect(fake_steam.requests == 1, "optional rival prize requests exactly one drop across retries"):
+		return
 	duel_run = app.call("start_run", 74747) as RunSession
 	if not _expect(RUN_WALK.walk_to(app, duel_run, "act_rival"), "the next run reaches the act rival"):
 		return
 	var next_act := duel_run.current_map.act + 1
+	fake_steam.requests = 0
 	app.call("start_run_race", duel_run.current_node_id)
 	app.set("_save_store", FailingSaveStore.new(path))
 	if not _expect(not bool(app.call("report_race_result", 1, 2.0, [], false, {})), "an unsaved act advance reports failure"):
+		return
+	if not _expect(fake_steam.requests == 0, "act rival prize does not request a drop before commit"):
 		return
 	var advanced := RunSession.serialize(duel_run)
 	app.set("_save_store", live_store)
 	var advance_saved: bool = app.call("report_race_result", 1, 2.0, [], false, {})
 	if not _expect(advance_saved and RunSession.serialize(duel_run) == advanced and duel_run.current_map.act == next_act, "retry saves an advanced act without resolving its opening race"):
 		return
+	app.call("report_race_result", 1, 2.0, [], false, {})
+	if not _expect(fake_steam.requests == 1, "act rival prize requests exactly one drop across retries"):
+		return
 	if not _expect(RUN_WALK.walk_to(app, duel_run, "act_rival"), "the advanced run reaches its next act rival"):
 		return
 	app.call("start_run_race", duel_run.current_node_id)
+	fake_steam.requests = 0
 	app.set("_save_store", FailingSaveStore.new(path))
 	if not _expect(not bool(app.call("report_race_result", 2, 2.0, [], false, {})) and duel_run.is_failed(), "an unsaved terminal result reports failure and retains its ended run"):
 		return
 	app.set("_save_store", live_store)
 	if not _expect(bool(app.call("report_race_result", 2, 2.0, [], false, {})) and app.call("current_run_session") == null, "retry saves the terminal result and releases the active run"):
 		return
+	if not _expect(fake_steam.requests == 0, "non-winning act rival result requests no drop"):
+		return
+	app.set("steam", live_steam)
+	fake_steam.free()
+	print("RUN_CAR_DROPS PASS optional=1 act_rival=1 non_win=0")
 
 	# A started run race is marked in the save, cannot be restarted or retried,
 	# and quitting it is a did-not-finish that resolves the stop for good.
