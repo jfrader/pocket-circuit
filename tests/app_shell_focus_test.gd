@@ -306,6 +306,12 @@ func _run_test() -> void:
 		push_error("APP_SHELL_FOCUS_TEST FAIL: read-only title keeps run PLAY focused while skipping unavailable championship in row navigation")
 		quit(1)
 		return
+	(focus_owner as Button).pressed.emit()
+	await process_frame
+	if app.run_calls != ["start_new_run"] or String(shell.get("_screen")) != "run_board":
+		push_error("APP_SHELL_FOCUS_TEST FAIL: with no active run PLAY starts a fresh run on the board")
+		quit(1)
+		return
 	app.save_read_only = false
 	app.championship_progress = true
 	shell.call("show_quick_race")
