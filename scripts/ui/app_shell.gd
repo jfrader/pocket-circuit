@@ -1,5 +1,6 @@
 extends CanvasLayer
 
+const TEXT_FORMAT := preload("res://scripts/ui/text_format.gd")
 const CATALOG := preload("res://data/championship/catalog.gd")
 const STAGE_SCRIPT := preload("res://scripts/ui/app_shell_stage.gd")
 const RUN_MAP_VIEW := preload("res://scripts/ui/run_map_view.gd")
@@ -1465,7 +1466,7 @@ func refresh_mastery_calibration(event_id: String) -> void:
 
 func _completed_event_status(event_id: String, finish: int, points: int) -> String:
 	var state: Dictionary = _app.call("get_mastery_state", event_id)
-	var championship_result := "%s · %d PTS" % [SKIN.ordinal(finish), points]
+	var championship_result := "%s · %d PTS" % [TEXT_FORMAT.ordinal(finish), points]
 	if bool(state.get("calibrating", false)):
 		return "%s · MASTERY CALIBRATING" % championship_result
 	if bool(state.get("calibration_failed", false)):
@@ -1589,7 +1590,7 @@ func _driver_records(progress: Dictionary) -> Array:
 		["SERIES POINTS", _series_score(progress)],
 		["EVENTS RACED", "%d / %d" % [(progress.get("completed_events", []) as Array).size(), CATALOG.EVENTS.size()]],
 		["ACTS WON", "%d / %d" % [(progress.get("completed_acts", []) as Array).size(), CATALOG.ACTS.size()]],
-		["BEST FINISH", SKIN.ordinal(best_finish) if best_finish > 0 else "none yet"],
+		["BEST FINISH", TEXT_FORMAT.ordinal(best_finish) if best_finish > 0 else "none yet"],
 		["MASTERY MEDALS", str(medals)],
 		["CARS WON", str(_cars_won(progress))],
 		["DRIVES", String(CATALOG.get_vehicle(_selected_vehicle(progress)).get("name", "Rustbug"))],
@@ -1737,7 +1738,7 @@ func show_ending() -> void:
 		rows.append({"cells": [
 			String(event["name"]),
 			String(event.get("theme", "")).capitalize(),
-			SKIN.ordinal(finish) if finish > 0 else "–",
+			TEXT_FORMAT.ordinal(finish) if finish > 0 else "–",
 			str(int(best_points.get(event_id, 0))),
 		]})
 	standings.fill(rows)

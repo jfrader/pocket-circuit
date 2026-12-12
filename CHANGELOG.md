@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Fixed
+- Finishing places above twentieth use the correct ordinal suffix, such as 21ST, 22ND and 23RD.
 - Act-rival car prizes request a Steam inventory drop, just like optional-duel car wins.
 - Run results stay blocked on RETRY SAVE until the outcome is saved; a victory is never shown with an undurable result.
 - The title keeps one PLAY button: resume the current Run, or start a fresh Run when none is active.

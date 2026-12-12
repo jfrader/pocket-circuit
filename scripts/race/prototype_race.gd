@@ -1,5 +1,6 @@
 extends Node2D
 
+const TEXT_FORMAT := preload("res://scripts/ui/text_format.gd")
 const NIGHT_TRANSITION := preload("res://scripts/ui/night_transition.gd")
 
 signal return_requested
@@ -1256,7 +1257,7 @@ func _results_view(results: Array) -> Dictionary:
 		var dnf := bool(result.get("dnf", false))
 		var player: bool = result.has("vehicle") and result["vehicle"] == _player_vehicle
 		if player:
-			place = "DNF" if dnf else MENU_SKIN.ordinal(int(result["position"]))
+			place = "DNF" if dnf else TEXT_FORMAT.ordinal(int(result["position"]))
 			won = not dnf and int(result["position"]) == 1
 		rows.append({
 			"position": int(result["position"]),
