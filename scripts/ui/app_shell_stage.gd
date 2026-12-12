@@ -14,6 +14,8 @@ const ROOM_ICON_RADIUS := 32.0
 ## The ending's podium: each place's centre across the stage and step height,
 ## first in the middle and tallest.
 const PODIUM_X := {1: 0.5, 2: 0.19, 3: 0.81}
+## Step centres when only two drivers stand on the podium.
+const PODIUM_X_PAIR := {1: 0.655, 2: 0.345}
 const PODIUM_HEIGHT := {1: 0.27, 2: 0.19, 3: 0.12}
 const PODIUM_FLOOR := 0.94
 const PODIUM_STEP_WIDTH := 0.3
@@ -295,25 +297,34 @@ func _draw_cast_stage() -> void:
 		draw_portrait_card(self, center, card_width, String(cast[index]["id"]), (-0.07 if (index % 2 == 0) else 0.06))
 
 
-## The championship podium: the player on the top step with their car and the
-## trophy, the final rival second and another act rival third.
-func _draw_ending_stage() -> void:
-	_draw_confetti()
+## Who stands on each podium step: the player first, the final rival second and
+## another act rival third, when the acts name one.
+func podium() -> Dictionary:
 	var runner_up := secondary_driver_id if not secondary_driver_id.is_empty() else "cass"
-	var third := ""
+	var on_step := {1: driver_id, 2: runner_up}
 	for act: Dictionary in CATALOG.ACTS:
 		var rival := act_rival(int(act["number"]))
 		if not rival in ["", runner_up, driver_id]:
-			third = rival
+			on_step[3] = rival
 			break
-	var on_step := {1: driver_id, 2: runner_up, 3: third}
+	return on_step
+
+
+## The championship podium: the player on the top step with their car and the
+## trophy, and the rest of `podium` beside them.
+func _draw_ending_stage() -> void:
+	_draw_confetti()
+	var on_step := podium()
+	var step_x: Dictionary = PODIUM_X if on_step.has(3) else PODIUM_X_PAIR
 	var step_width := size.x * PODIUM_STEP_WIDTH
 	var card_width := minf(step_width * 0.78, 132.0)
 	var floor_y := size.y * PODIUM_FLOOR
 	var winner_top := 0.0
 	for place: int in [2, 3, 1]:
+		if not on_step.has(place):
+			continue
 		var height := size.y * float(PODIUM_HEIGHT[place])
-		var step := Rect2(size.x * float(PODIUM_X[place]) - step_width * 0.5, floor_y - height, step_width, height)
+		var step := Rect2(size.x * float(step_x[place]) - step_width * 0.5, floor_y - height, step_width, height)
 		SKIN.draw_plate(self, step, SKIN.YELLOW if place == 1 else SKIN.CREAM)
 		SKIN.draw_text(self, Vector2(step.position.x, step.position.y + SKIN.TYPE_TITLE + SKIN.SPACE_3), str(place), SKIN.TYPE_TITLE, SKIN.INK, step.size.x, HORIZONTAL_ALIGNMENT_CENTER)
 		var card_center := Vector2(step.get_center().x, step.position.y - card_width * CARD_ASPECT * 0.5 - SKIN.SPACE_2)
@@ -321,7 +332,7 @@ func _draw_ending_stage() -> void:
 		if place == 1:
 			winner_top = card_center.y - card_width * CARD_ASPECT * 0.5
 			draw_car(self, Vector2(step.get_center().x, step.end.y - step.size.y * 0.32), minf(step.size.y * 0.42, 72.0), vehicle_id, PI * 0.5)
-	_draw_trophy(Vector2(size.x * float(PODIUM_X[1]), winner_top * 0.5), minf(winner_top / 150.0, 1.1))
+	_draw_trophy(Vector2(size.x * float(step_x[1]), winner_top * 0.5), minf(winner_top / 150.0, 1.1))
 
 
 func _draw_mug(center: Vector2) -> void:
