@@ -10,7 +10,7 @@ import tempfile
 
 
 project, godot = sys.argv[1:3]
-points = ("before_receipt", "receipt_temp_validated", "receipt_backup", "receipt_promotion", "receipt_promoted",
+points = ("initial_failure", "before_receipt", "receipt_temp_validated", "receipt_backup", "receipt_promotion", "receipt_promoted",
           "receipt", "mutation", "temp_validated", "backup", "promotion", "promotion_gap", "promoted", "acknowledgement")
 scenarios = sys.argv[3:4] or ("race", "rival", "act_rival", "terminal")
 points = sys.argv[4:5] or points
