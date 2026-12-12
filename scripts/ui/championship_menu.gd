@@ -53,6 +53,8 @@ var _grid_scroll_queued := false
 var _grid_focus_reveal := ""
 var _grid_last_scroll := 0
 var _grid_sections: Array[Label] = []
+## The button each screen hands focus to when it opens.
+var _entry_focus: Button
 
 
 func _ready() -> void:
@@ -571,7 +573,16 @@ func _wire_rows(rows: Array) -> void:
 			button.focus_neighbor_bottom = button.get_path_to(below[mini(index, below.size() - 1)])
 
 
+## Focuses the button the current screen opened on, when it is still usable.
+func focus_entry() -> bool:
+	if is_instance_valid(_entry_focus) and _entry_focus.is_visible_in_tree() and not _entry_focus.disabled:
+		_entry_focus.grab_focus()
+		return true
+	return false
+
+
 func _focus_later(button: Button, generation: int) -> void:
+	_entry_focus = button
 	await get_tree().process_frame
 	if generation == _generation and is_instance_valid(button) and button.is_visible_in_tree() and not button.disabled:
 		button.grab_focus()

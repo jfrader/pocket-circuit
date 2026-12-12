@@ -311,6 +311,20 @@ func _run_test() -> void:
 		push_error("APP_SHELL_FOCUS_TEST FAIL: ESC / B on the title's question keeps the night, like KEEP DRIVING")
 		quit(1)
 		return
+	var continue_button := new_run.get_node(new_run.focus_neighbor_left) as Button
+	for close_path: String in ["KEEP DRIVING", "ESC / B"]:
+		root.get_viewport().gui_release_focus()
+		shell.call("_on_art_action", &"replace_run")
+		await process_frame
+		if close_path == "KEEP DRIVING":
+			(shell.find_child("ActionKeepDriving", true, false) as Button).pressed.emit()
+		else:
+			shell.call("go_back")
+		await process_frame
+		if shell.find_child("AbandonConfirm", true, false) != null or root.get_viewport().gui_get_focus_owner() != continue_button or continue_button.text != "CONTINUE" or not app.run_calls.is_empty():
+			push_error("APP_SHELL_FOCUS_TEST FAIL: %s after a mouse-only NEW RUN returns focus to CONTINUE" % close_path)
+			quit(1)
+			return
 	new_run.pressed.emit()
 	await process_frame
 	(shell.find_child("ActionConfirmAbandon", true, false) as Button).pressed.emit()

@@ -2580,7 +2580,8 @@ func _replace_run() -> void:
 	_on_new_run_pressed()
 
 
-## Asks before the active night ends; declining returns focus to `origin`.
+## Asks before the active night ends; declining returns focus to `origin`, or
+## to the screen's entry button when no control held focus (a mouse press).
 func _confirm_night_end(origin: Control, end_night: Callable) -> void:
 	if _root.find_child("AbandonConfirm", true, false) != null:
 		return
@@ -2620,8 +2621,10 @@ func _confirm_night_end(origin: Control, end_night: Callable) -> void:
 	keep.pressed.connect(func() -> void:
 		strip.get_parent().remove_child(strip)
 		strip.queue_free()
-		if is_instance_valid(origin):
-			origin.grab_focus())
+		if is_instance_valid(origin) and origin.is_visible_in_tree():
+			origin.grab_focus()
+		elif not (_art_menu.visible and _art_menu.call("focus_entry")):
+			_grab_first_focus())
 	_wire_button_audio(keep)
 	actions.add_child(keep)
 	for button: Button in [confirm, keep]:
