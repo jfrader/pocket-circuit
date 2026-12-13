@@ -21,6 +21,8 @@ async function serveExport(t, { stalled = false, unknownSize = false } = {}) {
   const pages = {
     "/": ["text/html", null],
     "/index.js": ["text/javascript", "index.js"],
+    "/index.audio.worklet.js": ["text/javascript", "index.audio.worklet.js"],
+    "/index.audio.position.worklet.js": ["text/javascript", "index.audio.position.worklet.js"],
     "/index.wasm": ["application/wasm", "index.wasm"],
     "/index.pck": ["application/octet-stream", "index.pck"],
   };
@@ -179,7 +181,7 @@ test("the canvas matches device pixels up to the render cap and stays sized acro
     try {
       await page.goto(url);
       await page.getByRole("button", { name: "Start", exact: true }).click({ timeout: 45_000 });
-      await page.locator("#game.is-running").waitFor();
+      await page.locator("#game.is-running").waitFor({ timeout: 45_000 });
       for (const { width, height, backing } of viewports) {
         await page.setViewportSize({ width, height });
         await assertCanvasSize(page, [width, height], backing);
