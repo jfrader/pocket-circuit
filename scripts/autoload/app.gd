@@ -190,7 +190,7 @@ func _ready() -> void:
 	_race_asset_preloader.call("start", self)
 	var active_save_path: String = "user://tests/pocket_circuit_app_autoload_test.json" if _test_mode else SaveStore.DEFAULT_PATH
 	_save_store = SAVE_STORE_SCRIPT.new(active_save_path)
-	if THREAD_SUPPORT.web():
+	if OS.has_feature("web"):
 		set_process(false)
 		if not _save_store.open_browser_storage():
 			get_viewport().gui_disable_input = true
@@ -2232,7 +2232,7 @@ func _save() -> bool:
 
 func _save_candidate(candidate: Dictionary) -> bool:
 	_last_save_error = ""
-	var viewport := get_viewport() if THREAD_SUPPORT.web() else null
+	var viewport := get_viewport() if OS.has_feature("web") else null
 	var was_input_disabled := false
 	if viewport != null:
 		was_input_disabled = viewport.gui_disable_input
