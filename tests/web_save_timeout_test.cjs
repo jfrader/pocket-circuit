@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const { chromium } = require("playwright");
 
-async function webPage(t) {
+async function webPage(t, device = {}) {
   const url = process.env.POCKET_CIRCUIT_WEB_URL;
   assert.ok(url, "Set POCKET_CIRCUIT_WEB_URL to a served Pocket Circuit Web export");
   const browser = await chromium.launch({
@@ -10,7 +10,7 @@ async function webPage(t) {
     args: ["--enable-webgl", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
   });
   t.after(() => browser.close());
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, ...device });
   const errors = [];
   page.on("console", message => {
     const text = message.text();
@@ -22,8 +22,22 @@ async function webPage(t) {
   return { page, url };
 }
 
-function start(page) {
+async function start(page, touch = false) {
+  if (touch) {
+    await page.getByText("Keyboard or gamepad required.").waitFor({ timeout: 60_000 });
+    await page.keyboard.press("Space");
+  }
   return page.getByRole("button", { name: "Start", exact: true }).click({ timeout: 60_000 });
+}
+
+async function pointAtGame(page, x, y) {
+  const canvas = await page.locator("#game.is-running").boundingBox();
+  const designWidth = 1280;
+  const designHeight = 720;
+  const scale = Math.min(canvas.width / designWidth, canvas.height / designHeight);
+  const left = canvas.x + (canvas.width - designWidth * scale) / 2;
+  const top = canvas.y + (canvas.height - designHeight * scale) / 2;
+  return [left + x * scale, top + y * scale];
 }
 
 async function readProfile(expectedReducedMotion) {
@@ -64,20 +78,22 @@ function delayProfileWrites() {
   };
 }
 
-test("Settings work during a delayed boot save and survive reload before IndexedDB commits", { timeout: 160_000 }, async (t) => {
-  const { page, url } = await webPage(t);
+test("DPR 2 mouse and touch hits work during a delayed save and survive reload", { timeout: 160_000 }, async (t) => {
+  const { page, url } = await webPage(t, { deviceScaleFactor: 2, hasTouch: true });
   await page.addInitScript(delayProfileWrites);
   await page.goto(url);
-  await start(page);
+  await start(page, true);
   await page.waitForFunction(() => window.heldProfileWrite);
   const status = page.locator("#save-status");
   await status.filter({ hasText: "Saving…" }).waitFor();
   const canvas = page.locator("#game.is-running");
   await canvas.waitFor();
-  // The 1440×900 game canvas is drawn by Godot, so click the same controls a
-  // player uses: Options on the title screen, then the Reduced motion row.
-  await page.mouse.click(155, 602);
-  await page.mouse.click(700, 647);
+  const statusBox = await status.boundingBox();
+  assert.ok(statusBox.y >= 0 && statusBox.y + statusBox.height <= page.viewportSize().height,
+    "Saving status is in the game viewport without scrolling");
+  // Options on the title screen, then the Reduced motion row.
+  await page.mouse.click(...await pointAtGame(page, 124, 524));
+  await page.touchscreen.tap(...await pointAtGame(page, 622, 565));
   await page.waitForFunction(() => JSON.parse(localStorage.getItem("pocket-circuit-pending-settings"))?.reduced_motion === true);
   await page.waitForFunction(() => performance.now() - window.heldProfileWrite.since > 6_000);
   await status.filter({ hasText: "Saving…" }).waitFor();
@@ -88,13 +104,13 @@ test("Settings work during a delayed boot save and survive reload before Indexed
   await status.waitFor({ state: "hidden" });
 
   await page.evaluate(() => { window.holdNextProfileWrite = true; });
-  await page.mouse.click(700, 647);
+  await page.mouse.click(...await pointAtGame(page, 622, 565));
   await page.waitForFunction(() =>
     JSON.parse(localStorage.getItem("pocket-circuit-pending-settings"))?.reduced_motion === false
       && !window.heldProfileWrite.committed && !window.heldProfileWrite.released
   );
   await page.reload();
-  await start(page);
+  await start(page, true);
   await page.waitForFunction(readProfile, false);
 });
 

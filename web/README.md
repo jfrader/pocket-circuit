@@ -8,7 +8,25 @@ Godot substitutes `$GODOT_PROJECT_NAME`, `$GODOT_HEAD_INCLUDE`, `$GODOT_URL`, an
 initializes the engine before enabling Start. Start launches the game within a
 browser user activation; after that, the game handles gamepad input and focus.
 
-The shell owns CSS sizing and leaves the canvas drawing buffer at 1280 × 720.
+The shell sizes the drawing buffer in device pixels up to a 2560 × 1440 pixel
+budget, or 1.3 million pixels for a touch device with a coarse primary pointer.
+On those devices Start is only available in landscape. Godot letterboxes the
+1280 × 720 layout inside the drawing buffer using the project's
+`canvas_items` stretch mode. The fullscreen control stays on the right edge
+during play; Alt+Enter also toggles fullscreen.
+
+To check the canvas backing size and loader against a freshly exported
+`build/web` (requires Node.js, Playwright and its Chromium browser):
+
+```sh
+POCKET_CIRCUIT_WEB_DIR=build/web node --test tests/web_loader_test.cjs
+```
+
+The test starts its own loopback HTTP server. It stalls an unknown-size
+download on slow 3G, clicks Reload to recover, and checks a known-size stall
+and slow initialization after both downloads finish.
+Set `CHROMIUM_EXECUTABLE` to use a system Chromium instead.
+
 Keep the version label in `shell.html` in sync with `application/config/version`
 in `project.godot`.
 
