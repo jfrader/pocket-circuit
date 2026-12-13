@@ -35,6 +35,7 @@ const RUN_CRASH_FINISH_POSITION := 3
 const RUN_CRASH_SEVERITY := 0.6
 
 signal joypad_connection_changed(connected: bool)
+signal _web_background_save_finished
 
 var current_race_session: Dictionary = {}
 ## Active roguelike run, restored from the save on boot (null when there is none).
@@ -137,6 +138,10 @@ var _pending_outcome_applied := false
 var _run_drop_pending := false
 var outcome_barrier: Callable
 var _save_data: Dictionary
+var _web_settings := {}
+var _web_save_dirty := false
+var _web_background_saving := false
+var _web_foreground_saving := false
 var _shell: CanvasLayer
 var _shell_script: Script
 var _loading_script: Script
@@ -203,6 +208,15 @@ func _ready() -> void:
 	if _test_mode:
 		_save_store.remove_save()
 	_save_data = _save_store.load_data()
+	var boot_save_needed := false
+	if OS.has_feature("web") and not is_save_read_only():
+		var pending_settings := _save_store.pending_browser_settings()
+		for key: String in pending_settings:
+			var value: Variant = _normalized_setting(key, pending_settings[key])
+			if value != null:
+				_web_settings[key] = value
+		_save_data.merge(_web_settings, true)
+		boot_save_needed = not _web_settings.is_empty()
 	var stored_run: Variant = _save_data.get("current_run", {})
 	if stored_run is Dictionary and not (stored_run as Dictionary).is_empty():
 		_current_run_session = RUN_SESSION.deserialize(stored_run as Dictionary)
@@ -211,7 +225,7 @@ func _ready() -> void:
 			_save_data["garage_cars"] = _garage_with(RUN_SESSION.salvage_won_cars(stored_run as Dictionary))
 			_save_data["current_run"] = {}
 			if not is_save_read_only():
-				await _save_candidate(_save_data.duplicate(true))
+				boot_save_needed = true
 	steam = STEAM_SERVICE.new()
 	steam.name = "SteamService"
 	add_child(steam)
@@ -228,8 +242,12 @@ func _ready() -> void:
 	_install_active_roster()
 	if bool(_save_data["first_run"]):
 		_save_data["first_run"] = false
-		if not _test_mode:
-			await _save()
+		boot_save_needed = boot_save_needed or not _test_mode
+	if boot_save_needed:
+		if OS.has_feature("web"):
+			_queue_web_save()
+		else:
+			await _save_candidate(_save_data)
 	set_process(true)
 	call_deferred("_sync_current_scene")
 	if "--release-smoke" in OS.get_cmdline_user_args():
@@ -428,7 +446,7 @@ func open_discovery() -> void:
 
 
 func start_race(event_id: String, vehicle_id: String, quick_race: bool = false, mastery_run: bool = false) -> void:
-	if _transitioning_to_race:
+	if _transitioning_to_race or _web_foreground_saving:
 		return
 	var event := CATALOG.get_event(event_id)
 	if event.is_empty():
@@ -1055,7 +1073,7 @@ func start_discovery_race(identity_value: Dictionary, vehicle_id: String, previe
 
 func _start_generated_identity_race(identity_value: Dictionary, vehicle_id: String, mode: String, preview_fingerprint: String = "") -> bool:
 	var identity := GENERATED_CIRCUITS.normalize(identity_value)
-	if identity.is_empty() or not mode in ["quick", "discovery", "strip"]:
+	if _transitioning_to_race or _web_foreground_saving or identity.is_empty() or not mode in ["quick", "discovery", "strip"]:
 		return false
 	if mode == "quick" and _matches_web_prewarm(identity, vehicle_id) and _selected_web_prewarm.has("quick_roster"):
 		_quick_roster = _selected_web_prewarm["quick_roster"]
@@ -1394,7 +1412,7 @@ func report_race_result(player_position: int, total_time: float, results: Array,
 			"node_id": node_id,
 		}
 		current_race_session["post_race_destination"] = "run_board"
-		await persist_current_run()
+		await persist_current_run(true)
 		if not run_save_error.is_empty():
 			current_race_session["save_error"] = run_save_error
 			current_race_session["result_save_failed"] = true
@@ -1448,12 +1466,12 @@ func report_race_result(player_position: int, total_time: float, results: Array,
 			int(current_race_session["result"]["position"])
 		)
 	var candidate: Dictionary = summary["save"]
-	if candidate != _save_data and not await _save_candidate(candidate):
+	if candidate != _save_data and not await _save_candidate(candidate, true):
 		if mode == "mastery":
 			var records_only: Dictionary = candidate.duplicate(true)
 			records_only["personal_ghosts"] = (_save_data.get("personal_ghosts", []) as Array).duplicate(true)
 			summary["ghost_saved"] = false
-			if records_only != _save_data and await _save_candidate(records_only):
+			if records_only != _save_data and await _save_candidate(records_only, true):
 				candidate = records_only
 			else:
 				current_race_session["save_error"] = _last_save_error
@@ -1636,7 +1654,7 @@ func start_run(run_seed: int) -> RunSession:
 ## Persists the active run. A run that has ended (won or lost) is written out
 ## in the same save as the cars it won joining the garage (one-way); the run is
 ## only dropped once that save lands, so a failed write loses nothing.
-func persist_current_run() -> void:
+func persist_current_run(outcome_critical: bool = false) -> void:
 	last_run_error = ""
 	var ended := _current_run_session != null and (_current_run_session.is_complete() or _current_run_session.is_failed())
 	var candidate := _save_data.duplicate(true)
@@ -1650,7 +1668,7 @@ func persist_current_run() -> void:
 	if candidate != _save_data:
 		if is_save_read_only():
 			last_run_error = "save is read-only"
-		elif not await _save_candidate(candidate):
+		elif not await _save_candidate(candidate, outcome_critical or ended):
 			last_run_error = "save failed"
 		else:
 			_save_data = candidate
@@ -1971,7 +1989,7 @@ func _settle_race_in_flight() -> void:
 	_commit_run_result(String(flight.get("node", "")), field, true, field)
 	if _current_run_session != null and not _current_run_session.race_in_flight.is_empty():
 		_current_run_session.race_in_flight = {}
-	await persist_current_run()
+	await persist_current_run(true)
 
 
 ## Applies a run race outcome exactly once: rivals through resolve_rival (which
@@ -2009,7 +2027,7 @@ func _record_run_outcome(node: String, position: int, dnf: bool, field: int) -> 
 	var candidate := _save_data.duplicate(true)
 	candidate["current_run"] = RUN_SESSION.serialize(_current_run_session)
 	candidate["pending_outcome"] = OUTCOME_RECEIPT.create(_current_run_session, node, position, dnf, field)
-	if not await _save_candidate(candidate):
+	if not await _save_candidate(candidate, true):
 		last_run_error = "outcome receipt save failed"
 		current_race_session["result_save_failed"] = true
 		return false
@@ -2026,7 +2044,7 @@ func _replay_run_outcome() -> bool:
 		if not _commit_run_result(String(receipt["node"]), int(receipt["position"]), bool(receipt["dnf"]), int(receipt["field"])):
 			return false
 		_pending_outcome_applied = true
-	await persist_current_run()
+	await persist_current_run(true)
 	if not run_save_error.is_empty():
 		return false
 	_deliver_run_drop()
@@ -2133,39 +2151,50 @@ func _run_seam(node_id: String, node_type: String, action: Callable) -> bool:
 
 
 func update_setting(key: String, value: Variant) -> bool:
-	var candidate := _save_data.duplicate(true)
-	match key:
-		"difficulty":
-			if value is String and value in SaveStore.VALID_DIFFICULTIES:
-				candidate[key] = value
-			else:
-				return false
-		"master_volume", "music_volume", "sfx_volume", "engine_volume", "tyre_volume":
-			if value is float or value is int:
-				candidate[key] = clampf(float(value), 0.0, 1.0)
-			else:
-				return false
-		"fullscreen", "reduced_camera_shake", "reduced_motion":
-			if value is bool:
-				candidate[key] = value
-			else:
-				return false
-		_:
-			return false
-	if not is_save_read_only() and candidate != _save_data and not await _save_candidate(candidate):
+	var normalized: Variant = _normalized_setting(key, value)
+	if normalized == null:
+		return false
+	if not is_save_read_only() and normalized != _save_data[key] and not await _persist_setting(key, normalized):
 		_show_save_error(
 			"Settings not saved",
 			Callable(self, "_retry_setting").bind(key, value),
 			Callable(_shell, "show_settings")
 		)
 		return false
-	_save_data = candidate
+	_save_data[key] = normalized
 	reduced_camera_shake = bool(_save_data["reduced_camera_shake"])
 	reduced_motion = bool(_save_data["reduced_motion"])
 	_apply_audio_settings()
 	if key == "fullscreen":
 		_apply_window_mode()
 	return true
+
+
+static func _normalized_setting(key: String, value: Variant) -> Variant:
+	match key:
+		"difficulty":
+			if value is String and value in SaveStore.VALID_DIFFICULTIES:
+				return value
+		"master_volume", "music_volume", "sfx_volume", "engine_volume", "tyre_volume":
+			if value is float or value is int:
+				return clampf(float(value), 0.0, 1.0)
+		"fullscreen", "reduced_camera_shake", "reduced_motion":
+			if value is bool:
+				return value
+	return null
+
+
+func _persist_setting(key: String, value: Variant) -> bool:
+	if OS.has_feature("web"):
+		if not _save_store.stage_browser_setting(key, value):
+			_last_save_error = "Allow site storage to save settings."
+			return false
+		_web_settings[key] = value
+		_queue_web_save()
+		return true
+	var candidate := _save_data.duplicate(true)
+	candidate[key] = value
+	return await _save_candidate(candidate)
 
 
 func _retry_setting(key: String, value: Variant) -> void:
@@ -2329,23 +2358,53 @@ func _release_joypad_actions() -> void:
 			Input.action_release(action)
 
 
-func _save() -> bool:
-	return await _save_candidate(_save_data)
+func _queue_web_save() -> void:
+	_web_save_dirty = true
+	_flush_web_save.call_deferred()
 
 
-func _save_candidate(candidate: Dictionary) -> bool:
-	_last_save_error = ""
-	var viewport := get_viewport() if OS.has_feature("web") else null
-	var was_input_disabled := false
-	if viewport != null:
-		was_input_disabled = viewport.gui_disable_input
-		viewport.gui_disable_input = true
-	var saved := await _save_store.commit_data(candidate)
-	if viewport != null:
+func _flush_web_save() -> void:
+	if not _web_save_dirty or _web_background_saving or _web_foreground_saving or _save_store.browser_commit_failed():
+		return
+	_web_background_saving = true
+	_web_save_dirty = false
+	if not await _save_store.commit_data(_save_data.duplicate(true), false):
+		push_warning(_save_store.last_save_error)
+	_web_background_saving = false
+	_web_background_save_finished.emit()
+	_flush_web_save.call_deferred()
+
+
+func _save_candidate(candidate: Dictionary, outcome_critical: bool = false) -> bool:
+	var saved: bool
+	if OS.has_feature("web"):
+		if _web_foreground_saving:
+			_last_save_error = "A save is already in progress"
+			return false
+		_web_foreground_saving = true
+		var viewport := get_viewport()
+		var was_input_disabled := viewport.gui_disable_input
+		if outcome_critical:
+			viewport.gui_disable_input = true
+		if _web_background_saving:
+			await _web_background_save_finished
+		candidate.merge(_web_settings, true)
+		var background_dirty := _web_save_dirty
+		_web_save_dirty = false
+		saved = await _save_store.commit_data(candidate, outcome_critical)
+		_web_save_dirty = _web_save_dirty or (background_dirty and not saved)
+		# Settings can change while a noncritical commit is in flight. Preserve
+		# the live values when the caller installs its acknowledged candidate.
+		candidate.merge(_web_settings, true)
+		_web_foreground_saving = false
+		_flush_web_save.call_deferred()
 		if _save_store.browser_commit_failed():
 			get_tree().paused = true
-		else:
+		elif outcome_critical:
 			viewport.gui_disable_input = was_input_disabled
+	else:
+		saved = await _save_store.commit_data(candidate)
+	_last_save_error = ""
 	if not saved:
 		_last_save_error = _save_store.last_save_error
 		push_warning(_last_save_error)

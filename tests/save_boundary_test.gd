@@ -82,18 +82,25 @@ func _browser_commit_boundary() -> bool:
 	if not _expect(outcomes == [true], "a completed browser transaction publishes success"):
 		return false
 	data["reduced_motion"] = true
+	_record_commit(store, data, outcomes, false)
+	await store.snapshot_submitted
+	store.acknowledge("Save timed out")
+	if not _expect(outcomes == [true, false] and not store.browser_commit_failed(), "a background timeout leaves the browser session writable"):
+		return false
+	if not _expect(not store.load_data()["reduced_motion"], "a failed background save restores the last committed files"):
+		return false
 	_record_commit(store, data, outcomes)
 	await store.snapshot_submitted
 	store.acknowledge("Browser storage is full")
-	if not _expect(outcomes == [true, false] and store.last_save_error == "Browser storage is full", "a failed browser transaction publishes its error"):
+	if not _expect(outcomes == [true, false, false] and store.last_save_error == "Browser storage is full", "a failed critical browser transaction publishes its error"):
 		return false
 	var can_save := await store.commit_data(data)
 	store.remove_save()
 	return _expect(not can_save, "a blocked browser session cannot stage more changes")
 
 
-func _record_commit(store: SaveStore, data: Dictionary, outcomes: Array[bool]) -> void:
-	var saved := await store.commit_data(data)
+func _record_commit(store: SaveStore, data: Dictionary, outcomes: Array[bool], critical: bool = true) -> void:
+	var saved := await store.commit_data(data, critical)
 	outcomes.append(saved)
 
 
