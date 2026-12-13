@@ -80,6 +80,20 @@ func _run_test() -> void:
 	if not _expect(_visible_button("Resume") != null and _visible_button("Quit") == null, "the race pause menu does not expose the title-only Quit action"):
 		return
 	current_scene.call("_set_paused", false)
+	# Complete the session without driving the track so Escape exercises the real
+	# results input handler and removes the outgoing race scene synchronously.
+	current_scene.call("_on_results_ready", [{
+		"vehicle": current_scene.get("_player_vehicle"), "position": 1,
+		"driver_name": "You", "vehicle_name": "Rustbug", "time": 30.0, "finished": true,
+	}])
+	var escape := InputEventKey.new()
+	escape.keycode = KEY_ESCAPE
+	escape.pressed = true
+	root.push_input(escape)
+	for frame in 4:
+		await process_frame
+	if not _expect(current_scene != null and current_scene.scene_file_path == BOOT_SCENE, "Escape from results returns to the title"):
+		return
 	THREAD_SUPPORT.test_override = true
 	if not _expect(not AUDIO_DIRECTOR.uses_engine_generator(), "threaded web still uses the WAV engine with sample playback"):
 		return

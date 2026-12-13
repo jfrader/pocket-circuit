@@ -1364,7 +1364,7 @@ func restart_race() -> void:
 
 
 func request_return() -> void:
-	if _wear_out_active or (String(_session.get("mode", "")) == "run" and not _save_error.is_empty()):
+	if _result_commit_pending or _wear_out_active or (String(_session.get("mode", "")) == "run" and not _save_error.is_empty()):
 		return
 	_left_results = true
 	_set_paused(false)
@@ -1401,13 +1401,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if not _results_finalized:
 		return
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_R:
-		_on_retry_pressed()
-	elif event.is_action_pressed("ui_cancel"):
-		request_return()
-	else:
+	var retry: bool = event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_R
+	if not retry and not event.is_action_pressed("ui_cancel"):
 		return
+	# A results action can detach this scene before returning.
 	get_viewport().set_input_as_handled()
+	if retry:
+		_on_retry_pressed()
+	else:
+		request_return()
 
 
 func _on_pause_cancel(requested_pause: bool) -> void:
@@ -1761,7 +1763,7 @@ func _add_pause_button(parent: Control, text: String, callback: Callable, primar
 
 
 func _on_retry_pressed() -> void:
-	if not _retry_button.visible:
+	if _result_commit_pending or not _retry_button.visible:
 		return
 	if _save_error.is_empty():
 		restart_race()
