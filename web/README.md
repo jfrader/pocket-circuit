@@ -9,7 +9,10 @@ initializes the engine before enabling Start. Start launches the game within a
 browser user activation; after that, the game handles gamepad input and focus.
 
 The shell sizes the drawing buffer in device pixels up to a 2560 × 1440 pixel
-budget. Godot letterboxes the 1280 × 720 layout inside it using the project's
+budget, or 1.3 million pixels when the game starts in touch-only mode.
+A coarse-pointer device with touch and no fine pointer or connected gamepad
+starts in touch-only mode and needs landscape. Godot letterboxes the
+1280 × 720 layout inside the drawing buffer using the project's
 `canvas_items` stretch mode. The fullscreen control stays on the right edge
 during play; Alt+Enter also toggles fullscreen.
 
