@@ -48,8 +48,10 @@ func _run_test() -> void:
 		await process_frame
 	if not _expect(app.call("is_menu_visible"), "the boot scene must open the title"):
 		return
-	app.call("open_quick_race")
-	app.call("quit_game")
+	var quit_button := _visible_button("Quit")
+	if not _expect(quit_button != null, "Quit is available on the title screen"):
+		return
+	quit_button.pressed.emit()
 	await process_frame
 	if not _expect(current_scene != null and current_scene.scene_file_path == BOOT_SCENE and app.call("is_menu_visible"), "web Quit returns to the title without terminating"):
 		return
@@ -64,11 +66,17 @@ func _run_test() -> void:
 	started = Time.get_ticks_msec()
 	if not _expect(app.call("start_circuit_race", &"kitchen", &"classic", 24680, "rustbug"), "Quick Race must accept a supported circuit"):
 		return
+	if not _expect(_visible_button("Quit") == null, "Quit is unavailable while a race loads"):
+		return
 	while app.call("is_race_loading") and Time.get_ticks_msec() - started < BUDGET_MSEC:
 		await process_frame
 	if not _expect(not app.call("is_race_loading") and current_scene != null and current_scene.scene_file_path == RACE_SCENE and current_scene.has_node("RaceManager"), "threadless Quick Race must load within the budget"):
 		return
 	var race_msec := Time.get_ticks_msec() - started
+	current_scene.call("_set_paused", true)
+	if not _expect(_visible_button("Resume") != null and _visible_button("Quit") == null, "the race pause menu does not expose the title-only Quit action"):
+		return
+	current_scene.call("_set_paused", false)
 	THREAD_SUPPORT.test_override = null
 	THREAD_SUPPORT.test_web_override = null
 	if not _expect(THREAD_SUPPORT.available(), "the native test runner must support threads"):
@@ -89,6 +97,13 @@ func _run_test() -> void:
 	preparation.queue_free()
 	print("THREADLESS_RACE_LOADING_TEST PASS preview_ms=%d race_ms=%d desktop_worker=true" % [preview_msec, race_msec])
 	quit(0)
+
+
+func _visible_button(caption: String) -> Button:
+	for button: Button in root.find_children("*", "Button", true, false):
+		if button.is_visible_in_tree() and button.text.nocasecmp_to(caption) == 0:
+			return button
+	return null
 
 
 func _request_preview(app: Node, identity: Dictionary) -> void:

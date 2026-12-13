@@ -71,7 +71,7 @@ func _ready() -> void:
 		await _pilot_stage("Preparing vehicle animation")
 		var plan := IDENTITIES.motion_preparation_plan_for_key(visual_key)
 		if not (plan["jobs"] as Array).is_empty():
-			var rendered: Dictionary = await preparation.run_data_job(IDENTITIES.render_motion_plan.bind(plan))
+			var rendered: Dictionary = await preparation.run_sliced_data_job(IDENTITIES.render_motion_plan.bind(plan))
 			for index in rendered["jobs"].size():
 				IDENTITIES.install_motion_image_for_key(visual_key, rendered["jobs"][index], rendered["images"][index])
 				await _pilot_stage("Preparing vehicle animation")
