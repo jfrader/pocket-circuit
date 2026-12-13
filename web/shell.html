@@ -35,7 +35,7 @@
     [hidden] { display: none !important; }
     body, h1, p { margin: 0; }
 
-    :focus-visible, #start:focus, canvas:focus {
+    :focus-visible, #start:focus {
       outline: 3px solid var(--focus);
       outline-offset: 3px;
     }
@@ -178,10 +178,8 @@
     }
 
     canvas.is-running { visibility: visible; }
-    canvas:focus {
-      outline-color: var(--yellow);
-      outline-offset: -4px;
-    }
+    /* The canvas is the game surface: its focused state is drawn by the game. */
+    canvas:focus, canvas:focus-visible { outline: none; }
 
     .toolbar {
       display: flex;
