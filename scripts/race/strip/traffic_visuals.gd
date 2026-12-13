@@ -73,12 +73,18 @@ func motion_preparation_plan() -> Dictionary:
 	return {"payload": _payload.duplicate(true), "poses": poses}
 
 
-static func render_motion_plan(plan: Dictionary) -> Dictionary:
+static func render_motion_plan(checkpoint: Callable, plan: Dictionary) -> Dictionary:
 	var started := Time.get_ticks_usec()
+	var waiting_usec := 0
 	var images: Array[Image] = []
 	for pose: int in plan["poses"]:
+		if checkpoint.is_valid():
+			var checkpoint_started := Time.get_ticks_usec()
+			if not await checkpoint.call():
+				return {}
+			waiting_usec += Time.get_ticks_usec() - checkpoint_started
 		images.append(SPRITES.car_pose_image(plan["payload"], pose, NEUTRAL_STEER_POSE, PIXEL_SCALE))
-	return {"poses": plan["poses"], "images": images, "usec": Time.get_ticks_usec() - started}
+	return {"poses": plan["poses"], "images": images, "usec": Time.get_ticks_usec() - started - waiting_usec}
 
 
 func install_motion_images(rendered: Dictionary) -> bool:

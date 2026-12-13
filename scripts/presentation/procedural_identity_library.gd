@@ -256,9 +256,11 @@ static func motion_preparation_plan(vehicle_id: String) -> Dictionary:
 	return motion_preparation_plan_for_key(vehicle_id)
 
 
-static func render_motion_plan(plan: Dictionary) -> Dictionary:
+static func render_motion_plan(checkpoint: Callable, plan: Dictionary) -> Dictionary:
 	var images: Array[Image] = []
 	for job: Vector2i in plan["jobs"]:
+		if checkpoint.is_valid() and not await checkpoint.call():
+			return {}
 		images.append(CAR_SPRITES.car_pose_image(plan["payload"], job.x, job.y, NATIVE_PIXEL_SCALE))
 	return {"jobs": plan["jobs"], "images": images}
 

@@ -84,6 +84,11 @@ static func preparation_texture_paths(value: Variant) -> Array[String]:
 
 
 static func compute_alpha_outline(image: Image, width: int, height: int) -> Dictionary:
+	var job := compute_alpha_outline_sliced
+	return job.call(Callable(), image, width, height)
+
+
+static func compute_alpha_outline_sliced(checkpoint: Callable, image: Image, width: int, height: int) -> Dictionary:
 	var rows_first := PackedInt32Array()
 	var rows_last := PackedInt32Array()
 	var columns_first := PackedInt32Array()
@@ -109,6 +114,8 @@ static func compute_alpha_outline(image: Image, width: int, height: int) -> Dict
 			var minimum := Vector2i(used.end)
 			var maximum := Vector2i(used.position - Vector2i.ONE)
 			for y in range(used.position.y, used.end.y):
+				if checkpoint.is_valid() and not await checkpoint.call():
+					return {}
 				var offset := (y * width + used.position.x) * 4 + 3
 				for x in range(used.position.x, used.end.x):
 					var opaque := pixels[offset] > threshold if byte_alpha else image.get_pixel(x, y).a > TrackBuilderCore.COLLISION_ALPHA_THRESHOLD

@@ -155,6 +155,11 @@ static func circuit_metrics_key_for_event(event: Dictionary) -> String:
 ## Worker-only fallback for migrated saves. Runtime races should publish the
 ## metrics already attached to their prepared route instead of calling this.
 static func prepare_circuit_metrics(event: Dictionary) -> Dictionary:
+	var job := prepare_circuit_metrics_sliced
+	return job.call(Callable(), event)
+
+
+static func prepare_circuit_metrics_sliced(checkpoint: Callable, event: Dictionary) -> Dictionary:
 	var identity_value: Variant = event.get("circuit_identity")
 	if identity_value is not Dictionary:
 		return {}
@@ -162,7 +167,8 @@ static func prepare_circuit_metrics(event: Dictionary) -> Dictionary:
 	var sub_seeds: Dictionary = identity.get("sub_seeds", {}) if identity.get("sub_seeds") is Dictionary else {}
 	if not sub_seeds.has("route"):
 		return {}
-	var prepared := TRACK_BUILDER.prepare_layout(
+	var prepared := await TRACK_BUILDER.prepare_layout_sliced(
+		checkpoint,
 		StringName(identity.get("theme", event.get("theme", "kitchen"))),
 		StringName(identity.get("room", event.get("room", "classic"))),
 		int(sub_seeds["route"]),

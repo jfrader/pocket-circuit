@@ -8,11 +8,17 @@ const PREVIEW_MARGIN := 12.0
 
 
 static func prepare(identity_value: Variant) -> Dictionary:
+	var job := prepare_sliced
+	return job.call(Callable(), identity_value)
+
+
+static func prepare_sliced(checkpoint: Callable, identity_value: Variant) -> Dictionary:
 	var identity := IDENTITIES.normalize(identity_value)
 	if identity.is_empty():
 		return {}
 	var seeds: Dictionary = identity["sub_seeds"]
-	var prepared := TRACK_BUILDER.prepare_route(
+	var prepared := await TRACK_BUILDER.prepare_route_sliced(
+		checkpoint,
 		StringName(identity["theme"]),
 		StringName(identity["room"]),
 		int(seeds["route"]),

@@ -211,6 +211,11 @@ static func build_packed(theme: StringName, room_shape: StringName, seed: int, g
 
 
 static func prepare_route(theme: StringName, room_shape: StringName, seed: int, generation_options: Dictionary = {}) -> Dictionary:
+	var job := prepare_route_sliced
+	return job.call(Callable(), theme, room_shape, seed, generation_options)
+
+
+static func prepare_route_sliced(checkpoint: Callable, theme: StringName, room_shape: StringName, seed: int, generation_options: Dictionary = {}) -> Dictionary:
 	var authored_id := String(generation_options.get("authored_route", ""))
 	if not authored_id.is_empty():
 		if authored_id != RUN_FINALE.ROUTE_ID or theme != RUN_FINALE.THEME:
@@ -269,7 +274,9 @@ static func prepare_route(theme: StringName, room_shape: StringName, seed: int, 
 			&"square":
 				room_params["displacement_scale"] = 1.0
 				room_params["min_loop_length"] = 2200.0 * WORLD_SCALE
-		var gen := TrackSeedGen.generate_with_retries(seed, Rect2(-940, -540, 1880, 1080), room_params)
+		var gen := await TrackSeedGen.generate_sliced(checkpoint, seed, Rect2(-940, -540, 1880, 1080), room_params)
+		if gen.is_empty():
+			return {}
 		if gen["points"].is_empty():
 			push_error("TrackBuilderCore: could not generate a valid circuit near seed " + str(seed))
 			return {}
@@ -318,6 +325,8 @@ static func prepare_route(theme: StringName, room_shape: StringName, seed: int, 
 		spec["obstacles_enabled"] = bool(generation_options.get("obstacles_enabled", true))
 		spec["road_width_amplitude"] = TrackWidthProfile.amplitude_for_option(generation_options.get("road_width", TrackWidthProfile.MODE_FLAT), seed)
 		used_seed = int(gen["seed"])
+	if checkpoint.is_valid() and not await checkpoint.call():
+		return {}
 	var centerline := _sample_centerline(spec["controls"])
 	# Empty means the fixed legacy corridor; only generated specs are copies, so
 	# only they may carry a width profile.
@@ -337,6 +346,8 @@ static func prepare_route(theme: StringName, room_shape: StringName, seed: int, 
 		else:
 			edges["inner_boundary"] = TRACK_BUILDER_GEOMETRY.variable_boundary_loop(inner, centerline, false)
 			edges["outer_boundary"] = TRACK_BUILDER_GEOMETRY.variable_boundary_loop(outer, centerline, true)
+		if checkpoint.is_valid() and not await checkpoint.call():
+			return {}
 		var gate_samples := _layout_gate_samples(centerline, spec)
 		var moments := _analyze_track_moments(centerline, gate_samples, spec)
 		spec["obstacle_plan"] = _plan_generated_obstacles(theme, spec, centerline, gate_samples, moments)
@@ -346,11 +357,16 @@ static func prepare_route(theme: StringName, room_shape: StringName, seed: int, 
 
 
 static func prepare_layout(theme: StringName, room_shape: StringName, seed: int, generation_options: Dictionary = {}) -> Dictionary:
+	var job := prepare_layout_sliced
+	return job.call(Callable(), theme, room_shape, seed, generation_options)
+
+
+static func prepare_layout_sliced(checkpoint: Callable, theme: StringName, room_shape: StringName, seed: int, generation_options: Dictionary) -> Dictionary:
 	var identity := CIRCUIT_CACHE.key(theme, room_shape, seed, generation_options)
 	var cached := CIRCUIT_CACHE.load_layout(identity)
 	if not cached.is_empty():
 		return cached
-	var prepared := _prepare_layout_uncached(theme, room_shape, seed, generation_options)
+	var prepared := await _prepare_layout_uncached(checkpoint, theme, room_shape, seed, generation_options)
 	if not prepared.is_empty():
 		var containers: Array[Dictionary] = [prepared]
 		containers.append_array(prepared.get("strip_regions", []))
@@ -362,13 +378,15 @@ static func prepare_layout(theme: StringName, room_shape: StringName, seed: int,
 	return prepared
 
 
-static func _prepare_layout_uncached(theme: StringName, room_shape: StringName, seed: int, generation_options: Dictionary) -> Dictionary:
+static func _prepare_layout_uncached(checkpoint: Callable, theme: StringName, room_shape: StringName, seed: int, generation_options: Dictionary) -> Dictionary:
 	prepared_layout_generations += 1
-	var prepared := prepare_route(theme, room_shape, seed, generation_options)
+	var prepared := await prepare_route_sliced(checkpoint, theme, room_shape, seed, generation_options)
 	if prepared.is_empty():
 		return {}
 	if String(prepared.get("route_shape", "circuit")) == "strip":
 		return prepared
+	if checkpoint.is_valid() and not await checkpoint.call():
+		return {}
 	var spec: Dictionary = prepared["spec"]
 	var centerline: PackedVector2Array = prepared["centerline"]
 	var edges: Dictionary = prepared["edges"]
@@ -416,6 +434,8 @@ static func _prepare_layout_uncached(theme: StringName, room_shape: StringName, 
 	surface_art_exclusions.append(inner)
 	spec["surface_art_exclusions"] = surface_art_exclusions
 	var outer: PackedVector2Array = edges.get("outer_boundary", left if absf(_polygon_area(left)) > absf(_polygon_area(right)) else right)
+	if checkpoint.is_valid() and not await checkpoint.call():
+		return {}
 	spec["environment_plan"] = WorldEnvironmentPlan.plan(theme, int(spec.get("dressing_seed", _mix_seed(maxi(seed, 0), "dressing"))), {"room_polygon":room_polygon,"island_polygon":inner,"centerline":centerline,"outer_boundary":outer,"corridor_half_width":HALF_WIDTH,"corridor_half_widths":half_widths,"reserved_polygons":reserved,"solid_footprints":obstacle_footprints,"solid_polygons":solid_polygons,"solid_cores":solid_cores}, candidates, {})
 	spec["surface_identity"] = HouseholdSurfaceMaterials.resolve(theme, int(spec.get("material_seed", _mix_seed(maxi(seed, 0), "material"))), String(spec.get("material_id", "")), String(spec.get("palette_id", "")), spec.get("floor_modulate", Color.WHITE))
 	spec["floor_texture"] = spec["surface_identity"]["floor"]["texture"]

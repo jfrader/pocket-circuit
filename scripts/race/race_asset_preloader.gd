@@ -5,7 +5,7 @@ extends Node
 ## Prewarms:
 ## - scenery outlines
 ## - full pool of vehicle visual keys (motions)
-## - race scene + dependency set via ResourceLoader threaded requests (retained)
+## - race scene + dependency set via the App race loader
 ## - vehicle audio (voices/loops/sfx) for every catalog vehicle
 ## so race-start "Loading race resources", "Tuning the engine", "Preparing race audio"
 ## and grid setup see cache hits. All best-effort; menu-gated; no playback.
@@ -17,6 +17,7 @@ const TRACK_BUILDER_CATALOG := preload("res://scripts/race/track_builder_catalog
 const IDENTITIES := preload("res://scripts/presentation/procedural_identity_library.gd")
 const CATALOG := preload("res://data/championship/catalog.gd")
 const RACE_PREPARATION := preload("res://scripts/race/race_preparation.gd")
+const THREAD_SUPPORT := preload("res://scripts/utilities/thread_support.gd")
 
 var _app: Node
 var _active := false
@@ -32,6 +33,10 @@ func start(app: Node) -> void:
 	_app = app
 	if _active or _finished:
 		return
+	if not allows_speculative_prewarm():
+		_finished = true
+		completed.emit()
+		return
 	_active = true
 	_texture_paths = _collect_texture_paths()
 	_vehicle_ids = IDENTITIES.possible_field_visual_keys()
@@ -40,6 +45,10 @@ func start(app: Node) -> void:
 
 func is_finished() -> bool:
 	return _finished
+
+
+static func allows_speculative_prewarm() -> bool:
+	return not THREAD_SUPPORT.web()
 
 
 func debug_metrics() -> Dictionary:
@@ -167,7 +176,7 @@ func _precompute_outlines() -> void:
 			continue
 		if TRACK_BUILDER.has_prepared_outline(texture):
 			continue
-		var outline: Dictionary = await _worker.run_data_job(TRACK_BUILDER.compute_alpha_outline.bind(image, texture.get_width(), texture.get_height()))
+		var outline: Dictionary = await _worker.run_sliced_data_job(TrackBuilderCollision.compute_alpha_outline_sliced.bind(image, texture.get_width(), texture.get_height()))
 		if outline.is_empty():
 			continue
 		TRACK_BUILDER.install_prepared_outline(texture, outline)
@@ -185,7 +194,7 @@ func _precompute_vehicles() -> void:
 ## Idempotent: plan_for_key returns no jobs for already-installed keys.
 ## Work only proceeds while menu is visible; one key at a time on data worker.
 func prewarm_additional(keys: Array) -> void:
-	if keys.is_empty():
+	if not allows_speculative_prewarm() or keys.is_empty():
 		return
 	call_deferred("_warm_additional_deferred", keys)
 
@@ -214,7 +223,7 @@ var _roster_keys: Array[String] = []
 
 
 func prewarm_roster(keys: Array) -> void:
-	if keys.is_empty():
+	if not allows_speculative_prewarm() or keys.is_empty():
 		return
 	for raw_key: Variant in keys:
 		var visual_key := String(raw_key)
@@ -235,7 +244,7 @@ func _run_roster_pass() -> void:
 		var plan := IDENTITIES.motion_preparation_plan_for_key(visual_key)
 		if (plan["jobs"] as Array).is_empty():
 			continue
-		var rendered: Dictionary = await _roster_worker.run_data_job(IDENTITIES.render_motion_plan.bind(plan))
+		var rendered: Dictionary = await _roster_worker.run_sliced_data_job(IDENTITIES.render_motion_plan.bind(plan))
 		if rendered.is_empty():
 			continue
 		# Installing a pose creates an ImageTexture on the main thread. Finish a
@@ -292,7 +301,7 @@ func _precompute_motions_for(keys: Array[String], count_toward_index: bool = tru
 		var plan := IDENTITIES.motion_preparation_plan_for_key(visual_key)
 		if (plan["jobs"] as Array).is_empty():
 			continue
-		var rendered: Dictionary = await _worker.run_data_job(IDENTITIES.render_motion_plan.bind(plan))
+		var rendered: Dictionary = await _worker.run_sliced_data_job(IDENTITIES.render_motion_plan.bind(plan))
 		if rendered.is_empty():
 			continue
 		var jobs: Array = rendered["jobs"]
