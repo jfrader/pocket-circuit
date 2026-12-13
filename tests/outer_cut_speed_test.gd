@@ -118,6 +118,9 @@ static func _consider(line: PackedVector2Array, normals: PackedVector2Array, pre
 			if crosses_open:
 				continue
 			found.append({"a":a, "b":b, "start_index":start, "end_index":finish, "saved_mm":arc - chord, "deep_points":deep})
+
+static func deep_points(cut: Dictionary) -> PackedVector2Array:
+	return cut["deep_points"]
 '''
 
 const RECORDING_WRAPPER := '''
@@ -129,7 +132,13 @@ static func candidates(line: PackedVector2Array, outer_boundary: PackedVector2Ar
 	var started := Time.get_ticks_usec()
 	var result := _measured_candidates(line, outer_boundary, island, half_width, open_sector, settings)
 	measured_us += Time.get_ticks_usec() - started
-	decisions.append(result)
+	var snapshot: Array[Dictionary] = []
+	for cut: Dictionary in result:
+		var expanded := cut.duplicate()
+		expanded.erase("expanded_boundary")
+		expanded["deep_points"] = deep_points(cut)
+		snapshot.append(expanded)
+	decisions.append(snapshot)
 	return result
 '''
 
@@ -202,7 +211,7 @@ func _run() -> void:
 						_fail("could not install comparison implementation", original)
 						return
 					# Bypass the disk cache: this test compares two implementations on the same identity.
-					var prepared := CORE._prepare_layout_uncached(theme, &"long", seed_value, {"length_tier": tier})
+					var prepared := await CORE._prepare_layout_uncached(Callable(), theme, &"long", seed_value, {"length_tier": tier})
 					if prepared.is_empty() or cut_map.decisions.size() != 1:
 						_fail("empty fixture or missing scan", original)
 						return

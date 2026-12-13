@@ -256,7 +256,7 @@ func _close_outer_cuts() -> void:
 			diagnostics["unfit_corner_cuts"] += 1
 			continue
 		var placed := false
-		var points: PackedVector2Array = cut["deep_points"]
+		var points := TrackOuterCutMap.deep_points(cut)
 		var assets := _available("boundary", rng)
 		for asset: Dictionary in assets:
 			if String(asset.get("collision", "flat")) == "flat":
