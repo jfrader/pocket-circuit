@@ -3,6 +3,7 @@ extends Node2D
 const TEXT_FORMAT := preload("res://scripts/ui/text_format.gd")
 const SETTINGS_CONTROLS := preload("res://scripts/ui/settings_controls.gd")
 const NIGHT_TRANSITION := preload("res://scripts/ui/night_transition.gd")
+const THREAD_SUPPORT := preload("res://scripts/utilities/thread_support.gd")
 
 signal return_requested
 signal sprint_resolved(outcome: String, data: Dictionary)
@@ -1246,7 +1247,7 @@ func _update_results(results: Array) -> void:
 ## What the results card shows for `results`: the player's place, the field,
 ## the night's consequences or mastery record, and whether it is saved.
 func _results_view(results: Array) -> Dictionary:
-	if OS.has_feature("web") and _result_commit_pending:
+	if THREAD_SUPPORT.web() and _result_commit_pending:
 		return {
 			"title": "Saving result",
 		}
@@ -1280,7 +1281,7 @@ func _results_view(results: Array) -> Dictionary:
 	var notes: Array[String] = []
 	var mode := String(_session.get("mode", "quick"))
 	var final_prompt := "" if mode in ["quick", "discovery"] else "RESULT SAVED"
-	if OS.has_feature("web") and not _results_finalized:
+	if THREAD_SUPPORT.web() and not _results_finalized:
 		final_prompt = ""
 	var app := get_node_or_null("/root/App")
 	var live_session: Dictionary = app.call("get_current_race_session") if app and app.has_method("get_current_race_session") else {}
@@ -1783,7 +1784,7 @@ func _attempt_result_commit(results: Array) -> void:
 	if _result_commit_pending:
 		return
 	_result_commit_pending = true
-	if OS.has_feature("web"):
+	if THREAD_SUPPORT.web():
 		_update_results(results)
 	var committed := await _report_result_to_app(results)
 	_result_commit_pending = false

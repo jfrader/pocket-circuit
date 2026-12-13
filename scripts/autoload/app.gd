@@ -1738,9 +1738,9 @@ func _on_steam_cars_changed(cars: Array[Dictionary]) -> void:
 	candidate["steam_cars"] = cars.duplicate(true)
 	if candidate == _save_data:
 		return
-	# A cache write: it never reports into the player's save errors.
+	# The live inventory still updates if its local cache could not be saved.
 	if not is_save_read_only():
-		await _save_store.commit_data(candidate)
+		await _save_candidate(candidate)
 	_save_data["steam_cars"] = cars.duplicate(true)
 	_install_held_vehicles()
 
@@ -2360,7 +2360,8 @@ func _release_joypad_actions() -> void:
 
 func _queue_web_save() -> void:
 	_web_save_dirty = true
-	_flush_web_save.call_deferred()
+	if not _web_background_saving and not _web_foreground_saving:
+		_flush_web_save.call_deferred()
 
 
 func _flush_web_save() -> void:
@@ -2368,11 +2369,16 @@ func _flush_web_save() -> void:
 		return
 	_web_background_saving = true
 	_web_save_dirty = false
-	if not await _save_store.commit_data(_save_data.duplicate(true), false):
+	var saved := await _save_store.commit_data(_save_data.duplicate(true), false)
+	var newer_save_requested := _web_save_dirty
+	if not saved:
+		_web_save_dirty = true
 		push_warning(_save_store.last_save_error)
 	_web_background_saving = false
 	_web_background_save_finished.emit()
-	_flush_web_save.call_deferred()
+	# Leave a failed write pending for the next save opportunity without retrying in a loop.
+	if newer_save_requested:
+		_flush_web_save.call_deferred()
 
 
 func _save_candidate(candidate: Dictionary, outcome_critical: bool = false) -> bool:

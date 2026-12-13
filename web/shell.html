@@ -422,7 +422,7 @@
                 transaction.abort();
               } catch {
                 // A transaction that finished without delivering its event can no longer be rolled back.
-                finish("Save could not be confirmed. Reload the game.");
+                finish(critical ? "Save could not be confirmed. Reload the game." : "Save could not be confirmed.");
                 return;
               }
               finish(critical ? "Save timed out. Reload the game." : "Save timed out.");
