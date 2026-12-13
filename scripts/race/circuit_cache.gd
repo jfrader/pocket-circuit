@@ -10,11 +10,16 @@ const MAX_ENTRY_BYTES := 8 * 1024 * 1024
 const MAGIC := 0x50434348
 const HEADER_BYTES := 56
 const STALE_TEMP_SECONDS := 60.0
+const THREAD_SUPPORT := preload("res://scripts/utilities/thread_support.gd")
 static var enabled := true
 static var directory := DIRECTORY
 static var hits := 0
 static var misses := 0
 static var _mutex := Mutex.new()
+
+
+static func disk_enabled() -> bool:
+	return enabled and not THREAD_SUPPORT.web()
 
 
 static func key(theme: StringName, room: StringName, seed: int, options: Dictionary, version: int = CONTENT_VERSION) -> String:
@@ -38,7 +43,7 @@ static func _canonical(value: Variant) -> Variant:
 
 
 static func load_layout(identity: String) -> Dictionary:
-	if not enabled:
+	if not disk_enabled():
 		return {}
 	_mutex.lock()
 	var path := entry_path(identity)
@@ -59,7 +64,7 @@ static func load_layout(identity: String) -> Dictionary:
 
 
 static func store_layout(identity: String, prepared: Dictionary) -> void:
-	if not enabled or not valid_layout(prepared):
+	if not disk_enabled() or not valid_layout(prepared):
 		return
 	var payload := var_to_bytes({"identity": identity, "layout": prepared})
 	if payload.size() > MAX_ENTRY_BYTES:
@@ -116,6 +121,8 @@ static func _write_payload(path: String, payload: PackedByteArray) -> void:
 
 
 static func prune(max_entries: int = MAX_ENTRIES, max_bytes: int = MAX_BYTES) -> void:
+	if THREAD_SUPPORT.web():
+		return
 	_mutex.lock()
 	_prune(max_entries, max_bytes)
 	_mutex.unlock()

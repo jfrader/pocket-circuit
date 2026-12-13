@@ -1,5 +1,7 @@
 extends Node
 
+const THREAD_SUPPORT := preload("res://scripts/utilities/thread_support.gd")
+
 const RaceMusicPlan := preload("res://scripts/audio/race_music_plan.gd")
 const EngineSoundPlayerScript := preload("res://scripts/audio/engine/engine_sound_player.gd")
 const EngineRecipeLibraryScript := preload("res://scripts/audio/engine/engine_recipe_library.gd")
@@ -88,6 +90,8 @@ func _ready() -> void:
 	else:
 		_live = null
 		print("Gamestruments native addon unavailable; live music disabled (generated one-shots and engine fallback remain active)")
+	if not uses_engine_generator():
+		print("Threadless Web: local engine uses the pitched WAV fallback.")
 
 func _process(delta: float) -> void:
 	_update_engine(delta)
@@ -118,6 +122,8 @@ func _exit_tree() -> void:
 			player.stream = null
 	_local_vehicle = null
 	_engine_fallback_recipe = null
+	if THREAD_SUPPORT.threadless_web():
+		return
 	# Godot only retires a stopped playback on a later audio mix, and shutdown
 	# stops the audio driver after this teardown. Wait (bounded) for the mixer to
 	# process the stops above so the engine voice and the other players do not
@@ -305,13 +311,18 @@ func _prepare_engine_voice(vehicle: Node, vehicle_id: String) -> bool:
 		resolved_id = EngineRecipeLibraryScript.UNIDENTIFIED_VEHICLE_ID
 	var recipe := EngineRecipeLibraryScript.resolve(resolved_id, stats)
 	_engine_fallback_recipe = recipe
-	if not _engine_voice.prepare(recipe, resolved_id):
+	if not uses_engine_generator() or not _engine_voice.prepare(recipe, resolved_id):
 		return false
 	_engine_voice.start()
 	if is_instance_valid(_engine_player) and _engine_player.playing:
 		_engine_player.stop()
 		_engine_player.volume_db = SILENCE_DB
 	return true
+
+
+static func uses_engine_generator() -> bool:
+	return not THREAD_SUPPORT.threadless_web()
+
 
 func clear_local_vehicle() -> void:
 	_local_vehicle = null

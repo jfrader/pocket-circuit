@@ -63,7 +63,7 @@ func prepare_visuals(preparation: Node, progress: Callable, cancelled: Callable)
 		if plan["poses"].is_empty():
 			continue
 		await progress.call()
-		var rendered: Dictionary = await preparation.run_data_job(VISUALS.render_motion_plan.bind(plan))
+		var rendered: Dictionary = await preparation.run_sliced_data_job(VISUALS.render_motion_plan.bind(plan))
 		if not car._visual.install_motion_images(rendered):
 			return false
 	return true

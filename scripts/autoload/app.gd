@@ -3,6 +3,7 @@ extends Node
 ## A race scene load that has not finished by then fails instead of leaving
 ## the loading screen waiting forever.
 const RACE_LOAD_TIMEOUT_MSEC := 60000
+const THREAD_SUPPORT := preload("res://scripts/utilities/thread_support.gd")
 const BOOT_SCENE := "res://scenes/boot/boot.tscn"
 const RACE_SCENE := "res://scenes/race/prototype_race.tscn"
 const CATALOG := preload("res://data/championship/catalog.gd")
@@ -566,7 +567,7 @@ func _run_next_mastery_calibration() -> void:
 		var worker := RACE_PREPARATION.new()
 		_mastery_calibration_worker = worker
 		add_child(worker)
-		var metrics: Dictionary = await worker.run_data_job(MASTERY.prepare_circuit_metrics.bind(event))
+		var metrics: Dictionary = await worker.run_sliced_data_job(MASTERY.prepare_circuit_metrics_sliced.bind(event))
 		_mastery_calibration_worker.queue_free()
 		_mastery_calibration_worker = null
 		if _store_mastery_circuit_metrics(event, metrics):
@@ -650,7 +651,7 @@ var _prewarm_running := false
 ## queued at most once until it is cached. A failed job is ignored; the race
 ## path still does any missing work on demand.
 func prewarm_generated_circuit(event: Dictionary) -> void:
-	if String(event.get("circuit", "")) != "generated":
+	if not RACE_ASSET_PRELOADER.allows_speculative_prewarm() or String(event.get("circuit", "")) != "generated":
 		return
 	var key := TRACK_BUILDER.generated_circuit_cache_key(event)
 	if not key.is_empty() and (_prewarm_keys.has(key) or TRACK_BUILDER.has_prepared(key)):
@@ -702,8 +703,8 @@ func _drop_queued_prewarms() -> void:
 
 
 func _execute_prewarm_job(preparation: Node, theme: StringName, room: StringName, seed: int, options: Dictionary, key: String) -> void:
-	var prepared: Dictionary = await preparation.run_data_job(
-		TRACK_BUILDER.prepare_layout.bind(theme, room, seed, options),
+	var prepared: Dictionary = await preparation.run_sliced_data_job(
+		TRACK_BUILDER.prepare_layout_sliced.bind(theme, room, seed, options),
 		Thread.PRIORITY_NORMAL
 	)
 	if not prepared.is_empty() and not key.is_empty():
@@ -752,6 +753,8 @@ func prewarm_championship_event(event_id: String) -> void:
 ## Mirrors PrototypeRace._build_field_racers_for_preparation so the keys (and
 ## any cosmetic collision shifts) match exactly.
 func _prewarm_roster_motions(vehicle_id: String, event: Dictionary) -> void:
+	if not RACE_ASSET_PRELOADER.allows_speculative_prewarm():
+		return
 	if not is_instance_valid(_race_asset_preloader) or not _race_asset_preloader.has_method("prewarm_roster"):
 		return
 	var racers: Array[Dictionary] = [{"vehicle_id": vehicle_id, "driver_id": "rae", "slot": 0}]
@@ -780,8 +783,8 @@ func _warm_scenery_outlines(preparation: Node, prepared: Dictionary) -> void:
 			continue
 		var texture := load(texture_path) as Texture2D
 		if texture != null and not TRACK_BUILDER.has_prepared_outline(texture):
-			var outline: Dictionary = await preparation.run_data_job(
-				TRACK_BUILDER.compute_alpha_outline.bind(texture.get_image(), texture.get_width(), texture.get_height())
+			var outline: Dictionary = await preparation.run_sliced_data_job(
+				TrackBuilderCollision.compute_alpha_outline_sliced.bind(texture.get_image(), texture.get_width(), texture.get_height())
 			)
 			if not outline.is_empty():
 				TRACK_BUILDER.install_prepared_outline(texture, outline)
@@ -1128,6 +1131,13 @@ func _opponent_audio_vehicle_ids() -> PackedStringArray:
 ## cancels, or the load fails or outlasts RACE_LOAD_TIMEOUT_MSEC; a load left
 ## running finishes in the background and the next race joins it.
 func _load_race_scene() -> PackedScene:
+	if not THREAD_SUPPORT.available():
+		var inline_deadline := Time.get_ticks_msec() + RACE_LOAD_TIMEOUT_MSEC
+		await _yield_loading_frame()
+		if _loading_cancelled or Time.get_ticks_msec() > inline_deadline:
+			return null
+		_load_race_scene_inline()
+		return _race_scene if Time.get_ticks_msec() <= inline_deadline else null
 	_start_race_scene_load()
 	var deadline := Time.get_ticks_msec() + RACE_LOAD_TIMEOUT_MSEC
 	while _race_scene_thread != null and _race_scene_thread.is_alive():
@@ -1141,10 +1151,20 @@ func _load_race_scene() -> PackedScene:
 ## Loads the race scene on the same worker during menu idle, so the first race
 ## starts from it. A race started meanwhile joins this load.
 func warm_race_scene() -> void:
+	if not THREAD_SUPPORT.available():
+		await _yield_loading_frame()
+		if not _transitioning_to_race:
+			_load_race_scene_inline()
+		return
 	_start_race_scene_load()
 	while _race_scene_thread != null and _race_scene_thread.is_alive():
 		await get_tree().process_frame
 	_collect_race_scene_load()
+
+
+func _load_race_scene_inline() -> void:
+	if _race_scene == null:
+		_race_scene = _load_in_worker(RACE_SCENE) as PackedScene
 
 
 func _start_race_scene_load() -> void:
@@ -2049,6 +2069,10 @@ func set_race_audio_paused(paused: bool) -> void:
 
 
 func quit_game() -> void:
+	if THREAD_SUPPORT.web():
+		if is_instance_valid(_shell):
+			_shell.call("show_title")
+		return
 	get_tree().quit()
 
 

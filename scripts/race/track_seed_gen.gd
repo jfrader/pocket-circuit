@@ -53,11 +53,12 @@ const ROUTE_SALT := 0x2D91F3B
 static func generate_with_retries(seed: int, room_rect: Rect2, params: Dictionary = {}) -> Dictionary:
 	# Attempts vary only the requested seed's family parameters. The caller must
 	# never receive a neighboring seed because seed identity is player-facing.
-	return _generate_result(seed, room_rect, params)
+	var job := generate_sliced
+	return job.call(Callable(), seed, room_rect, params)
 
 
 static func generate(seed: int, room_rect: Rect2, params: Dictionary = {}) -> PackedVector2Array:
-	return _generate_result(seed, room_rect, params)["points"] as PackedVector2Array
+	return generate_with_retries(seed, room_rect, params)["points"] as PackedVector2Array
 
 
 static func length_profile(tier: StringName) -> Dictionary:
@@ -148,7 +149,7 @@ static func _swap_turn_symbol(symbol: String) -> String:
 	return symbol
 
 
-static func _generate_result(seed: int, room_rect: Rect2, params: Dictionary) -> Dictionary:
+static func generate_sliced(checkpoint: Callable, seed: int, room_rect: Rect2, params: Dictionary) -> Dictionary:
 	var family_index := posmod(_hash32(seed ^ FAMILY_SALT), FAMILY_NAMES.size())
 	var family: StringName = FAMILY_NAMES[family_index]
 	var tier := StringName(params.get("length_tier", &"standard"))
@@ -205,6 +206,8 @@ static func _generate_result(seed: int, room_rect: Rect2, params: Dictionary) ->
 	var fit_floor := 0.78 if tier == &"standard" else 0.0
 
 	for attempt in MAX_VARIANTS:
+		if checkpoint.is_valid() and not await checkpoint.call():
+			return {}
 		var attempt_pockets: Array = []
 		var attempt_profiles: Array = []
 		var generation_rect := usable_rect
@@ -279,6 +282,8 @@ static func _generate_result(seed: int, room_rect: Rect2, params: Dictionary) ->
 	# The fallback is deterministic and never changes the requested seed or its
 	# selected family metadata. EL rooms retain their dedicated L-safe route.
 	for fallback_attempt in 4:
+		if checkpoint.is_valid() and not await checkpoint.call():
+			return {}
 		var fallback_pockets: Array = []
 		var fallback_profiles: Array = []
 		var fallback_minimum := minf(minimum_length, target_length * 0.72) if tier == &"standard" else minimum_length

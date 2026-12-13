@@ -322,7 +322,7 @@ func _prepare_race_async() -> void:
 			if not prepared.is_empty():
 				used_cached_prepared = true
 		if prepared.is_empty():
-			prepared = await preparation.run_data_job(TRACK_BUILDER.prepare_layout.bind(StringName(event.get("theme", "kitchen")), StringName(event.get("room", "classic")), int(event.get("seed", 0)), _track_generation_options(event)), Thread.PRIORITY_NORMAL)
+			prepared = await preparation.run_sliced_data_job(TRACK_BUILDER.prepare_layout_sliced.bind(StringName(event.get("theme", "kitchen")), StringName(event.get("room", "classic")), int(event.get("seed", 0)), _track_generation_options(event)), Thread.PRIORITY_NORMAL)
 			if not prepared.is_empty() and not key.is_empty():
 				TRACK_BUILDER.store_prepared(key, prepared)
 		if app.call("is_race_loading_cancelled"):
@@ -343,7 +343,7 @@ func _prepare_race_async() -> void:
 				if used_cached_prepared:
 					# Cache hit produced a fingerprint mismatch (stale or wrong
 					# identity). Fall back to full generation instead of failing.
-					prepared = await preparation.run_data_job(TRACK_BUILDER.prepare_layout.bind(StringName(event.get("theme", "kitchen")), StringName(event.get("room", "classic")), int(event.get("seed", 0)), _track_generation_options(event)), Thread.PRIORITY_NORMAL)
+					prepared = await preparation.run_sliced_data_job(TRACK_BUILDER.prepare_layout_sliced.bind(StringName(event.get("theme", "kitchen")), StringName(event.get("room", "classic")), int(event.get("seed", 0)), _track_generation_options(event)), Thread.PRIORITY_NORMAL)
 					if app.call("is_race_loading_cancelled"):
 						app.call("complete_race_loading")
 						return
@@ -367,7 +367,7 @@ func _prepare_race_async() -> void:
 			await _loading_step("Preparing scenery footprints")
 			var texture := load(texture_path) as Texture2D
 			if texture != null and not TRACK_BUILDER.has_prepared_outline(texture):
-				var outline: Dictionary = await preparation.run_data_job(TRACK_BUILDER.compute_alpha_outline.bind(texture.get_image(), texture.get_width(), texture.get_height()))
+				var outline: Dictionary = await preparation.run_sliced_data_job(TrackBuilderCollision.compute_alpha_outline_sliced.bind(texture.get_image(), texture.get_width(), texture.get_height()))
 				if outline.is_empty():
 					app.call("fail_race_loading", "Scenery footprints could not be prepared")
 					return
@@ -423,7 +423,7 @@ func _prepare_race_async() -> void:
 		await _loading_step("Preparing %s animation" % String(CATALOG.get_vehicle(vehicle_id).get("name", vehicle_id.capitalize())))
 		var plan := IDENTITIES.motion_preparation_plan_for_key(visual_key)
 		if not (plan["jobs"] as Array).is_empty():
-			var rendered: Dictionary = await preparation.run_data_job(IDENTITIES.render_motion_plan.bind(plan))
+			var rendered: Dictionary = await preparation.run_sliced_data_job(IDENTITIES.render_motion_plan.bind(plan))
 			if rendered.is_empty():
 				app.call("fail_race_loading", "Vehicle graphics could not be prepared")
 				return

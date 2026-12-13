@@ -78,7 +78,7 @@ func _run_next() -> void:
 	_job_count += 1
 	var generation := _generation
 	var identity: Dictionary = _active_entry["identity"]
-	var result: Dictionary = await worker.run_data_job(CIRCUIT_PREVIEW.prepare.bind(identity))
+	var result: Dictionary = await worker.run_sliced_data_job(CIRCUIT_PREVIEW.prepare_sliced.bind(identity))
 	worker.queue_free()
 	if generation != _generation:
 		return

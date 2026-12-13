@@ -3,6 +3,7 @@ extends SceneTree
 const BUILDER := preload("res://scripts/race/track_builder_core.gd")
 const CACHE := preload("res://scripts/race/circuit_cache.gd")
 const FINALE := preload("res://scripts/race/run_finale_circuit.gd")
+const THREAD_SUPPORT := preload("res://scripts/utilities/thread_support.gd")
 var _failed := false
 
 
@@ -29,6 +30,15 @@ func _run() -> void:
 	var restored := BUILDER.prepare_layout(&"kitchen", &"long", 24469)
 	_expect(hash(generated) == hash(restored) and var_to_bytes(generated) == var_to_bytes(restored), "disk hit restores identical complete layout")
 	_expect(BUILDER.prepared_layout_generations == generations and CACHE.hits == 1, "hit skips generation with empty process-local cache")
+	THREAD_SUPPORT.test_web_override = true
+	_expect(CACHE.load_layout(key).is_empty(), "web does not load an existing disk entry")
+	CACHE.store_layout("web-only", generated)
+	CACHE.prune(0, 0)
+	_expect(FileAccess.file_exists(CACHE.entry_path(key)) and not FileAccess.file_exists(CACHE.entry_path("web-only")), "web neither writes nor prunes disk entries")
+	BUILDER.store_prepared(key, generated)
+	_expect(BUILDER.cached_prepared(key) == generated, "web retains the prepared layout in memory")
+	THREAD_SUPPORT.test_web_override = null
+	_expect(CACHE.load_layout(key) == restored, "desktop keeps using existing disk entries")
 	_expect(CACHE.key(&"kitchen", &"long", 24469, {}, CACHE.CONTENT_VERSION + 1) != key, "content version changes identity")
 	for options: Dictionary in [{"length_tier": "long"}, {"reverse": true}, {"road_width": "varied"}, {"authored_route": FINALE.ROUTE_ID}, {"route_shape": "strip"}]:
 		_expect(CACHE.key(&"kitchen", &"long", 24469, options) != key, "generation options change identity")
