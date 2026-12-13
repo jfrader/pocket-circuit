@@ -226,6 +226,15 @@
 
     .shell.is-running .stage { background: var(--ink); }
     .shell.is-running .stage:focus-within { border-color: var(--focus); }
+
+    .shell.is-touch canvas { touch-action: none; }
+
+    .shell.is-touch.is-running { padding: 0; }
+    .shell.is-touch.is-running .stage {
+      flex: 0 0 100dvh;
+      border: 0;
+    }
+    .shell.is-touch.is-running .toolbar { padding-inline: var(--space-4); }
   </style>
 </head>
 <body>
@@ -289,6 +298,10 @@
     const saveStatus = document.getElementById("save-status");
     const fullscreen = document.getElementById("fullscreen");
     const fullscreenError = document.getElementById("fullscreen-error");
+    const primaryCoarse = matchMedia("(pointer: coarse)");
+    const portrait = matchMedia("(orientation: portrait)");
+    const hasTouchDriving = () => navigator.maxTouchPoints > 0 && primaryCoarse.matches;
+    const PHONE_RENDER_PIXELS = 1_300_000;
     const formatPercent = new Intl.NumberFormat(document.documentElement.lang, { style: "percent" });
     const SAVE_TIMEOUT_MS = 20_000;
     const SETTINGS_JOURNAL_KEY = "pocket-circuit-pending-settings";
@@ -448,44 +461,33 @@
       if (document.activeElement === document.body) start.focus({ preventScroll: true });
     }
 
-    function waitForDrivingControls() {
-      const primaryCoarse = matchMedia("(pointer: coarse)");
-      const anyFine = matchMedia("(any-pointer: fine)");
-      const likelyTouchOnly = () => navigator.maxTouchPoints > 0 && primaryCoarse.matches && !anyFine.matches;
-
-      if (!likelyTouchOnly()) {
-        showReady();
-        return;
-      }
-
-      try {
-        if (navigator.getGamepads?.().some(gamepad => gamepad?.connected)) {
-          showReady();
-          return;
-        }
-      } catch (reason) {
-        if (reason.name !== "SecurityError") throw reason;
-      }
-
-      loading.hidden = true;
-      controlsNotice.textContent = "Keyboard or gamepad required.";
+    function waitForLandscape() {
       const listeners = new AbortController();
       const options = { signal: listeners.signal };
-      const unlock = () => {
-        listeners.abort();
-        controlsNotice.textContent = "";
-        showReady();
+      const update = () => {
+        if (error.textContent) return;
+        const rotate = hasTouchDriving() && portrait.matches;
+        controlsNotice.textContent = rotate ? "Rotate your phone to landscape" : "";
+        if (rotate) {
+          loading.hidden = true;
+          start.hidden = true;
+        } else {
+          showReady();
+        }
       };
-      const onPointerChange = () => {
-        if (!likelyTouchOnly()) unlock();
-      };
+      portrait.addEventListener("change", update, options);
+      primaryCoarse.addEventListener("change", update, options);
+      update();
+      return listeners;
+    }
 
-      window.addEventListener("keydown", event => {
-        if (event.isTrusted && !event.isComposing && event.key !== "Unidentified") unlock();
-      }, options);
-      window.addEventListener("gamepadconnected", unlock, options);
-      primaryCoarse.addEventListener("change", onPointerChange, options);
-      anyFine.addEventListener("change", onPointerChange, options);
+    function resizeTouchCanvas() {
+      const { width, height } = canvas.getBoundingClientRect();
+      const ratio = Math.min(devicePixelRatio, Math.sqrt(PHONE_RENDER_PIXELS / (width * height)));
+      const renderWidth = Math.max(1, Math.floor(width * ratio));
+      const renderHeight = Math.max(1, Math.floor(height * ratio));
+      if (canvas.width !== renderWidth) canvas.width = renderWidth;
+      if (canvas.height !== renderHeight) canvas.height = renderHeight;
     }
 
     async function prepare() {
@@ -520,7 +522,6 @@
         ]);
         if (error.textContent) return;
 
-        waitForDrivingControls();
       } catch (reason) {
         startupFailed(reason);
         return;
@@ -528,8 +529,11 @@
         window.removeEventListener("unhandledrejection", onStartupRejection);
       }
 
+      const orientationListeners = waitForLandscape();
       start.addEventListener("click", async () => {
         // Start the initialized runtime from the trusted button activation for Web Audio.
+        orientationListeners.abort();
+        const touch = hasTouchDriving();
         try {
           const started = engine.start({ args: ["--main-pack", pack, ...(config.args || [])] });
           start.hidden = true;
@@ -543,6 +547,10 @@
           launch.hidden = true;
           track.hidden = true;
           shell.classList.add("is-running");
+          if (touch) {
+            shell.classList.add("is-touch");
+            new ResizeObserver(resizeTouchCanvas).observe(canvas);
+          }
           canvas.classList.add("is-running");
           canvas.inert = false;
           canvas.focus({ preventScroll: true });

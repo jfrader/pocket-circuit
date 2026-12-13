@@ -4,6 +4,7 @@ const TEXT_FORMAT := preload("res://scripts/ui/text_format.gd")
 const SETTINGS_CONTROLS := preload("res://scripts/ui/settings_controls.gd")
 const NIGHT_TRANSITION := preload("res://scripts/ui/night_transition.gd")
 const THREAD_SUPPORT := preload("res://scripts/utilities/thread_support.gd")
+const TOUCH_DRIVING := preload("res://scripts/ui/touch_driving_controls.gd")
 
 signal return_requested
 signal sprint_resolved(outcome: String, data: Dictionary)
@@ -33,7 +34,7 @@ class DeadlineHUD extends RaceHUD:
 	func get_layout_rects() -> Dictionary:
 		var rects := super.get_layout_rects()
 		if not is_inf(deadline_seconds) and not finish_grace_countdown:
-			rects["clock"] = Rect2(size.x - 284, 24, 260, 64)
+			rects["clock"] = _clock_rect(260)
 		return rects
 
 	func _draw_clock(rect: Rect2) -> void:
@@ -204,6 +205,7 @@ var _countdown_label: RaceCallout
 var _race_flash_label: RaceCallout
 var _racer_tags: RacerTagLayer
 var _race_hud: RaceHUD
+var _touch_driving: TOUCH_DRIVING
 var _hud_refresh_remaining := 0.0
 var _position_label: Label
 var _results_panel: RESULTS_CARD
@@ -1467,6 +1469,8 @@ func _player_screen_rect() -> Rect2:
 func _racer_tag_reserved_rects() -> Array[Rect2]:
 	var rects: Array[Rect2] = []
 	rects.assign(_race_hud.drawn_rects())
+	if is_instance_valid(_touch_driving):
+		rects.append_array(_touch_driving.reserved_rects())
 	for callout: RaceCallout in [_countdown_label, _race_flash_label]:
 		if callout.visible:
 			rects.append(callout.get_global_rect())
@@ -1549,7 +1553,12 @@ func _create_phase_one_ui() -> void:
 	controls_label.visible = false
 	_race_hud = DeadlineHUD.new()
 	_race_hud.name = "RaceHUD"
+	_race_hud.touch_mode = TOUCH_DRIVING.is_touch_device()
 	hud.add_child(_race_hud)
+	if _race_hud.touch_mode:
+		_touch_driving = TOUCH_DRIVING.new()
+		_touch_driving.name = "TouchDrivingControls"
+		_race_hud.add_child(_touch_driving)
 
 	_racer_tags = RacerTagLayer.new()
 	_racer_tags.name = "RacerTags"

@@ -2,6 +2,8 @@ class_name RaceHUD
 extends Control
 
 const SKIN := preload("res://scripts/ui/motorsport_skin.gd")
+const TOUCH_CONTROLS := preload("res://scripts/ui/touch_driving_controls.gd")
+const TOUCH_SCALE := 1.65
 const HINT_SECONDS := 10.0
 const KMH_AT_FULL_SPEED := 180.0
 ## The widest reading the speedo shows; its width is reserved so digits never shift.
@@ -33,6 +35,7 @@ var player_progress_index := 0
 var next_checkpoint := 0
 var strip_mode := false
 var nitro_count := -1
+var touch_mode := false
 
 
 func set_nitro_count(count: int) -> void:
@@ -87,29 +90,59 @@ func _draw() -> void:
 		return
 	var layout := get_layout_rects()
 	if not strip_mode:
-		_draw_position(layout["position"])
-		_draw_lap(layout["lap"])
-	_draw_clock(layout["clock"])
-	_draw_speed(layout["speed"])
-	_draw_route_progress(layout["progress"])
-	if elapsed_seconds < HINT_SECONDS:
+		_draw_instrument(layout["position"], _draw_position)
+		_draw_instrument(layout["lap"], _draw_lap)
+	_draw_instrument(layout["clock"], _draw_clock)
+	_draw_instrument(layout["speed"], _draw_speed)
+	_draw_instrument(layout["progress"], _draw_route_progress)
+	if not touch_mode and elapsed_seconds < HINT_SECONDS:
 		var hint_rect: Rect2 = layout["controls_hint"]
 		SKIN.draw_plate(self, hint_rect, SKIN.INK, 4, 0.0)
 		SKIN.draw_text(self, hint_rect.position + Vector2(10.0, 17.0), "R / Y  RECOVER   ·   ESC / START  PAUSE", 12, SKIN.CREAM, hint_rect.size.x - 16.0)
 	if wrong_way:
-		_draw_wrong_way(layout["warning"])
+		_draw_instrument(layout["warning"], _draw_wrong_way)
+
+
+func _draw_instrument(rect: Rect2, painter: Callable) -> void:
+	if touch_mode:
+		draw_set_transform(rect.position, 0.0, Vector2.ONE * TOUCH_SCALE)
+		painter.call(Rect2(Vector2.ZERO, rect.size / TOUCH_SCALE))
+		draw_set_transform(Vector2.ZERO)
+	else:
+		painter.call(rect)
 
 
 func get_layout_rects() -> Dictionary:
+	if touch_mode:
+		var edge: float = TOUCH_CONTROLS.EDGE
+		var gap: float = TOUCH_CONTROLS.GAP
+		var progress_size := Vector2(340, 40) * TOUCH_SCALE
+		var speed_size := _speed_card_rect().size * TOUCH_SCALE
+		var progress_top := size.y - edge - progress_size.y
+		return {
+			"position": Rect2(Vector2(edge, edge), Vector2(150, 76) * TOUCH_SCALE),
+			"lap": Rect2(Vector2(edge + 150 * TOUCH_SCALE + gap, edge), Vector2(150, 64) * TOUCH_SCALE),
+			"clock": _clock_rect(180),
+			"speed": Rect2(Vector2((size.x - speed_size.x) * 0.5, progress_top - gap - speed_size.y), speed_size),
+			"progress": Rect2(Vector2((size.x - progress_size.x) * 0.5, progress_top), progress_size),
+			"warning": Rect2(Vector2((size.x - 300 * TOUCH_SCALE) * 0.5, 156), Vector2(300, 52) * TOUCH_SCALE),
+		}
 	return {
 		"position": Rect2(24, 24, 150, 76),
 		"lap": Rect2(184, 30, 150, 64),
-		"clock": Rect2(size.x - 204, 24, 180, 64),
+		"clock": _clock_rect(180),
 		"speed": _speed_card_rect(),
 		"progress": Rect2(size.x * 0.5 - 170, size.y - 64, 340, 40),
 		"warning": Rect2(size.x * 0.5 - 150, 116, 300, 52),
 		"controls_hint": Rect2(24, size.y - 48, 380, 24),
 	}
+
+
+func _clock_rect(width: float) -> Rect2:
+	if touch_mode:
+		var clock_size := Vector2(width, 64) * TOUCH_SCALE
+		return Rect2(Vector2(size.x - TOUCH_CONTROLS.PAUSE_CLEARANCE - clock_size.x, TOUCH_CONTROLS.EDGE), clock_size)
+	return Rect2(size.x - width - 24, 24, width, 64)
 
 
 ## The instruments on screen right now, which world-anchored HUD (tags) keeps clear of.
@@ -120,7 +153,7 @@ func drawn_rects() -> Array[Rect2]:
 		keys.append_array(["position", "lap"])
 	if not route_progress.is_empty():
 		keys.append("progress")
-	if elapsed_seconds < HINT_SECONDS:
+	if not touch_mode and elapsed_seconds < HINT_SECONDS:
 		keys.append("controls_hint")
 	if wrong_way:
 		keys.append("warning")
@@ -199,7 +232,8 @@ func _draw_nitro(row: Rect2, pips_left: float) -> void:
 	var keys_left := pips_left + step * NITRO_PIPS
 	if nitro_count > NITRO_PIPS:
 		SKIN.draw_figures(self, Vector2(keys_left, baseline), "+%d" % (nitro_count - NITRO_PIPS), CAPTION_FONT_SIZE, SKIN.INK)
-	SKIN.draw_text(self, Vector2(keys_left, baseline), NITRO_KEYS, CAPTION_FONT_SIZE, SKIN.INK_SOFT, row.end.x - keys_left, HORIZONTAL_ALIGNMENT_RIGHT)
+	if not touch_mode:
+		SKIN.draw_text(self, Vector2(keys_left, baseline), NITRO_KEYS, CAPTION_FONT_SIZE, SKIN.INK_SOFT, row.end.x - keys_left, HORIZONTAL_ALIGNMENT_RIGHT)
 
 
 func _draw_route_progress(rect: Rect2) -> void:
