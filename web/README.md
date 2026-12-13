@@ -10,8 +10,8 @@ browser user activation; after that, the game handles gamepad input and focus.
 
 The shell sizes the drawing buffer in device pixels up to a 2560 × 1440 pixel
 budget. Godot letterboxes the 1280 × 720 layout inside it using the project's
-`canvas_items` stretch mode. The fullscreen
-control stays on the right edge during play; Alt+Enter also toggles fullscreen.
+`canvas_items` stretch mode. The fullscreen control stays on the right edge
+during play; Alt+Enter also toggles fullscreen.
 
 To check the canvas backing size and loader against a freshly exported
 `build/web` (requires Node.js, Playwright and its Chromium browser):
@@ -20,8 +20,9 @@ To check the canvas backing size and loader against a freshly exported
 POCKET_CIRCUIT_WEB_DIR=build/web node --test tests/web_loader_test.cjs
 ```
 
-The test starts its own loopback HTTP server, checks both known and unknown
-download sizes on slow 3G, stalls a transfer, and clicks Reload to recover.
+The test starts its own loopback HTTP server. It stalls an unknown-size
+download on slow 3G, clicks Reload to recover, and checks a known-size stall
+and slow initialization after both downloads finish.
 Set `CHROMIUM_EXECUTABLE` to use a system Chromium instead.
 
 Keep the version label in `shell.html` in sync with `application/config/version`
