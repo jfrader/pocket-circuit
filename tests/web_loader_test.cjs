@@ -21,6 +21,8 @@ async function serveExport(t, { stalled = false, unknownSize = false } = {}) {
   const pages = {
     "/": ["text/html", null],
     "/index.js": ["text/javascript", "index.js"],
+    "/index.audio.worklet.js": ["text/javascript", "index.audio.worklet.js"],
+    "/index.audio.position.worklet.js": ["text/javascript", "index.audio.position.worklet.js"],
     "/index.wasm": ["application/wasm", "index.wasm"],
     "/index.pck": ["application/octet-stream", "index.pck"],
   };
@@ -152,33 +154,46 @@ async function assertCanvasSize(page, css, backing) {
     return rect.width === css[0] && rect.height === css[1]
       && canvas.width === backing[0] && canvas.height === backing[1];
   }, { css, backing }, { timeout: 5_000 });
+  const pixels = await page.locator("#game").evaluate(canvas => canvas.width * canvas.height);
+  assert.ok(pixels <= 2560 * 1440, `${pixels} backing pixels exceed the desktop render cap`);
 }
 
 test("the canvas matches device pixels up to the render cap and stays sized across fullscreen", { timeout: 150_000 }, async t => {
   const url = await serveExport(t);
   const browser = await browserFor(t);
-  const sizes = [
-    [1280, 720, 1, [1280, 720]],
-    [2560, 1440, 1, [2560, 1440]],
-    [3840, 2160, 1, [2560, 1440]],
-    [1280, 720, 2, [2560, 1440]],
-    [1280, 800, 3, [2429, 1518]],
+  const viewportsByDpr = [
+    [1, [
+      { width: 1280, height: 720, backing: [1280, 720] },
+      { width: 2560, height: 1440, backing: [2560, 1440] },
+      { width: 3840, height: 2160, backing: [2560, 1440] },
+    ]],
+    [2, [
+      { width: 1280, height: 720, backing: [2560, 1440] },
+      { width: 1280, height: 800, backing: [2428, 1517] },
+    ]],
+    [3, [
+      { width: 1280, height: 800, backing: [2428, 1517] },
+    ]],
   ];
-  for (const [width, height, deviceScaleFactor, backing] of sizes) {
+  for (const [deviceScaleFactor, viewports] of viewportsByDpr) {
+    const [{ width, height }] = viewports;
     const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor });
     try {
       await page.goto(url);
       await page.getByRole("button", { name: "Start", exact: true }).click({ timeout: 45_000 });
-      await page.locator("#game.is-running").waitFor();
-      await assertCanvasSize(page, [width, height], backing);
-      if (deviceScaleFactor === 2) {
-        await page.getByRole("button", { name: "Fullscreen", exact: true }).click();
-        await page.waitForFunction(() => document.fullscreenElement?.id === "shell");
+      await page.locator("#game.is-running").waitFor({ timeout: 45_000 });
+      for (const { width, height, backing } of viewports) {
+        await page.setViewportSize({ width, height });
         await assertCanvasSize(page, [width, height], backing);
-        await page.getByRole("button", { name: "Exit fullscreen", exact: true }).click();
-        await page.waitForFunction(() => !document.fullscreenElement && document.activeElement?.id === "game");
-        await page.setViewportSize({ width: 960, height: 540 });
-        await assertCanvasSize(page, [960, 540], [1920, 1080]);
+        if (deviceScaleFactor === 2) {
+          await page.getByRole("button", { name: "Fullscreen", exact: true }).click();
+          await page.waitForFunction(() => document.fullscreenElement?.id === "shell");
+          await assertCanvasSize(page, [width, height], backing);
+          await page.getByRole("button", { name: "Exit fullscreen", exact: true }).click();
+          await page.waitForFunction(() => !document.fullscreenElement && document.activeElement?.id === "game");
+          await page.setViewportSize({ width: 960, height: 540 });
+          await assertCanvasSize(page, [960, 540], [1920, 1080]);
+        }
       }
     } finally {
       await page.close();

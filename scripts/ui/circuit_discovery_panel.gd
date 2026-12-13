@@ -209,6 +209,16 @@ func go_back() -> bool:
 	return false
 
 
+func _input(event: InputEvent) -> void:
+	if not event is InputEventKey or not event.is_action_pressed(&"ui_cancel"):
+		return
+	var focus := get_viewport().gui_get_focus_owner()
+	# A focused LineEdit consumes Escape before the shell's unhandled input.
+	if focus is LineEdit and is_ancestor_of(focus):
+		get_viewport().set_input_as_handled()
+		_request_back()
+
+
 func _request_back() -> void:
 	back_requested.emit()
 

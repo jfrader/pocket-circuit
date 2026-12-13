@@ -221,6 +221,18 @@ func _run_test() -> void:
 		quit(1)
 		return
 	shell.call("show_vehicle_select", "", true)
+	var continuation := shell.find_child("GridContinuation", true, false) as TextureRect
+	var cue := continuation.get_child(0) as Label
+	var font_characters := cue.get_theme_font("font").get_supported_chars()
+	if cue.text != "MORE BELOW":
+		push_error("APP_SHELL_FOCUS_TEST FAIL: the Quick Race garage scroll cue must read MORE BELOW")
+		quit(1)
+		return
+	for character: String in cue.text:
+		if character not in font_characters:
+			push_error("APP_SHELL_FOCUS_TEST FAIL: the Quick Race garage scroll cue uses an unsupported glyph")
+			quit(1)
+			return
 	(shell.find_child("GaragePrimaryAction", true, false) as Button).pressed.emit()
 	if String(shell.get("_screen")) != "quick_race":
 		push_error("APP_SHELL_FOCUS_TEST FAIL: garage NEXT: TRACK must return to Quick Race")

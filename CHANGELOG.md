@@ -16,6 +16,9 @@
 - The title keeps one PLAY button: resume the current Run, or start a fresh Run when none is active.
 - The Run's FITTED part summary slides into place after fitting; reduced motion shows it immediately without travel or fading.
 - Quick Strip regenerates older cached tracks whose spills lack tyre-coating data, instead of leaving their grip patches incomplete.
+- Escape returns from Circuit Discovery even when the share code field has focus.
+- The Garage's scroll cue reads MORE BELOW on every platform.
+- The browser's loading bar is easier to see, and the game canvas announces its controls to screen readers.
 
 ### Added
 - Play browser races on a phone in landscape with two-thumb steering, pedals, boost, recovery and pause.

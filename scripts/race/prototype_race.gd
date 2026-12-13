@@ -1838,8 +1838,9 @@ func _add_pause_button(parent: Control, text: String, callback: Callable, primar
 	button.add_theme_font_size_override("font_size", TOUCH_PAUSE_TEXT if touch else 18)
 	_apply_menu_button_art(button, primary)
 	button.focus_entered.connect(_play_sfx.bind(&"ui_move", 0.62))
-	button.pressed.connect(callback)
-	button.pressed.connect(_play_sfx.bind(&"ui_confirm", 0.78))
+	button.pressed.connect(func() -> void:
+		_play_sfx(&"ui_confirm", 0.78)
+		callback.call())
 	parent.add_child(button)
 	return button
 

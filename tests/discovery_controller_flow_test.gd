@@ -96,6 +96,13 @@ func _run_test() -> void:
 	var code_edit := shell.find_child("DiscoveryCode", true, false) as LineEdit
 	if not _expect(code_edit != null and root.get_viewport().gui_get_focus_owner() == code_edit, "Discovery should open with stable keyboard/controller focus on its code field"):
 		return
+	_press_escape()
+	await _wait_frames(2)
+	if not _expect(String(shell.get("_screen")) == "title", "the first Escape from the focused share code field should return to title"):
+		return
+	shell.call("show_discovery")
+	await _wait_frames(2)
+	code_edit = shell.find_child("DiscoveryCode", true, false) as LineEdit
 	code_edit.text = "PC1-BROKEN*"
 	code_edit.text_submitted.emit(code_edit.text)
 	await process_frame
@@ -143,8 +150,13 @@ func _run_test() -> void:
 	favorite_status = shell.find_child("DiscoveryFavoriteStatus", true, false) as Label
 	if not _expect(favorite.disabled and favorite_status.text.contains("read-only"), "read-only saves should disable favorite changes with an actionable inline explanation"):
 		return
-	panel.call("show_browser")
-	shell.call("go_back")
+	if not _expect(root.gui_get_focus_owner() == shell.find_child("DiscoveryShareCode", true, false), "read-only confirmation should focus its share code field"):
+		return
+	_press_escape()
+	await _wait_frames(2)
+	if not _expect(String(panel.get("_mode")) == "browser" and String(shell.get("_screen")) == "discovery", "Escape from the focused read-only share code should return to the Discovery browser"):
+		return
+	(shell.find_child("DiscoveryBack", true, false) as Button).pressed.emit()
 	await _wait_frames(2)
 	if not _expect(String(shell.get("_screen")) == "title", "Back from the Discovery browser should return to title"):
 		return
@@ -154,6 +166,13 @@ func _run_test() -> void:
 	app.free()
 	print("DISCOVERY_CONTROLLER_FLOW_TEST PASS")
 	quit(0)
+
+
+func _press_escape() -> void:
+	var escape := InputEventKey.new()
+	escape.keycode = KEY_ESCAPE
+	escape.pressed = true
+	root.push_input(escape)
 
 
 func _tap_action(action: StringName) -> void:

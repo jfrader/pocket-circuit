@@ -227,7 +227,7 @@ func _grid_cards(display_ids: Array[String], unlocked: Array) -> void:
 	fade.size = Vector2(COLLECTION.size.x - GRID_BLEED * 2, GRID_FADE_HEIGHT)
 	_canvas.add_child(fade)
 	var cue := Label.new()
-	cue.text = "MORE ↓"
+	cue.text = "MORE BELOW"
 	cue.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	cue.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cue.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
