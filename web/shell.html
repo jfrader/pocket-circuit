@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>$GODOT_PROJECT_NAME</title>
+  $GODOT_HEAD_INCLUDE
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #1a1f23;
+      --paper: #e3d8b6;
+      --cream: #f5f0e3;
+      --yellow: #f4c65a;
+      --focus: #a33f20;
+      --error: #8d322a;
+      --track: #8c6f55;
+      --grid: rgb(26 31 35 / 9%);
+      --line: 3px;
+      --shadow: 4px;
+      --space-1: .25rem;
+      --space-2: .5rem;
+      --space-3: .75rem;
+      --space-4: 1rem;
+      --space-5: 1.5rem;
+      --space-6: 2rem;
+      --caption: .875rem;
+      --target: 48px;
+      font: 1rem / 1.4 system-ui, sans-serif;
+      color: var(--ink);
+      background: var(--cream);
+    }
+
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body, h1, p { margin: 0; }
+
+    :focus-visible, #start:focus, canvas:focus {
+      outline: 3px solid var(--focus);
+      outline-offset: 3px;
+    }
+
+    .shell {
+      display: flex;
+      flex-direction: column;
+      min-block-size: 100dvh;
+      gap: var(--space-2);
+      padding: var(--space-3) var(--space-4);
+      background: var(--cream);
+    }
+
+    .shell:fullscreen {
+      overflow: auto;
+    }
+
+    .stage {
+      container-type: size;
+      flex: 1 0 17rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      isolation: isolate;
+      border: var(--line) solid var(--ink);
+      background: var(--paper);
+    }
+
+    .track {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      background-image:
+        linear-gradient(var(--grid) 1px, transparent 1px),
+        linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+      background-size: var(--space-5) var(--space-5);
+      background-position: center;
+      pointer-events: none;
+    }
+
+    .track svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      color: var(--track);
+    }
+
+    .launch {
+      position: relative;
+      width: min(26rem, calc(100% - var(--space-6)));
+      padding: var(--space-5);
+      border: var(--line) solid var(--ink);
+      border-radius: 10px;
+      box-shadow: var(--shadow) var(--shadow) var(--ink);
+      background: var(--cream);
+      text-align: center;
+    }
+
+    .tape {
+      display: inline-block;
+      padding: var(--space-2) var(--space-4);
+      background: var(--yellow);
+      box-shadow: var(--shadow) var(--shadow) var(--ink);
+      border: 2px solid var(--ink);
+      font-size: clamp(1.5rem, 4.8vw, 2.5rem);
+      font-weight: 850;
+      line-height: 1;
+      text-wrap: balance;
+      transform: rotate(-3deg);
+    }
+
+    .version {
+      margin-block-start: var(--space-4);
+      font-size: var(--caption);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .launch-action {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      min-block-size: 5rem;
+      margin-block-start: var(--space-2);
+    }
+
+    .loading {
+      width: 100%;
+    }
+
+    .reading {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: var(--space-1) var(--space-3);
+      margin-block-end: var(--space-2);
+      font-size: var(--caption);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    progress {
+      appearance: none;
+      display: block;
+      width: 100%;
+      height: 1rem;
+      overflow: hidden;
+      border: 2px solid var(--ink);
+      border-radius: 4px;
+      color: var(--yellow);
+      background: var(--paper);
+    }
+
+    progress::-webkit-progress-bar { background: var(--paper); }
+    progress::-webkit-progress-value { background: var(--yellow); }
+    progress::-moz-progress-bar { background: var(--yellow); }
+
+    @media (prefers-reduced-motion: no-preference) {
+      progress::-webkit-progress-value { transition: width 140ms ease-out; }
+    }
+
+    .error {
+      font-weight: 750;
+      color: var(--error);
+    }
+
+    .error:empty { position: absolute; }
+
+    canvas {
+      position: absolute;
+      width: min(100cqw, 100cqh * 16 / 9);
+      height: auto;
+      aspect-ratio: 16 / 9;
+      visibility: hidden;
+      background: var(--ink);
+    }
+
+    canvas.is-running { visibility: visible; }
+    canvas:focus {
+      outline-color: var(--yellow);
+      outline-offset: -4px;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-2) var(--space-4);
+    }
+
+    .toolbar a, .plate {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: var(--target);
+      color: inherit;
+      font-size: var(--caption);
+      font-weight: 700;
+    }
+
+    .toolbar a { text-underline-offset: .2em; }
+
+    .plate {
+      padding: var(--space-2) var(--space-4);
+      border: var(--line) solid var(--ink);
+      border-radius: 10px;
+      box-shadow: var(--shadow) var(--shadow) var(--ink);
+      background: var(--cream);
+      font-family: inherit;
+      cursor: pointer;
+    }
+
+    .plate:hover { background: var(--paper); }
+
+    #start {
+      min-width: 8rem;
+      background: var(--yellow);
+      font-size: 1rem;
+    }
+
+    .plate:active {
+      transform: translate(3px, 3px);
+      box-shadow: 1px 1px var(--ink);
+    }
+
+    .shell.is-running .stage { background: var(--ink); }
+    .shell.is-running .stage:focus-within { border-color: var(--focus); }
+  </style>
+</head>
+<body>
+  <main id="shell" class="shell">
+    <div class="stage">
+      <div id="track" class="track" aria-hidden="true">
+        <svg viewBox="0 0 1200 600" preserveAspectRatio="xMidYMid slice" fill="none">
+          <defs>
+            <path id="course" d="M-80 471H283C389 471 415 362 500 280S630 98 768 98H901C989 98 1048 138 1048 206S983 314 901 314H840C754 314 710 349 710 412S775 514 858 514H1280"/>
+          </defs>
+          <use href="#course" stroke="currentColor" stroke-width="62" opacity=".22"/>
+          <use href="#course" stroke="currentColor" stroke-width="2" stroke-dasharray="12 10"/>
+        </svg>
+      </div>
+      <section id="launch" class="launch" aria-labelledby="game-title">
+        <h1 id="game-title" class="tape">$GODOT_PROJECT_NAME</h1>
+        <p class="version">v1.0.0</p>
+        <div class="launch-action">
+          <div id="loading" class="loading">
+            <div class="reading">
+              <span id="loading-label">Loading</span>
+              <span id="percentage" aria-hidden="true">—</span>
+            </div>
+            <progress id="progress" max="100" aria-labelledby="loading-label"></progress>
+          </div>
+          <button id="start" class="plate" type="button" hidden>Start</button>
+          <p id="error" class="error" role="alert"></p>
+          <noscript>
+            <style>#loading { display: none; }</style>
+            <p class="error">JavaScript is disabled</p>
+          </noscript>
+        </div>
+      </section>
+      <canvas id="game" tabindex="0" width="1280" height="720" inert aria-labelledby="game-title"></canvas>
+    </div>
+    <div class="toolbar">
+      <a href="https://gurisitos.games/">gurisitos.games</a>
+      <p id="fullscreen-error" class="error" role="status"></p>
+      <button id="fullscreen" class="plate" type="button" hidden>Fullscreen</button>
+    </div>
+  </main>
+
+  <script src="$GODOT_URL"></script>
+  <script>
+    const config = $GODOT_CONFIG;
+    const shell = document.getElementById("shell");
+    const launch = document.getElementById("launch");
+    const track = document.getElementById("track");
+    const canvas = document.getElementById("game");
+    const start = document.getElementById("start");
+    const loading = document.getElementById("loading");
+    const loadingLabel = document.getElementById("loading-label");
+    const progress = document.getElementById("progress");
+    const percentage = document.getElementById("percentage");
+    const error = document.getElementById("error");
+    const fullscreen = document.getElementById("fullscreen");
+    const fullscreenError = document.getElementById("fullscreen-error");
+    const formatPercent = new Intl.NumberFormat(document.documentElement.lang, { style: "percent" });
+
+    function downloadProgress(current, total) {
+      if (total <= 0) {
+        progress.removeAttribute("value");
+        percentage.textContent = "—";
+        return;
+      }
+
+      const percent = Math.min(100, Math.floor(100 * current / total));
+      progress.value = percent;
+      percentage.textContent = formatPercent.format(percent / 100);
+    }
+
+    function showError(message) {
+      loading.hidden = true;
+      start.hidden = true;
+      error.textContent = message;
+    }
+
+    function startupFailed(reason) {
+      console.error(reason);
+      showError("Game failed to load");
+    }
+
+    // Some Godot initialization failures reject an internal promise instead of init().
+    function onStartupRejection(event) {
+      startupFailed(event.reason);
+    }
+
+    async function prepare() {
+      if (typeof Engine === "undefined") {
+        showError("Game failed to load");
+        return;
+      }
+      if (!Engine.isWebGLAvailable(2)) {
+        showError("WebGL 2 unavailable");
+        return;
+      }
+
+      const pack = config.mainPack || `${config.executable}.pck`;
+      const engine = new Engine({
+        ...config,
+        canvas,
+        canvasResizePolicy: 0,
+        focusCanvas: false,
+        onProgress: downloadProgress,
+      });
+
+      window.addEventListener("unhandledrejection", onStartupRejection);
+      try {
+        await Promise.all([
+          Engine.load(config.executable, config.fileSizes?.[`${config.executable}.wasm`]),
+          engine.init(),
+          engine.preloadFile(pack, pack),
+        ]);
+        if (error.textContent) return;
+
+        loading.hidden = true;
+        start.hidden = false;
+        if (document.activeElement === document.body) start.focus({ preventScroll: true });
+      } catch (reason) {
+        startupFailed(reason);
+        return;
+      } finally {
+        window.removeEventListener("unhandledrejection", onStartupRejection);
+      }
+
+      start.addEventListener("click", async () => {
+        // Start the initialized runtime from the trusted button activation for Web Audio.
+        try {
+          const started = engine.start({ args: ["--main-pack", pack, ...(config.args || [])] });
+          start.hidden = true;
+          loadingLabel.textContent = "Starting";
+          progress.removeAttribute("value");
+          percentage.textContent = "";
+          loading.hidden = false;
+          await started;
+
+          launch.hidden = true;
+          track.hidden = true;
+          shell.classList.add("is-running");
+          canvas.classList.add("is-running");
+          canvas.inert = false;
+          canvas.focus({ preventScroll: true });
+        } catch (reason) {
+          startupFailed(reason);
+        }
+      }, { once: true });
+    }
+
+    if (document.fullscreenEnabled) {
+      fullscreen.hidden = false;
+      fullscreen.addEventListener("click", async () => {
+        fullscreenError.textContent = "";
+        try {
+          if (document.fullscreenElement === shell) {
+            await document.exitFullscreen();
+          } else {
+            await shell.requestFullscreen();
+          }
+        } catch (reason) {
+          console.error(reason);
+          fullscreenError.textContent = "Fullscreen unavailable";
+        }
+      });
+      document.addEventListener("fullscreenchange", () => {
+        fullscreen.textContent = document.fullscreenElement === shell ? "Exit fullscreen" : "Fullscreen";
+      });
+    }
+
+    prepare().catch(startupFailed);
+  </script>
+</body>
+</html>
