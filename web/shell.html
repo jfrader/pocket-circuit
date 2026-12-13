@@ -253,6 +253,7 @@
             </div>
             <progress id="progress" max="100" aria-labelledby="loading-label"></progress>
           </div>
+          <p id="controls-notice" role="status"></p>
           <button id="start" class="plate" type="button" hidden>Start</button>
           <p id="error" class="error" role="alert"></p>
           <button id="reload" class="plate" type="button" hidden>Reload</button>
@@ -278,6 +279,7 @@
     const launch = document.getElementById("launch");
     const track = document.getElementById("track");
     const canvas = document.getElementById("game");
+    const controlsNotice = document.getElementById("controls-notice");
     const start = document.getElementById("start");
     const loading = document.getElementById("loading");
     const loadingLabel = document.getElementById("loading-label");
@@ -373,6 +375,52 @@
       startupFailed(event.reason);
     }
 
+    function showReady() {
+      loading.hidden = true;
+      start.hidden = false;
+      if (document.activeElement === document.body) start.focus({ preventScroll: true });
+    }
+
+    function waitForDrivingControls() {
+      const primaryCoarse = matchMedia("(pointer: coarse)");
+      const anyFine = matchMedia("(any-pointer: fine)");
+      const likelyTouchOnly = () => navigator.maxTouchPoints > 0 && primaryCoarse.matches && !anyFine.matches;
+
+      if (!likelyTouchOnly()) {
+        showReady();
+        return;
+      }
+
+      try {
+        if (navigator.getGamepads?.().some(gamepad => gamepad?.connected)) {
+          showReady();
+          return;
+        }
+      } catch (reason) {
+        if (reason.name !== "SecurityError") throw reason;
+      }
+
+      loading.hidden = true;
+      controlsNotice.textContent = "Keyboard or gamepad required.";
+      const listeners = new AbortController();
+      const options = { signal: listeners.signal };
+      const unlock = () => {
+        listeners.abort();
+        controlsNotice.textContent = "";
+        showReady();
+      };
+      const onPointerChange = () => {
+        if (!likelyTouchOnly()) unlock();
+      };
+
+      window.addEventListener("keydown", event => {
+        if (event.isTrusted && !event.isComposing && event.key !== "Unidentified") unlock();
+      }, options);
+      window.addEventListener("gamepadconnected", unlock, options);
+      primaryCoarse.addEventListener("change", onPointerChange, options);
+      anyFine.addEventListener("change", onPointerChange, options);
+    }
+
     async function prepare() {
       if (typeof Engine === "undefined") {
         showError("Game failed to load");
@@ -401,9 +449,7 @@
         ]);
         if (error.textContent) return;
 
-        loading.hidden = true;
-        start.hidden = false;
-        if (document.activeElement === document.body) start.focus({ preventScroll: true });
+        waitForDrivingControls();
       } catch (reason) {
         startupFailed(reason);
         return;
