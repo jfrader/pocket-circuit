@@ -166,6 +166,8 @@
 
     .error:empty { position: absolute; }
 
+    #reload { margin-block-start: var(--space-3); }
+
     canvas {
       position: absolute;
       width: min(100cqw, 100cqh * 16 / 9);
@@ -251,8 +253,10 @@
             </div>
             <progress id="progress" max="100" aria-labelledby="loading-label"></progress>
           </div>
+          <p id="controls-notice" role="status"></p>
           <button id="start" class="plate" type="button" hidden>Start</button>
           <p id="error" class="error" role="alert"></p>
+          <button id="reload" class="plate" type="button" hidden>Reload</button>
           <noscript>
             <style>#loading { display: none; }</style>
             <p class="error">JavaScript is disabled</p>
@@ -275,15 +279,19 @@
     const launch = document.getElementById("launch");
     const track = document.getElementById("track");
     const canvas = document.getElementById("game");
+    const controlsNotice = document.getElementById("controls-notice");
     const start = document.getElementById("start");
     const loading = document.getElementById("loading");
     const loadingLabel = document.getElementById("loading-label");
     const progress = document.getElementById("progress");
     const percentage = document.getElementById("percentage");
     const error = document.getElementById("error");
+    const reload = document.getElementById("reload");
     const fullscreen = document.getElementById("fullscreen");
     const fullscreenError = document.getElementById("fullscreen-error");
     const formatPercent = new Intl.NumberFormat(document.documentElement.lang, { style: "percent" });
+    const SAVE_TIMEOUT_MS = 5000;
+    const LOCK_UNAVAILABLE_MESSAGE = "This browser cannot lock saves. Open the HTTPS page in Chrome, Edge, Firefox or Safari.";
 
     function downloadProgress(current, total) {
       if (total <= 0) {
@@ -303,6 +311,81 @@
       error.textContent = message;
     }
 
+    function blockGame(message) {
+      canvas.inert = true;
+      canvas.classList.remove("is-running");
+      shell.classList.remove("is-running");
+      launch.hidden = false;
+      track.hidden = false;
+      showError(message);
+      reload.hidden = false;
+      reload.focus();
+    }
+
+    reload.addEventListener("click", () => location.reload());
+
+    async function openSaveStorage() {
+      const storeName = "saves";
+      const key = "profile";
+      const database = await new Promise((resolve, reject) => {
+        const request = indexedDB.open("pocket-circuit", 1);
+        request.onupgradeneeded = () => request.result.createObjectStore(storeName);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+        request.onblocked = () => reject(new Error("Save database is blocked"));
+      });
+      const snapshot = await new Promise((resolve, reject) => {
+        const transaction = database.transaction(storeName);
+        const request = transaction.objectStore(storeName).get(key);
+        transaction.oncomplete = () => resolve(request.result ?? "");
+        transaction.onabort = () => reject(transaction.error);
+      });
+
+      window.pocketCircuitStorage = {
+        snapshot,
+        fail(message) {
+          blockGame(message);
+        },
+        commit(snapshot, acknowledge) {
+          let timeout;
+          let settled = false;
+          function finish(message) {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timeout);
+            if (message) blockGame(message);
+            acknowledge(message);
+          }
+          function fail(reason) {
+            if (settled) return;
+            console.error(reason);
+            finish(reason?.name === "QuotaExceededError"
+              ? "Save failed: browser storage is full. Free up space and reload."
+              : "Save failed: browser storage is unavailable. Allow site storage and reload.");
+          }
+          try {
+            const transaction = database.transaction(storeName, "readwrite", { durability: "strict" });
+            transaction.objectStore(storeName).put(snapshot, key);
+            transaction.oncomplete = () => finish("");
+            transaction.onabort = () => fail(transaction.error);
+            timeout = setTimeout(() => {
+              try {
+                transaction.abort();
+              } catch (reason) {
+                // A transaction that finished without delivering its event can no longer be rolled back.
+                console.error(reason);
+                finish("Save could not be confirmed. Reload the game.");
+                return;
+              }
+              finish("Save timed out. Reload the game.");
+            }, SAVE_TIMEOUT_MS);
+          } catch (reason) {
+            fail(reason);
+          }
+        },
+      };
+    }
+
     function startupFailed(reason) {
       console.error(reason);
       showError("Game failed to load");
@@ -311,6 +394,52 @@
     // Some Godot initialization failures reject an internal promise instead of init().
     function onStartupRejection(event) {
       startupFailed(event.reason);
+    }
+
+    function showReady() {
+      loading.hidden = true;
+      start.hidden = false;
+      if (document.activeElement === document.body) start.focus({ preventScroll: true });
+    }
+
+    function waitForDrivingControls() {
+      const primaryCoarse = matchMedia("(pointer: coarse)");
+      const anyFine = matchMedia("(any-pointer: fine)");
+      const likelyTouchOnly = () => navigator.maxTouchPoints > 0 && primaryCoarse.matches && !anyFine.matches;
+
+      if (!likelyTouchOnly()) {
+        showReady();
+        return;
+      }
+
+      try {
+        if (navigator.getGamepads?.().some(gamepad => gamepad?.connected)) {
+          showReady();
+          return;
+        }
+      } catch (reason) {
+        if (reason.name !== "SecurityError") throw reason;
+      }
+
+      loading.hidden = true;
+      controlsNotice.textContent = "Keyboard or gamepad required.";
+      const listeners = new AbortController();
+      const options = { signal: listeners.signal };
+      const unlock = () => {
+        listeners.abort();
+        controlsNotice.textContent = "";
+        showReady();
+      };
+      const onPointerChange = () => {
+        if (!likelyTouchOnly()) unlock();
+      };
+
+      window.addEventListener("keydown", event => {
+        if (event.isTrusted && !event.isComposing && event.key !== "Unidentified") unlock();
+      }, options);
+      window.addEventListener("gamepadconnected", unlock, options);
+      primaryCoarse.addEventListener("change", onPointerChange, options);
+      anyFine.addEventListener("change", onPointerChange, options);
     }
 
     async function prepare() {
@@ -345,9 +474,7 @@
         ]);
         if (error.textContent) return;
 
-        loading.hidden = true;
-        start.hidden = false;
-        if (document.activeElement === document.body) start.focus({ preventScroll: true });
+        waitForDrivingControls();
       } catch (reason) {
         startupFailed(reason);
         return;
@@ -365,6 +492,7 @@
           percentage.textContent = "";
           loading.hidden = false;
           await started;
+          if (error.textContent) return;
 
           launch.hidden = true;
           track.hidden = true;
@@ -398,7 +526,35 @@
       });
     }
 
-    prepare().catch(startupFailed);
+    async function prepareSingleWriter() {
+      try {
+        if (!navigator.locks?.request) {
+          blockGame(LOCK_UNAVAILABLE_MESSAGE);
+          return;
+        }
+        await navigator.locks.request("pocket-circuit-save", { ifAvailable: true }, async (lock) => {
+          if (!lock) {
+            blockGame("Pocket Circuit is already open. Close the other tab and reload.");
+            return;
+          }
+          try {
+            await openSaveStorage();
+          } catch (reason) {
+            console.error(reason);
+            blockGame("Save storage is unavailable. Allow site storage and reload.");
+            return;
+          }
+          await prepare();
+          // Hold the lock until this document is destroyed, even during loading.
+          await new Promise(() => {});
+        });
+      } catch (reason) {
+        console.error(reason);
+        blockGame(LOCK_UNAVAILABLE_MESSAGE);
+      }
+    }
+
+    prepareSingleWriter();
   </script>
 </body>
 </html>

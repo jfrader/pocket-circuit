@@ -220,6 +220,7 @@ var _pause_settings_status: Label
 var _session: Dictionary = {}
 var _save_error := ""
 var _result_save_failed := false
+var _result_commit_pending := false
 var _night_consequences := "NIGHT UNCHANGED"
 var _results_finalized: bool = false
 var _player_took_lead := false
@@ -635,7 +636,7 @@ func fire_nitro() -> bool:
 		return false
 	var app := get_node_or_null("/root/App")
 	if app and app.has_method("persist_current_run"):
-		app.call("persist_current_run")
+		await app.call("persist_current_run")
 		if not String(app.get("run_save_error")).is_empty():
 			_run.add_nitro()
 			return false
@@ -999,7 +1000,7 @@ func _abort_failed_race() -> void:
 	set_physics_process(false)
 	var app := get_node_or_null("/root/App")
 	if app and app.has_method("abandon_race"):
-		app.call("abandon_race")
+		await app.call("abandon_race")
 
 
 func _grid_transforms(reverse: bool) -> Array[Transform2D]:
@@ -1049,9 +1050,9 @@ func _grid_transforms(reverse: bool) -> Array[Transform2D]:
 func _run_countdown() -> void:
 	var app := get_node_or_null("/root/App")
 	if app and app.has_method("race_started"):
-		if not bool(app.call("race_started")):
+		if not bool(await app.call("race_started")):
 			_countdown_active = false
-			app.call("abandon_race")
+			await app.call("abandon_race")
 			return
 	var director := _audio_director()
 	if director != null and director.has_method("stop_live_rotation"):
@@ -1245,6 +1246,10 @@ func _update_results(results: Array) -> void:
 ## What the results card shows for `results`: the player's place, the field,
 ## the night's consequences or mastery record, and whether it is saved.
 func _results_view(results: Array) -> Dictionary:
+	if OS.has_feature("web") and _result_commit_pending:
+		return {
+			"title": "Saving result",
+		}
 	if String(_session.get("mode", "")) == "run" and not _save_error.is_empty():
 		return {
 			"headline": "",
@@ -1275,6 +1280,8 @@ func _results_view(results: Array) -> Dictionary:
 	var notes: Array[String] = []
 	var mode := String(_session.get("mode", "quick"))
 	var final_prompt := "" if mode in ["quick", "discovery"] else "RESULT SAVED"
+	if OS.has_feature("web") and not _results_finalized:
+		final_prompt = ""
 	var app := get_node_or_null("/root/App")
 	var live_session: Dictionary = app.call("get_current_race_session") if app and app.has_method("get_current_race_session") else {}
 	var summary: Dictionary = live_session.get("result_summary", {})
@@ -1377,14 +1384,17 @@ func request_abandon() -> void:
 	return_requested.emit()
 	var app := get_node_or_null("/root/App")
 	if app and not _session.is_empty() and app.has_method("abandon_race"):
-		app.call("abandon_race")
+		await app.call("abandon_race")
 	else:
 		get_tree().change_scene_to_file("res://scenes/boot/boot.tscn")
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if InputMap.has_action(NITRO_ACTION) and event.is_action_pressed(NITRO_ACTION) and not event.is_echo():
-		if fire_nitro():
+		if OS.has_feature("web"):
+			get_viewport().set_input_as_handled()
+			await fire_nitro()
+		elif await fire_nitro():
 			get_viewport().set_input_as_handled()
 		return
 	if _wear_out_active:
@@ -1721,7 +1731,7 @@ func _show_pause_settings() -> void:
 
 func _update_pause_setting(setting_key: String, value: Variant) -> void:
 	var app := get_node_or_null("/root/App")
-	var applied := app and app.has_method("update_setting") and bool(app.call("update_setting", setting_key, value))
+	var applied := app and app.has_method("update_setting") and bool(await app.call("update_setting", setting_key, value))
 	if not is_instance_valid(_pause_settings_status):
 		return
 	if not applied:
@@ -1768,7 +1778,13 @@ func _on_mastery_pressed() -> void:
 
 
 func _attempt_result_commit(results: Array) -> void:
-	var committed := _report_result_to_app(results)
+	if _result_commit_pending:
+		return
+	_result_commit_pending = true
+	if OS.has_feature("web"):
+		_update_results(results)
+	var committed := await _report_result_to_app(results)
+	_result_commit_pending = false
 	var mastery_mode := String(_session.get("mode", "")) == "mastery"
 	var app := get_node_or_null("/root/App")
 	_retry_button.visible = not committed or app == null or not app.has_method("can_retry_race") or bool(app.call("can_retry_race"))
@@ -1887,7 +1903,7 @@ func _report_result_to_app(results: Array) -> bool:
 			var before := _night_result_snapshot(run) if run != null else {}
 			var live: Dictionary = app.call("get_current_race_session")
 			var already_applied := bool(live.get("run_result_applied", false))
-			var committed := bool(app.call("report_race_result", int(result["position"]), finish_time, results, bool(result.get("dnf", false)), performance))
+			var committed := bool(await app.call("report_race_result", int(result["position"]), finish_time, results, bool(result.get("dnf", false)), performance))
 			live = app.call("get_current_race_session")
 			_result_save_failed = bool(live.get("result_save_failed", false))
 			if run != null and not already_applied and bool(live.get("run_result_applied", false)):

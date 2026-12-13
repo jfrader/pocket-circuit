@@ -121,7 +121,7 @@ func buy(part_id: String, button: Button) -> void:
 	if confirmation_pending:
 		return
 	play_confirm.call()
-	action_store.call("run_buy_part", part_id)
+	await action_store.call("run_buy_part", part_id)
 	finish_confirmation(button, "VanBuy_*", Callable(self, "confirm").bind(button))
 
 

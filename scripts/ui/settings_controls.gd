@@ -51,7 +51,16 @@ static func add_audio(parent: Control, settings: Dictionary, update: Callable, l
 		slider.max_value = VOLUME_MAX
 		slider.step = VOLUME_STEP
 		slider.value = float(value(settings, definition)) * VOLUME_SCALE
-		slider.value_changed.connect(func(new_value: float) -> void: update.call(id, new_value / VOLUME_SCALE))
+		if OS.has_feature("web"):
+			# A drag is one save. Keyboard adjustments still save individually.
+			slider.drag_started.connect(func() -> void: slider.set_meta(&"dragging", true))
+			slider.drag_ended.connect(func(changed: bool) -> void:
+				slider.remove_meta(&"dragging")
+				if changed:
+					await update.call(id, slider.value / VOLUME_SCALE))
+		slider.value_changed.connect(func(new_value: float) -> void:
+			if not slider.has_meta(&"dragging"):
+				await update.call(id, new_value / VOLUME_SCALE))
 		row.add_child(slider)
 		parent.add_child(row)
 		controls.append(slider)
@@ -66,6 +75,6 @@ static func add_toggle(parent: Control, settings: Dictionary, definition: Dictio
 	toggle.text = String(definition["label"])
 	toggle.custom_minimum_size.y = minimum_height
 	toggle.button_pressed = bool(value(settings, definition))
-	toggle.toggled.connect(func(enabled: bool) -> void: update.call(id, enabled))
+	toggle.toggled.connect(func(enabled: bool) -> void: await update.call(id, enabled))
 	parent.add_child(toggle)
 	return toggle

@@ -764,7 +764,7 @@ func _go_to_run_stop(stop_id: String, play_confirm: bool) -> void:
 	if generation != _entrance_generation or not is_instance_valid(_run_board):
 		return
 	_run_going = false
-	_on_run_node_pressed(stop_id)
+	await _on_run_node_pressed(stop_id)
 	if generation == _entrance_generation and is_instance_valid(_run_board):
 		_run_board.reset_token()
 
@@ -775,7 +775,7 @@ func _show_driving_intro(stop_id: String, play_confirm: bool) -> void:
 	var screen := RUN_BOARD_INTRO.build_driving_screen(_reduced_motion_enabled())
 	_driving_intro = screen
 	screen.ready_to_race.connect(func() -> void:
-		_app.call("dismiss_run_intro")
+		await _app.call("dismiss_run_intro")
 		_close_driving_intro()
 		_screen = "run_board"
 		_go_to_run_stop(stop_id, play_confirm))
@@ -1006,13 +1006,13 @@ func _register_offer_control(scene: Control, primary: bool) -> void:
 
 func _on_offer_pressed(action: String) -> void:
 	_play_ui_confirm()
-	if bool(_app.call(action)):
+	if bool(await _app.call(action)):
 		show_run_board()
 
 
 func _on_legacy_offer_pressed(take: bool) -> void:
 	_play_ui_confirm()
-	_app.call("run_take_offer" if take else "run_decline_offer")
+	await _app.call("run_take_offer" if take else "run_decline_offer")
 	show_run_board()
 
 
@@ -1269,25 +1269,25 @@ func _add_run_acknowledgement(node_name: String, text: String) -> Label:
 
 func _on_bench_bank_pressed() -> void:
 	_play_ui_confirm()
-	if bool(_app.call("run_bench_bank_haul")):
+	if bool(await _app.call("run_bench_bank_haul")):
 		show_run_board()
 
 
 func _on_bench_swap_pressed(vehicle_id: String) -> void:
 	_play_ui_confirm()
-	if bool(_app.call("run_bench_swap", vehicle_id)):
+	if bool(await _app.call("run_bench_swap", vehicle_id)):
 		show_run_board()
 
 
 func _on_van_ransom_pressed(vehicle_id: String) -> void:
 	_play_ui_confirm()
-	if bool(_app.call("run_ransom_car", vehicle_id)):
+	if bool(await _app.call("run_ransom_car", vehicle_id)):
 		show_run_board()
 
 
 func _on_van_consumable_pressed(item: String) -> void:
 	_play_ui_confirm()
-	if bool(_app.call("run_buy_" + item)):
+	if bool(await _app.call("run_buy_" + item)):
 		show_run_board()
 
 
@@ -1297,7 +1297,7 @@ func _on_lockup_open_pressed() -> void:
 		return
 	button.disabled = true
 	_play_ui_confirm()
-	var opened := bool(_app.call("run_open_lockup"))
+	var opened := bool(await _app.call("run_open_lockup"))
 	_finish_lockup_confirmation(opened)
 
 
@@ -1318,7 +1318,7 @@ func _finish_lockup_confirmation(opened: bool) -> void:
 
 func _on_errand_choice_pressed(choice: int) -> void:
 	_play_ui_confirm()
-	var resolved := bool(_app.call("run_resolve_errand", choice))
+	var resolved := bool(await _app.call("run_resolve_errand", choice))
 	_finish_errand_confirmation(choice, resolved)
 
 
@@ -1579,7 +1579,7 @@ func _shuffle_driver() -> void:
 
 
 func _keep_driver() -> void:
-	if not bool(_app.call("save_player_avatar", _preview_avatar_seed)):
+	if not bool(await _app.call("save_player_avatar", _preview_avatar_seed)):
 		_show_driver_save_error()
 		return
 	show_driver(_driver_return)
@@ -1740,7 +1740,7 @@ func go_back() -> void:
 		"run_bench", "run_parts_van", "run_lockup", "run_errand":
 			show_run_board()
 		"ending":
-			_app.call("finish_ending", "map")
+			await _app.call("finish_ending", "map")
 
 
 func _build_base() -> void:
@@ -1931,12 +1931,12 @@ func _on_art_action(action: StringName) -> void:
 	_play_ui_confirm()
 	match action:
 		&"championship":
-			_app.call("continue_championship" if _app.call("has_championship_progress") else "request_new_championship")
+			await _app.call("continue_championship" if _app.call("has_championship_progress") else "request_new_championship")
 		&"new_run":
 			if _app.call("current_run_session") != null:
 				show_run_board()
 			else:
-				_on_new_run_pressed()
+				await _on_new_run_pressed()
 		&"quick_race":
 			_app.call("open_quick_race")
 		&"quick_strip":
@@ -2033,7 +2033,7 @@ func _add_difficulty_picker() -> OptionButton:
 		difficulty.add_item(label)
 	var settings: Dictionary = _app.call("get_save_data")
 	difficulty.select(maxi(0, difficulty_ids.find(String(settings.get("difficulty", "club_circuit")))))
-	difficulty.item_selected.connect(func(index: int) -> void: _app.call("update_setting", "difficulty", difficulty_ids[index]))
+	difficulty.item_selected.connect(func(index: int) -> void: await _app.call("update_setting", "difficulty", difficulty_ids[index]))
 	_wire_button_audio(difficulty)
 	_content.add_child(difficulty)
 	return difficulty
@@ -2422,7 +2422,7 @@ func _start_quick_race() -> void:
 	var qids: Array[String] = _app.call("quick_race_roster")
 	if not vehicle_id in qids:
 		vehicle_id = qids[0] if not qids.is_empty() else "rustbug"
-	_app.call("start_circuit_race", _quick_race_theme, _quick_race_room, _quick_race_seed, vehicle_id, _quick_race_reverse, _quick_race_length_tier)
+	await _app.call("start_circuit_race", _quick_race_theme, _quick_race_room, _quick_race_seed, vehicle_id, _quick_race_reverse, _quick_race_length_tier)
 
 
 func _start_quick_strip() -> void:
@@ -2431,11 +2431,11 @@ func _start_quick_strip() -> void:
 	var qids: Array[String] = _app.call("quick_race_roster")
 	if not vehicle_id in qids:
 		vehicle_id = qids[0] if not qids.is_empty() else "rustbug"
-	_app.call("start_strip_race", _quick_race_theme, _quick_race_room, _quick_race_seed, vehicle_id, _quick_race_reverse, _quick_race_length_tier)
+	await _app.call("start_strip_race", _quick_race_theme, _quick_race_room, _quick_race_seed, vehicle_id, _quick_race_reverse, _quick_race_length_tier)
 
 
 func _start_with_vehicle(vehicle_id: String) -> void:
-	_app.call("start_race", _event_id, vehicle_id, _quick_race)
+	await _app.call("start_race", _event_id, vehicle_id, _quick_race)
 
 
 func _start_current_selected_vehicle() -> void:
@@ -2445,7 +2445,7 @@ func _start_current_selected_vehicle() -> void:
 
 func _start_mastery_selected_vehicle() -> void:
 	if not _event_id.is_empty() and not _current_vehicle_select_id.is_empty():
-		_app.call("start_mastery_run", _event_id, _current_vehicle_select_id)
+		await _app.call("start_mastery_run", _event_id, _current_vehicle_select_id)
 
 
 func _format_time(total_seconds: float) -> String:
@@ -2463,12 +2463,12 @@ func _on_run_node_pressed(node_id: String) -> void:
 		node_type = String(node.get("type", ""))
 	if node_type == "race" or node_type == "act_rival":
 		# Race nodes hand over to the real race flow; the result resolves the run.
-		_app.call("start_run_race", node_id)
+		await _app.call("start_run_race", node_id)
 		return
 	if node_type == "rival":
-		_app.call("start_run_rival", node_id)
+		await _app.call("start_run_rival", node_id)
 		return
-	if not bool(_app.call("enter_run_node", node_id)):
+	if not bool(await _app.call("enter_run_node", node_id)):
 		return
 	match node_type:
 		"bench":
@@ -2485,7 +2485,7 @@ func _on_run_node_pressed(node_id: String) -> void:
 
 
 func _on_new_run_pressed() -> void:
-	var session: RunSession = _app.call("start_new_run")
+	var session: RunSession = await _app.call("start_new_run")
 	var progress: Dictionary = _app.call("get_save_data")
 	_run_intro_pending = session != null and not bool(progress.get("run_intro_seen", true))
 	show_run_board()
@@ -2493,7 +2493,7 @@ func _on_new_run_pressed() -> void:
 
 func _on_save_run_again() -> void:
 	_play_ui_confirm()
-	_app.call("persist_current_run")
+	await _app.call("persist_current_run")
 	show_run_board()
 
 
@@ -2562,5 +2562,5 @@ func _confirm_night_end(origin: Control, end_night: Callable) -> void:
 
 
 func _confirm_abandon_run() -> void:
-	_app.call("abandon_run")
+	await _app.call("abandon_run")
 	show_title()

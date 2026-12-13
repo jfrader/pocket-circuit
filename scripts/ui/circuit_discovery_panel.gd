@@ -293,7 +293,7 @@ func _show_library(title: String, entries: Array, page: int) -> void:
 
 func _toggle_favorite() -> void:
 	var adding := not _is_favorite
-	if bool(_app.call("set_circuit_favorite", _identity, adding)):
+	if bool(await _app.call("set_circuit_favorite", _identity, adding)):
 		_is_favorite = adding
 		_favorite_button.text = "REMOVE FAVORITE" if adding else "ADD FAVORITE"
 		_favorite_status.text = ""
@@ -310,7 +310,7 @@ func _set_favorite_error(message: String) -> void:
 func _launch() -> void:
 	if _preview.is_empty():
 		return
-	_app.call("start_discovery_race", _identity, _vehicle_id(), String(_preview["loaded_fingerprint"]))
+	await _app.call("start_discovery_race", _identity, _vehicle_id(), String(_preview["loaded_fingerprint"]))
 
 
 ## The car a discovered circuit is raced in: the player's selected car.
