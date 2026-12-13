@@ -318,6 +318,10 @@
         showError("Game failed to load");
         return;
       }
+      if ($GODOT_THREADS_ENABLED && (!window.crossOriginIsolated || typeof SharedArrayBuffer === "undefined")) {
+        showError("This build needs cross-origin isolation. Use the fallback build or enable COOP and COEP on this host.");
+        return;
+      }
       if (!Engine.isWebGLAvailable(2)) {
         showError("WebGL 2 unavailable");
         return;

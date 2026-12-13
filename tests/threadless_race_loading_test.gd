@@ -77,6 +77,9 @@ func _run_test() -> void:
 	if not _expect(_visible_button("Resume") != null and _visible_button("Quit") == null, "the race pause menu does not expose the title-only Quit action"):
 		return
 	current_scene.call("_set_paused", false)
+	THREAD_SUPPORT.test_override = true
+	if not _expect(not AUDIO_DIRECTOR.uses_engine_generator(), "threaded web still uses the WAV engine with sample playback"):
+		return
 	THREAD_SUPPORT.test_override = null
 	THREAD_SUPPORT.test_web_override = null
 	if not _expect(THREAD_SUPPORT.available(), "the native test runner must support threads"):
