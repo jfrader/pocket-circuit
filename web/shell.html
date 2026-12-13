@@ -183,6 +183,9 @@
 
     canvas {
       position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
       visibility: hidden;
       background: var(--ink);
     }
@@ -242,7 +245,7 @@
       scrollbar-width: none;
     }
 
-    /* Adaptive canvas fills the browser viewport. Godot draws the letterbox. */
+    /* The shell sizes the canvas. Godot draws the letterbox. */
     .shell.is-running .stage {
       flex: none;
       height: 100dvh;
@@ -251,6 +254,24 @@
     }
 
     .shell.is-running .toolbar { padding: 0 var(--space-4) var(--space-3); }
+
+    .shell.is-running #save-status {
+      position: fixed;
+      inset-block-start: var(--space-2);
+      inset-inline: var(--space-2);
+      width: fit-content;
+      max-width: calc(100% - 2 * var(--space-2));
+      margin-inline: auto;
+      padding: var(--space-1) var(--space-3);
+      border: 2px solid var(--ink);
+      border-radius: 4px;
+      background: var(--cream);
+      font-size: var(--caption);
+      font-weight: 700;
+      text-align: center;
+      pointer-events: none;
+      z-index: 1;
+    }
 
     .fullscreen-icon { display: none; }
 
@@ -343,6 +364,7 @@
       style: "unit", unit: "megabyte", maximumFractionDigits: 2,
     });
     const BYTES_PER_MB = 1_000_000;
+    const MAX_CANVAS_PIXELS = 2560 * 1440;
     const DOWNLOAD_STALL_MS = 15_000;
     const SAVE_TIMEOUT_MS = 20_000;
     const SETTINGS_JOURNAL_KEY = "pocket-circuit-pending-settings";
@@ -350,6 +372,25 @@
     let downloading = false;
     let lastDownloadedBytes = 0;
     let downloadTimeout;
+
+    function resizeCanvas() {
+      const { width, height } = canvas.getBoundingClientRect();
+      if (width <= 0 || height <= 0) return;
+      const scale = Math.min(window.devicePixelRatio, Math.sqrt(MAX_CANVAS_PIXELS / (width * height)));
+      const backingWidth = Math.max(1, Math.round(width * scale));
+      const backingHeight = Math.max(1, Math.round(height * scale));
+      if (canvas.width !== backingWidth) canvas.width = backingWidth;
+      if (canvas.height !== backingHeight) canvas.height = backingHeight;
+    }
+
+    function watchPixelRatio() {
+      resizeCanvas();
+      matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`)
+        .addEventListener("change", watchPixelRatio, { once: true });
+    }
+
+    new ResizeObserver(resizeCanvas).observe(canvas);
+    watchPixelRatio();
 
     function clearDownloadStall() {
       clearTimeout(downloadTimeout);
@@ -367,11 +408,7 @@
 
     function downloadProgress(current, total) {
       if (!downloading) return;
-      if (total > 0 && current >= total) {
-        clearDownloadStall();
-      } else if (current > lastDownloadedBytes) {
-        watchDownload();
-      }
+      if (current > lastDownloadedBytes) watchDownload();
       lastDownloadedBytes = current;
 
       if (total <= 0) {
@@ -383,6 +420,15 @@
       const fraction = Math.min(1, current / total);
       progress.value = fraction * 100;
       downloadReading.textContent = formatPercent.format(fraction);
+    }
+
+    function finishDownload() {
+      if (!downloading) return;
+      downloading = false;
+      clearDownloadStall();
+      loadingLabel.textContent = "Preparing";
+      progress.removeAttribute("value");
+      downloadReading.textContent = "";
     }
 
     function showError(message) {
@@ -596,14 +642,15 @@
       try {
         downloading = true;
         watchDownload();
-        await Promise.all([
-          Engine.load(config.executable, config.fileSizes?.[`${config.executable}.wasm`]),
-          engine.init(),
+        // Engine.load resolves at headers. Drain a clone to detect EOF while Godot compiles.
+        const wasmDownloaded = Engine.load(config.executable, config.fileSizes?.[`${config.executable}.wasm`])
+          .then(response => response.clone().body.pipeTo(new WritableStream()));
+        const downloads = Promise.all([
+          wasmDownloaded,
           engine.preloadFile(pack, pack),
-        ]);
+        ]).then(finishDownload);
+        await Promise.all([downloads, engine.init()]);
         if (error.textContent) return;
-        downloading = false;
-        clearDownloadStall();
 
         waitForDrivingControls();
       } catch (reason) {
@@ -628,6 +675,7 @@
           launch.hidden = true;
           track.hidden = true;
           shell.classList.add("is-running");
+          resizeCanvas();
           canvas.classList.add("is-running");
           canvas.inert = false;
           canvas.focus({ preventScroll: true });

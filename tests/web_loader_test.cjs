@@ -41,13 +41,13 @@ async function serveExport(t, { stalled = false, unknownSize = false } = {}) {
       response.end(unknownSize ? html.replace(/"fileSizes":\{[^}]*\}/, '"fileSizes":{}') : html);
       return;
     }
-    if (filename === "index.pck" && pageRequests === 1 && stalled) {
+    if (filename === `index.${stalled}` && pageRequests === 1) {
       const chunk = createReadStream(join(directory, filename), { end: FIRST_CHUNK_BYTES - 1 });
       response.on("close", () => chunk.destroy());
       chunk.pipe(response, { end: false });
       return;
     }
-    if (filename === "index.wasm" && pageRequests === 1 && stalled) {
+    if (filename === "index.wasm" && pageRequests === 1 && stalled === "pck") {
       // Let the pack send the only bytes before the simulated outage.
       return;
     }
@@ -71,7 +71,7 @@ async function browserFor(t) {
 }
 
 test("unknown download size shows bytes, offers Reload after a stall, and can recover by reloading", { timeout: 90_000 }, async t => {
-  const url = await serveExport(t, { stalled: true, unknownSize: true });
+  const url = await serveExport(t, { stalled: "pck", unknownSize: true });
   const browser = await browserFor(t);
   const page = await browser.newPage();
   const client = await page.context().newCDPSession(page);
@@ -100,37 +100,86 @@ test("unknown download size shows bytes, offers Reload after a stall, and can re
   assert.equal(await reload.isVisible(), false);
 });
 
-test("known download size preserves measured progress during a slow connection", { timeout: 45_000 }, async t => {
-  const url = await serveExport(t, { stalled: true });
+test("a known-size WASM body stall preserves measured progress and offers Reload", { timeout: 45_000 }, async t => {
+  const url = await serveExport(t, { stalled: "wasm" });
   const browser = await browserFor(t);
   const page = await browser.newPage();
-  const client = await page.context().newCDPSession(page);
-  await client.send("Network.emulateNetworkConditions", SLOW_3G);
+  const pack = page.waitForEvent("requestfinished", request => request.url().endsWith("/index.pck"));
   await page.goto(url);
+  await pack;
   await page.waitForFunction(() => {
     const progress = document.querySelector("progress");
     return progress.value > 0 && progress.value < progress.max;
   }, undefined, { timeout: 20_000 });
-  assert.ok(await page.getByText(/^\d+(?:\.\d+)?%$/).isVisible());
-  assert.equal(await page.getByRole("button", { name: "Reload", exact: true }).isVisible(), false);
+  const percentage = page.getByText(/^\d+(?:\.\d+)?%$/);
+  const reload = page.getByRole("button", { name: "Reload", exact: true });
+  assert.ok(await percentage.isVisible());
+  assert.equal(await reload.isVisible(), false);
+  const progressSeen = performance.now();
+  await reload.waitFor({ timeout: 20_000 });
+  assert.ok(performance.now() - progressSeen >= 14_000);
+  assert.ok(await percentage.isVisible());
+  assert.ok(await page.getByText("Download stalled.", { exact: true }).isVisible());
 });
 
-test("the running canvas matches device pixels at each supported viewport", { timeout: 120_000 }, async t => {
+test("finished unknown-size downloads never stall during long WASM initialization", { timeout: 60_000 }, async t => {
+  const url = await serveExport(t, { unknownSize: true });
+  const browser = await browserFor(t);
+  const page = await browser.newPage();
+  await page.addInitScript(() => {
+    const instantiate = WebAssembly.instantiateStreaming;
+    WebAssembly.instantiateStreaming = async (...args) => {
+      const result = await instantiate(...args);
+      await new Promise(resolve => { window.releaseWasmInitialization = resolve; });
+      return result;
+    };
+  });
+  const pack = page.waitForEvent("requestfinished", request => request.url().endsWith("/index.pck"));
+  await page.goto(url);
+  await pack;
+  await page.waitForFunction(() => typeof window.releaseWasmInitialization === "function");
+  await page.waitForTimeout(16_000);
+  assert.equal(await page.getByRole("button", { name: "Reload", exact: true }).isVisible(), false);
+  assert.ok(await page.getByRole("progressbar", { name: "Preparing" }).isVisible());
+  await page.evaluate(() => window.releaseWasmInitialization());
+  await page.getByRole("button", { name: "Start", exact: true }).waitFor();
+});
+
+async function assertCanvasSize(page, css, backing) {
+  await page.waitForFunction(({ css, backing }) => {
+    const canvas = document.querySelector("canvas");
+    const rect = canvas.getBoundingClientRect();
+    return rect.width === css[0] && rect.height === css[1]
+      && canvas.width === backing[0] && canvas.height === backing[1];
+  }, { css, backing }, { timeout: 5_000 });
+}
+
+test("the canvas matches device pixels up to the render cap and stays sized across fullscreen", { timeout: 150_000 }, async t => {
   const url = await serveExport(t);
   const browser = await browserFor(t);
-  for (const [width, height, deviceScaleFactor] of [[1280, 720, 1], [1920, 1080, 1], [2560, 1440, 1], [1280, 800, 2]]) {
+  const sizes = [
+    [1280, 720, 1, [1280, 720]],
+    [2560, 1440, 1, [2560, 1440]],
+    [3840, 2160, 1, [2560, 1440]],
+    [1280, 720, 2, [2560, 1440]],
+    [1280, 800, 3, [2429, 1518]],
+  ];
+  for (const [width, height, deviceScaleFactor, backing] of sizes) {
     const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor });
     try {
       await page.goto(url);
       await page.getByRole("button", { name: "Start", exact: true }).click({ timeout: 45_000 });
-      const canvas = page.locator("canvas");
-      await canvas.waitFor();
-      const size = await canvas.evaluate(element => ({
-        backing: [element.width, element.height],
-        css: [element.getBoundingClientRect().width, element.getBoundingClientRect().height],
-      }));
-      assert.deepEqual(size.css, [width, height], `CSS size at ${width}×${height} DPR ${deviceScaleFactor}`);
-      assert.deepEqual(size.backing, size.css.map(value => value * deviceScaleFactor), `backing store at DPR ${deviceScaleFactor}`);
+      await page.locator("#game.is-running").waitFor();
+      await assertCanvasSize(page, [width, height], backing);
+      if (deviceScaleFactor === 2) {
+        await page.getByRole("button", { name: "Fullscreen", exact: true }).click();
+        await page.waitForFunction(() => document.fullscreenElement?.id === "shell");
+        await assertCanvasSize(page, [width, height], backing);
+        await page.getByRole("button", { name: "Exit fullscreen", exact: true }).click();
+        await page.waitForFunction(() => !document.fullscreenElement && document.activeElement?.id === "game");
+        await page.setViewportSize({ width: 960, height: 540 });
+        await assertCanvasSize(page, [960, 540], [1920, 1080]);
+      }
     } finally {
       await page.close();
     }

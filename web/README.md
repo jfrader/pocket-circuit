@@ -8,9 +8,9 @@ Godot substitutes `$GODOT_PROJECT_NAME`, `$GODOT_HEAD_INCLUDE`, `$GODOT_URL`, an
 initializes the engine before enabling Start. Start launches the game within a
 browser user activation; after that, the game handles gamepad input and focus.
 
-Both web presets use Adaptive canvas sizing. Godot sizes the drawing buffer to
-the browser viewport in device pixels and letterboxes the 1280 × 720 layout
-inside it using the project's `canvas_items` stretch mode. The fullscreen
+The shell sizes the drawing buffer in device pixels up to a 2560 × 1440 pixel
+budget. Godot letterboxes the 1280 × 720 layout inside it using the project's
+`canvas_items` stretch mode. The fullscreen
 control stays on the right edge during play; Alt+Enter also toggles fullscreen.
 
 To check the canvas backing size and loader against a freshly exported
