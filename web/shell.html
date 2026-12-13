@@ -267,6 +267,7 @@
     </div>
     <div class="toolbar">
       <a href="https://gurisitos.games/">gurisitos.games</a>
+      <p id="save-status" role="status" hidden></p>
       <p id="fullscreen-error" class="error" role="status"></p>
       <button id="fullscreen" class="plate" type="button" hidden>Fullscreen</button>
     </div>
@@ -287,10 +288,12 @@
     const percentage = document.getElementById("percentage");
     const error = document.getElementById("error");
     const reload = document.getElementById("reload");
+    const saveStatus = document.getElementById("save-status");
     const fullscreen = document.getElementById("fullscreen");
     const fullscreenError = document.getElementById("fullscreen-error");
     const formatPercent = new Intl.NumberFormat(document.documentElement.lang, { style: "percent" });
-    const SAVE_TIMEOUT_MS = 5000;
+    const SAVE_TIMEOUT_MS = 20_000;
+    const SETTINGS_JOURNAL_KEY = "pocket-circuit-pending-settings";
     const LOCK_UNAVAILABLE_MESSAGE = "This browser cannot lock saves. Open the HTTPS page in Chrome, Edge, Firefox or Safari.";
 
     function downloadProgress(current, total) {
@@ -312,6 +315,7 @@
     }
 
     function blockGame(message) {
+      saveStatus.hidden = true;
       canvas.inert = true;
       canvas.classList.remove("is-running");
       shell.classList.remove("is-running");
@@ -341,24 +345,66 @@
         transaction.onabort = () => reject(transaction.error);
       });
 
+      // IndexedDB may abort when the document unloads. Keep only preference
+      // changes in a synchronous journal until a committed profile covers them.
+      let pendingSettings = {};
+      try {
+        const stored = JSON.parse(localStorage.getItem(SETTINGS_JOURNAL_KEY));
+        if (stored && typeof stored === "object" && !Array.isArray(stored)) pendingSettings = stored;
+      } catch {
+        // Unavailable local storage is reported when a setting changes.
+      }
+
+      function pruneSettings(committedSnapshot) {
+        if (!Object.keys(pendingSettings).length) return;
+        const primary = JSON.parse(JSON.parse(committedSnapshot)[""]);
+        const remaining = Object.fromEntries(
+          Object.entries(pendingSettings).filter(([name, value]) => primary[name] !== value)
+        );
+        try {
+          if (Object.keys(remaining).length) {
+            localStorage.setItem(SETTINGS_JOURNAL_KEY, JSON.stringify(remaining));
+          } else {
+            localStorage.removeItem(SETTINGS_JOURNAL_KEY);
+          }
+          pendingSettings = remaining;
+        } catch {
+          // Replaying a preference already in the profile is safe.
+        }
+      }
+
       window.pocketCircuitStorage = {
         snapshot,
+        pendingSettings: JSON.stringify(pendingSettings),
+        stageSetting(name, value) {
+          const next = { ...pendingSettings, [name]: value };
+          try {
+            localStorage.setItem(SETTINGS_JOURNAL_KEY, JSON.stringify(next));
+            pendingSettings = next;
+            return true;
+          } catch {
+            return false;
+          }
+        },
         fail(message) {
           blockGame(message);
         },
-        commit(snapshot, acknowledge) {
+        commit(snapshot, acknowledge, critical = true) {
           let timeout;
           let settled = false;
+          saveStatus.textContent = "Saving…";
+          saveStatus.hidden = false;
           function finish(message) {
             if (settled) return;
             settled = true;
             clearTimeout(timeout);
-            if (message) blockGame(message);
+            saveStatus.textContent = message;
+            saveStatus.hidden = !message;
+            if (message && critical) blockGame(message);
             acknowledge(message);
           }
           function fail(reason) {
             if (settled) return;
-            console.error(reason);
             finish(reason?.name === "QuotaExceededError"
               ? "Save failed: browser storage is full. Free up space and reload."
               : "Save failed: browser storage is unavailable. Allow site storage and reload.");
@@ -366,18 +412,20 @@
           try {
             const transaction = database.transaction(storeName, "readwrite", { durability: "strict" });
             transaction.objectStore(storeName).put(snapshot, key);
-            transaction.oncomplete = () => finish("");
+            transaction.oncomplete = () => {
+              pruneSettings(snapshot);
+              finish("");
+            };
             transaction.onabort = () => fail(transaction.error);
             timeout = setTimeout(() => {
               try {
                 transaction.abort();
-              } catch (reason) {
+              } catch {
                 // A transaction that finished without delivering its event can no longer be rolled back.
-                console.error(reason);
-                finish("Save could not be confirmed. Reload the game.");
+                finish(critical ? "Save could not be confirmed. Reload the game." : "Save could not be confirmed.");
                 return;
               }
-              finish("Save timed out. Reload the game.");
+              finish(critical ? "Save timed out. Reload the game." : "Save timed out.");
             }, SAVE_TIMEOUT_MS);
           } catch (reason) {
             fail(reason);

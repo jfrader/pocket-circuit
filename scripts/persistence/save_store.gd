@@ -30,7 +30,9 @@ var _browser_storage: JavaScriptObject
 var _browser_acknowledge: JavaScriptObject
 var _submit_browser_snapshot: Callable
 var _browser_error := ""
+var _browser_commit_error := ""
 var _browser_commit_pending := false
+var _browser_commit_critical := false
 signal browser_commit_finished
 
 
@@ -61,41 +63,50 @@ func open_browser_storage() -> bool:
 			return false
 		files = parsed
 	save_path = WEB_STAGING_DIRECTORY + save_path.get_file()
-	if files.is_empty():
-		return true
-	if DirAccess.make_dir_recursive_absolute(WEB_STAGING_DIRECTORY) == OK:
-		for suffix: String in SAVE_SUFFIXES:
-			if not files.has(suffix):
-				continue
-			var file := FileAccess.open(save_path + suffix, FileAccess.WRITE)
-			if file == null or not file.store_string(String(files[suffix])):
-				_browser_storage.fail("The browser save could not be read.")
-				return false
-			file.close()
+	if _restore_browser_files(files):
 		return true
 	_browser_storage.fail("The browser save could not be read.")
 	return false
 
 
-func commit_data(data: Dictionary) -> bool:
+func pending_browser_settings() -> Dictionary:
+	var parsed: Variant = JSON.parse_string(String(_browser_storage.pendingSettings))
+	return parsed if parsed is Dictionary else {}
+
+
+func stage_browser_setting(key: String, value: Variant) -> bool:
+	return bool(_browser_storage.stageSetting(key, value))
+
+
+func commit_data(data: Dictionary, critical: bool = true) -> bool:
 	if not _browser_error.is_empty():
 		last_save_error = _browser_error
 		return false
 	if _browser_commit_pending:
 		last_save_error = "A browser save is already in progress"
 		return false
+	var previous := _snapshot_files() if _submit_browser_snapshot.is_valid() and not critical else {}
 	if not save_data(data):
 		return false
 	if not _submit_browser_snapshot.is_valid():
 		return true
 	_browser_commit_pending = true
+	_browser_commit_critical = critical
 	# A JS callback can run synchronously for a denied transaction. Defer
 	# dispatch so the waiter is attached before either outcome can arrive.
 	_submit_browser_snapshot.call_deferred(JSON.stringify(_snapshot_files()))
 	await browser_commit_finished
 	_browser_commit_pending = false
-	last_save_error = _browser_error
-	return _browser_error.is_empty()
+	last_save_error = _browser_commit_error
+	if last_save_error.is_empty():
+		return true
+	if critical:
+		_browser_error = last_save_error
+	elif not _restore_browser_files(previous):
+		_browser_error = "Save recovery failed. Reload the game."
+		last_save_error = _browser_error
+		_browser_storage.fail(_browser_error)
+	return false
 
 
 func browser_commit_failed() -> bool:
@@ -110,12 +121,28 @@ func _snapshot_files() -> Dictionary:
 	return files
 
 
+func _restore_browser_files(files: Dictionary) -> bool:
+	if not files.is_empty() and DirAccess.make_dir_recursive_absolute(_absolute_path(save_path.get_base_dir())) != OK:
+		return false
+	for suffix: String in SAVE_SUFFIXES:
+		var path := save_path + suffix
+		if not files.has(suffix):
+			if FileAccess.file_exists(path) and _remove_staged(path) != OK:
+				return false
+			continue
+		var file := FileAccess.open(path, FileAccess.WRITE)
+		if file == null or not file.store_string(String(files[suffix])):
+			return false
+		file.close()
+	return true
+
+
 func _send_browser_commit(snapshot: String) -> void:
-	_browser_storage.commit(snapshot, _browser_acknowledge)
+	_browser_storage.commit(snapshot, _browser_acknowledge, _browser_commit_critical)
 
 
 func _on_browser_commit(arguments: Array) -> void:
-	_browser_error = String(arguments[0])
+	_browser_commit_error = String(arguments[0])
 	browser_commit_finished.emit()
 
 

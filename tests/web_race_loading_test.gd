@@ -19,6 +19,24 @@ class PreloadProbe extends RaceAssetPreloader:
 		roster_passes += 1
 
 
+class ErrorCapture extends Logger:
+	var _mutex := Mutex.new()
+	var _errors := PackedStringArray()
+
+	func _log_error(function: String, file: String, line: int, code: String, rationale: String, _editor_notify: bool, error_type: int, _backtraces: Array[ScriptBacktrace]) -> void:
+		if error_type == Logger.ERROR_TYPE_WARNING:
+			return
+		_mutex.lock()
+		_errors.append("%s:%d %s: %s" % [file, line, function, rationale if not rationale.is_empty() else code])
+		_mutex.unlock()
+
+	func captured() -> PackedStringArray:
+		_mutex.lock()
+		var errors := _errors.duplicate()
+		_mutex.unlock()
+		return errors
+
+
 func _initialize() -> void:
 	THREAD_SUPPORT.test_override = false
 	THREAD_SUPPORT.test_web_override = true
@@ -80,6 +98,8 @@ func _run_test() -> void:
 	if not _expect(_visible_button("Resume") != null and _visible_button("Quit") == null, "the race pause menu does not expose the title-only Quit action"):
 		return
 	current_scene.call("_set_paused", false)
+	if not await _verify_results_escape(app, current_scene):
+		return
 	THREAD_SUPPORT.test_override = true
 	if not _expect(not AUDIO_DIRECTOR.uses_engine_generator(), "threaded web still uses the WAV engine with sample playback"):
 		return
@@ -105,6 +125,41 @@ func _run_test() -> void:
 	preparation.queue_free()
 	print("WEB_RACE_LOADING_TEST PASS preview_ms=%d race_ms=%d desktop_worker=true" % [preview_msec, race_msec])
 	quit(0)
+
+
+func _verify_results_escape(app: Node, race: Node) -> bool:
+	# Complete the session without driving the track so Escape exercises the real
+	# results input handler and removes the outgoing race scene synchronously.
+	race.call("_on_results_ready", [{
+		"vehicle": race.get("_player_vehicle"), "position": 1,
+		"driver_name": "You", "vehicle_name": "Rustbug", "time": 30.0, "finished": true,
+	}])
+	var deadline := Time.get_ticks_msec() + BUDGET_MSEC
+	while bool(race.get("_result_commit_pending")) and Time.get_ticks_msec() < deadline:
+		await process_frame
+	var session: Dictionary = app.call("get_current_race_session")
+	var continue_button := race.get("_continue_button") as Button
+	if not _expect(not bool(race.get("_result_commit_pending")) and session.get("result_committed", false)
+			and continue_button.is_visible_in_tree() and not continue_button.disabled, "the committed web result is ready for Escape"):
+		return false
+
+	var race_requested_return := [false]
+	race.connect("return_requested", func() -> void: race_requested_return[0] = true, CONNECT_ONE_SHOT)
+	var errors := ErrorCapture.new()
+	OS.add_logger(errors)
+	var escape := InputEventKey.new()
+	escape.keycode = KEY_ESCAPE
+	escape.pressed = true
+	root.push_input(escape)
+	deadline = Time.get_ticks_msec() + BUDGET_MSEC
+	while current_scene == null and Time.get_ticks_msec() < deadline:
+		await process_frame
+	OS.remove_logger(errors)
+	var captured := errors.captured()
+	if not _expect(captured.is_empty(), "Escape from results logged an engine error: " + "; ".join(captured)):
+		return false
+	return _expect(race_requested_return[0] and current_scene != null and current_scene.scene_file_path == BOOT_SCENE,
+		"the race handles Escape from Results and returns to the title")
 
 
 func _verify_selected_prewarm(app: Node, identity: Dictionary) -> bool:
