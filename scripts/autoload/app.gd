@@ -18,6 +18,7 @@ const GENERATED_CIRCUITS := preload("res://scripts/race/generated_circuit_identi
 const GENERATED_RULES := preload("res://scripts/race/generated_circuit_rules.gd")
 const CIRCUIT_LIBRARY := preload("res://scripts/persistence/circuit_library.gd")
 const CIRCUIT_PREVIEW_QUEUE := preload("res://scripts/race/circuit_preview_queue.gd")
+const CIRCUIT_ROUTE_PREVIEW := preload("res://scripts/race/circuit_route_preview.gd")
 const RACE_ASSET_PRELOADER := preload("res://scripts/race/race_asset_preloader.gd")
 const STEAM_SERVICE := preload("res://scripts/steam/steam_service.gd")
 const IDENTITIES := preload("res://scripts/presentation/procedural_identity_library.gd")
@@ -66,7 +67,11 @@ func _championship_roster() -> Dictionary:
 ## A quick race rolls a fresh lineup each time it starts; a retry reuses the
 ## session's own event, so its lineup is kept.
 func _roll_quick_roster() -> void:
-	_quick_roster = DRIVER_ROSTER.create(
+	_quick_roster = _new_quick_roster()
+
+
+func _new_quick_roster() -> Dictionary:
+	return DRIVER_ROSTER.create(
 		_random_seed(DRIVER_ROSTER.MAX_SEED),
 		CATALOG.quick_race_vehicle_ids(),
 		ROSTER_SIZE
@@ -642,6 +647,7 @@ var _race_scene: PackedScene = null
 var _prewarm_queue: Array[Dictionary] = []
 var _prewarm_keys: Dictionary = {}
 var _prewarm_running := false
+var _selected_web_prewarm: Dictionary = {}
 
 
 ## Queues a generated circuit to be prepared while the player is on a screen
@@ -658,16 +664,84 @@ func prewarm_generated_circuit(event: Dictionary) -> void:
 		return
 	if not key.is_empty():
 		_prewarm_keys[key] = true
-	_prewarm_queue.push_front({
-		"theme": StringName(event.get("theme", "kitchen")),
-		"room": StringName(event.get("room", "classic")),
-		"seed": int(event.get("seed", 0)),
-		"options": TRACK_BUILDER.generated_circuit_options(event),
-		"key": key,
-	})
+	_schedule_prewarm(event, key)
+
+
+func _schedule_prewarm(event: Dictionary, key: String, selection: Dictionary = {}) -> void:
+	_prewarm_queue.push_front({"event": event.duplicate(true), "key": key, "selection": selection})
 	if not _prewarm_running:
 		_prewarm_running = true
 		call_deferred("_run_prewarm_queue")
+
+
+func clear_selected_web_prewarm() -> void:
+	if _selected_web_prewarm.is_empty():
+		return
+	_selected_web_prewarm["cancellation"].cancel()
+	_selected_web_prewarm = {}
+	_prewarm_queue.clear()
+
+
+func prewarm_selected_quick_race(identity: Dictionary, vehicle_id: String) -> void:
+	if not RACE_ASSET_PRELOADER.allows_selected_web_prewarm():
+		return
+	if _matches_web_prewarm(identity, vehicle_id):
+		return
+	var roster := _new_quick_roster()
+	_select_web_prewarm(identity, vehicle_id, roster)
+	if not _selected_web_prewarm.is_empty():
+		_selected_web_prewarm["quick_roster"] = roster
+
+
+func prewarm_selected_run_stop(identity: Dictionary, stop_id: String) -> void:
+	if not RACE_ASSET_PRELOADER.allows_selected_web_prewarm():
+		return
+	if _current_run_session == null or _current_run_session.pending_chaser != null or identity.is_empty():
+		clear_selected_web_prewarm()
+		return
+	var vehicle_id := _current_run_session.current_car_id
+	if _matches_web_prewarm(identity, vehicle_id) and _selected_web_prewarm.get("stop_id") == stop_id:
+		return
+	var player_key := IDENTITIES.resolve_visual_key(String(_current_run_session.car_record(vehicle_id)["id"]))
+	_select_web_prewarm(identity, vehicle_id, _current_run_session.opponents_for_node(stop_id), player_key)
+	if not _selected_web_prewarm.is_empty():
+		_selected_web_prewarm["stop_id"] = stop_id
+
+
+func _matches_web_prewarm(identity: Dictionary, vehicle_id: String) -> bool:
+	return not _selected_web_prewarm.is_empty() and _selected_web_prewarm["fingerprint"] == identity.get("fingerprint") and _selected_web_prewarm["vehicle_id"] == vehicle_id
+
+
+func _select_web_prewarm(identity: Dictionary, vehicle_id: String, roster: Dictionary, player_key: String = "") -> void:
+	clear_selected_web_prewarm()
+	var event := GENERATED_CIRCUITS.apply_to_event(identity)
+	if String(event.get("circuit", "")) != "generated":
+		return
+	var key := TRACK_BUILDER.generated_circuit_cache_key(event)
+	var racers: Array[Dictionary] = [{"vehicle_id": vehicle_id, "driver_id": "rae" if player_key.is_empty() else "", "slot": 0}]
+	for opponent: Dictionary in roster.get("opponents", []):
+		racers.append({"vehicle_id": opponent["vehicle_id"], "driver_id": opponent["id"], "slot": racers.size()})
+	var looks := IDENTITIES.resolve_field_visual_keys(racers)
+	if not player_key.is_empty():
+		looks[0] = player_key
+	_selected_web_prewarm = {
+		"key": key, "fingerprint": identity["fingerprint"], "vehicle_id": vehicle_id,
+		"layout_pending": true, "cancellation": RACE_PREPARATION.Cancellation.new(),
+		"looks": looks.values(),
+	}
+	_schedule_prewarm(event, key, _selected_web_prewarm)
+
+
+func await_selected_web_layout(key: String) -> Dictionary:
+	var selection := _selected_web_prewarm
+	if selection.get("key") != key:
+		return {}
+	while selection["cancellation"].active() and selection["layout_pending"]:
+		if _transitioning_to_race and _loading_cancelled:
+			clear_selected_web_prewarm()
+			return {}
+		await get_tree().process_frame
+	return TRACK_BUILDER.cached_prepared(key)
 
 
 ## Warms the circuits of the race-type stops the run board offers right now.
@@ -685,10 +759,11 @@ func _run_prewarm_queue() -> void:
 	while not _prewarm_queue.is_empty():
 		var job: Dictionary = _prewarm_queue.pop_front()
 		var key := String(job["key"])
-		if key.is_empty() or not TRACK_BUILDER.has_prepared(key):
+		var selection: Dictionary = job["selection"]
+		if not selection.is_empty() or key.is_empty() or not TRACK_BUILDER.has_prepared(key):
 			var preparation := RACE_PREPARATION.new()
 			add_child(preparation)
-			await _execute_prewarm_job(preparation, job["theme"], job["room"], int(job["seed"]), job["options"], key)
+			await _execute_prewarm_job(preparation, job["event"], key, selection)
 		_prewarm_keys.erase(key)
 	_prewarm_running = false
 
@@ -699,21 +774,35 @@ func _run_prewarm_queue() -> void:
 func _drop_queued_prewarms() -> void:
 	for job: Dictionary in _prewarm_queue:
 		_prewarm_keys.erase(String(job["key"]))
+		var selection: Dictionary = job["selection"]
+		if not selection.is_empty():
+			selection["layout_pending"] = false
 	_prewarm_queue.clear()
 
 
-func _execute_prewarm_job(preparation: Node, theme: StringName, room: StringName, seed: int, options: Dictionary, key: String) -> void:
-	var prepared: Dictionary = await preparation.run_sliced_data_job(
-		TRACK_BUILDER.prepare_layout_sliced.bind(theme, room, seed, options),
-		Thread.PRIORITY_NORMAL
-	)
+func _execute_prewarm_job(preparation: Node, event: Dictionary, key: String, selection: Dictionary) -> void:
+	var cancellable := not selection.is_empty()
+	var checkpoint := Callable(selection["cancellation"], "active") if cancellable else Callable()
+	var prepared := TRACK_BUILDER.cached_prepared(key) if cancellable else {}
+	if prepared.is_empty():
+		var layout := TRACK_BUILDER.prepare_layout_sliced.bind(StringName(event.get("theme", "kitchen")), StringName(event.get("room", "classic")), int(event.get("seed", 0)), TRACK_BUILDER.generated_circuit_options(event))
+		prepared = await preparation.run_sliced_data_job(layout, Thread.PRIORITY_NORMAL, checkpoint)
+	if cancellable:
+		selection["layout_pending"] = false
+		if not checkpoint.call():
+			preparation.queue_free()
+			return
 	if not prepared.is_empty() and not key.is_empty():
 		TRACK_BUILDER.store_prepared(key, prepared)
 		# A race that started loading meanwhile needs the main thread more than
 		# the room and outlines of a circuit it may not even race.
-		if not _transitioning_to_race:
+		if cancellable:
+			var still_idle := func() -> bool: return checkpoint.call() and not _transitioning_to_race
+			await _warm_scenery_outlines(preparation, prepared, still_idle)
+			await RACE_ASSET_PRELOADER.warm_selected_looks(preparation, selection["looks"], still_idle, checkpoint)
+		elif not _transitioning_to_race:
 			await _warm_scenery_outlines(preparation, prepared)
-		if not _transitioning_to_race:
+		if not cancellable and not _transitioning_to_race:
 			await _warm_room_if_missing(key, prepared)
 		# Motions warmed via separate RaceAssetPreloader pool + roster hooks (see prewarm_championship_event).
 	if preparation:
@@ -772,11 +861,13 @@ func _prewarm_roster_motions(vehicle_id: String, event: Dictionary) -> void:
 
 ## Safe, no-tree work: mirror the race path's outline prep exactly, on data jobs,
 ## with yields between textures.
-func _warm_scenery_outlines(preparation: Node, prepared: Dictionary) -> void:
+func _warm_scenery_outlines(preparation: Node, prepared: Dictionary, active: Callable = Callable()) -> void:
 	if prepared.is_empty():
 		return
 	var spec: Dictionary = prepared.get("spec", {})
 	for texture_path: String in TRACK_BUILDER.preparation_texture_paths(spec):
+		if active.is_valid() and not active.call():
+			return
 		if TRACK_BUILDER.has_prepared_outline_path(texture_path):
 			continue
 		if not ResourceLoader.exists(texture_path):
@@ -786,6 +877,8 @@ func _warm_scenery_outlines(preparation: Node, prepared: Dictionary) -> void:
 			var outline: Dictionary = await preparation.run_sliced_data_job(
 				TrackBuilderCollision.compute_alpha_outline_sliced.bind(texture.get_image(), texture.get_width(), texture.get_height())
 			)
+			if active.is_valid() and not active.call():
+				return
 			if not outline.is_empty():
 				TRACK_BUILDER.install_prepared_outline(texture, outline)
 		if preparation.get_tree():
@@ -895,6 +988,12 @@ func prepare_circuit_preview(identity_value: Dictionary) -> Dictionary:
 	var identity := GENERATED_CIRCUITS.normalize(identity_value)
 	if identity.is_empty():
 		return {}
+	if _selected_web_prewarm.get("fingerprint") == identity["fingerprint"]:
+		var prepared := await await_selected_web_layout(_selected_web_prewarm["key"])
+		if not prepared.is_empty():
+			return CIRCUIT_ROUTE_PREVIEW.from_prepared(identity, prepared)
+		if _selected_web_prewarm.get("fingerprint") != identity["fingerprint"] or _transitioning_to_race:
+			return {}
 	return await _circuit_preview_queue.request(identity)
 
 
@@ -950,7 +1049,9 @@ func _start_generated_identity_race(identity_value: Dictionary, vehicle_id: Stri
 	var identity := GENERATED_CIRCUITS.normalize(identity_value)
 	if identity.is_empty() or not mode in ["quick", "discovery", "strip"]:
 		return false
-	if mode in ["quick", "strip"]:
+	if mode == "quick" and _matches_web_prewarm(identity, vehicle_id) and _selected_web_prewarm.has("quick_roster"):
+		_quick_roster = _selected_web_prewarm["quick_roster"]
+	elif mode in ["quick", "strip"]:
 		_roll_quick_roster()
 	_install_roster_for("quick" if mode == "strip" else mode)
 	var event := _event_with_roster(
@@ -1059,6 +1160,8 @@ func _yield_loading_frame() -> void:
 
 func _begin_race_transition(vehicle_id: String = "") -> void:
 	_transitioning_to_race = true
+	if not _selected_web_prewarm.is_empty() and _selected_web_prewarm["key"] != TRACK_BUILDER.generated_circuit_cache_key(current_race_session.get("event", {})):
+		clear_selected_web_prewarm()
 	_drop_queued_prewarms()
 	_loading_cancelled = false
 	_loading_failed = false

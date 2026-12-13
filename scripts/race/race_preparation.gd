@@ -7,6 +7,21 @@ signal _polled
 const THREAD_SUPPORT := preload("res://scripts/utilities/thread_support.gd")
 const INLINE_SLICE_USEC := 8000
 
+class Cancellation extends RefCounted:
+	var _mutex := Mutex.new()
+	var _cancelled := false
+
+	func cancel() -> void:
+		_mutex.lock()
+		_cancelled = true
+		_mutex.unlock()
+
+	func active() -> bool:
+		_mutex.lock()
+		var result := not _cancelled
+		_mutex.unlock()
+		return result
+
 var _worker: Thread
 var _inline_generation := 0
 var _inline_slice_started_usec := 0
@@ -43,8 +58,8 @@ func run_data_job(job: Callable, priority: int = Thread.PRIORITY_LOW, sliced_job
 	return result if result is Dictionary else {}
 
 
-func run_sliced_data_job(job: Callable, priority: int = Thread.PRIORITY_LOW) -> Dictionary:
-	return await run_data_job(job.bind(Callable()), priority, job)
+func run_sliced_data_job(job: Callable, priority: int = Thread.PRIORITY_LOW, worker_checkpoint: Callable = Callable()) -> Dictionary:
+	return await run_data_job(job.bind(worker_checkpoint), priority, job)
 
 
 func _run_inline(job: Callable, sliced_job: Callable) -> Dictionary:

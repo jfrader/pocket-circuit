@@ -4,10 +4,12 @@ set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 export_preset=Web
 output_dir=build/web
+required_assets=(index.html index.js index.wasm index.pck index.icon.png index.apple-touch-icon.png)
 case "${1:-}" in
     --threads)
         export_preset='Web (threads)'
         output_dir=build/web-threads
+        required_assets+=(index.audio.worklet.js index.audio.position.worklet.js)
         shift
         ;;
 esac
@@ -25,7 +27,7 @@ rm -rf -- "$output_dir"
 mkdir -p -- "$output_dir"
 godot --headless --export-release "$export_preset" "$output_dir/index.html"
 
-for asset in index.html index.js index.wasm index.pck index.icon.png index.apple-touch-icon.png; do
+for asset in "${required_assets[@]}"; do
     if [[ ! -s "$output_dir/$asset" ]]; then
         printf 'Missing web export asset: %s/%s\n' "$output_dir" "$asset" >&2
         exit 1

@@ -319,6 +319,11 @@ func _prepare_race_async() -> void:
 		var used_cached_prepared := false
 		if not key.is_empty():
 			prepared = TRACK_BUILDER.cached_prepared(key)
+			if prepared.is_empty():
+				prepared = await app.call("await_selected_web_layout", key)
+				if app.call("is_race_loading_cancelled"):
+					app.call("complete_race_loading")
+					return
 			if not prepared.is_empty():
 				used_cached_prepared = true
 		if prepared.is_empty():

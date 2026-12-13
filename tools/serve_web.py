@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import argparse
 from functools import partial
+from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -11,6 +12,10 @@ class WebExportHandler(SimpleHTTPRequestHandler):
         ".wasm": "application/wasm",
         ".pck": "application/octet-stream",
     }
+
+    def list_directory(self, path):
+        self.send_error(HTTPStatus.NOT_FOUND)
+        return None
 
     def end_headers(self):
         self.send_header("Cross-Origin-Opener-Policy", "same-origin")

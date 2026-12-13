@@ -56,6 +56,9 @@ func _run_test() -> void:
 	if not _expect(current_scene != null and current_scene.scene_file_path == BOOT_SCENE and app.call("is_menu_visible"), "web Quit returns to the title without terminating"):
 		return
 	var identity := IDENTITIES.create(&"kitchen", &"classic", 24680)
+	app.call("prewarm_selected_quick_race", identity, "rustbug")
+	if not _expect((app.get("_prewarm_queue") as Array).is_empty(), "threadless web ignores selected prewarm requests"):
+		return
 	var started := Time.get_ticks_msec()
 	_request_preview(app, identity)
 	while _preview.is_empty() and Time.get_ticks_msec() - started < BUDGET_MSEC:
@@ -80,6 +83,8 @@ func _run_test() -> void:
 	THREAD_SUPPORT.test_override = true
 	if not _expect(not AUDIO_DIRECTOR.uses_engine_generator(), "threaded web still uses the WAV engine with sample playback"):
 		return
+	if not _verify_selected_prewarm(app, identity):
+		return
 	THREAD_SUPPORT.test_override = null
 	THREAD_SUPPORT.test_web_override = null
 	if not _expect(THREAD_SUPPORT.available(), "the native test runner must support threads"):
@@ -98,8 +103,22 @@ func _run_test() -> void:
 	if not _expect(worker.get("main_thread") == false, "native preparation must still execute on a worker"):
 		return
 	preparation.queue_free()
-	print("THREADLESS_RACE_LOADING_TEST PASS preview_ms=%d race_ms=%d desktop_worker=true" % [preview_msec, race_msec])
+	print("WEB_RACE_LOADING_TEST PASS preview_ms=%d race_ms=%d desktop_worker=true" % [preview_msec, race_msec])
 	quit(0)
+
+
+func _verify_selected_prewarm(app: Node, identity: Dictionary) -> bool:
+	app.call("prewarm_selected_quick_race", identity, "rustbug")
+	var first: Dictionary = app.get("_selected_web_prewarm")
+	if not _expect(first.get("fingerprint") == identity["fingerprint"], "threaded web queues the selected circuit"):
+		return false
+	var next := IDENTITIES.create(&"office", &"classic", 97531)
+	app.call("prewarm_selected_quick_race", next, "rustbug")
+	var queue: Array = app.get("_prewarm_queue")
+	if not _expect(not first["cancellation"].active() and queue.size() == 1 and queue[0]["selection"]["fingerprint"] == next["fingerprint"], "a new selection cancels and replaces the previous request"):
+		return false
+	app.call("clear_selected_web_prewarm")
+	return _expect(queue.is_empty(), "leaving the screen drops the queued request")
 
 
 func _visible_button(caption: String) -> Button:
@@ -120,6 +139,6 @@ static func _job_thread() -> Dictionary:
 func _expect(condition: bool, message: String) -> bool:
 	if condition:
 		return true
-	push_error("THREADLESS_RACE_LOADING_TEST FAIL: " + message)
+	push_error("WEB_RACE_LOADING_TEST FAIL: " + message)
 	quit(1)
 	return false

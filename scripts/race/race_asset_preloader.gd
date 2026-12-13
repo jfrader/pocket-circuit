@@ -51,6 +51,26 @@ static func allows_speculative_prewarm() -> bool:
 	return not THREAD_SUPPORT.web()
 
 
+static func allows_selected_web_prewarm() -> bool:
+	return THREAD_SUPPORT.web() and THREAD_SUPPORT.available()
+
+
+static func warm_selected_looks(preparation: Node, looks: Array, active: Callable, worker_checkpoint: Callable) -> void:
+	for visual_key: String in looks:
+		if not active.call():
+			return
+		var plan := IDENTITIES.motion_preparation_plan_for_key(visual_key)
+		if (plan["jobs"] as Array).is_empty():
+			continue
+		var rendered: Dictionary = await preparation.run_sliced_data_job(IDENTITIES.render_motion_plan.bind(plan), Thread.PRIORITY_LOW, worker_checkpoint)
+		if not active.call():
+			return
+		if rendered.is_empty():
+			continue
+		for index in rendered["jobs"].size():
+			IDENTITIES.install_motion_image_for_key(visual_key, rendered["jobs"][index], rendered["images"][index])
+
+
 func debug_metrics() -> Dictionary:
 	return {
 		"active": _active,

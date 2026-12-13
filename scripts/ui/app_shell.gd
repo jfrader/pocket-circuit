@@ -275,6 +275,8 @@ func _show_quick_screen(strip: bool) -> void:
 
 ## The quick route's facts now, its drawn route once the preview is ready.
 func _show_quick_card(identity: Dictionary) -> void:
+	if _quick_race and _app.has_method("prewarm_selected_quick_race"):
+		_app.call("prewarm_selected_quick_race", identity, _quick_race_vehicle_id)
 	_quick_card.show_identity(identity, "", [], _quick_strip_vehicle_id if _quick_strip else _quick_race_vehicle_id)
 	_quick_card.load_route(_app)
 
@@ -701,6 +703,8 @@ func _show_run_stop(stop_id: String, sess: RunSession) -> void:
 	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_run_stop_card.add_child(line)
 	var circuit: Dictionary = _app.call("run_stop_circuit", stop_id) if kind in RunSession.RACE_NODE_TYPES else {}
+	if _app.has_method("prewarm_selected_run_stop"):
+		_app.call("prewarm_selected_run_stop", circuit if reachable else {}, stop_id)
 	_run_stop_card.add_child(RUN_BOARD_SCENE.facts(RUN_UI.stop_facts(kind, sess, circuit, stop_id)))
 	RUN_UI.spacer(_run_stop_card, 4)
 	var go := RUN_UI.action(String(RUN_UI.GO_LABELS[kind]), true, not reachable)
@@ -1830,6 +1834,8 @@ func _build_base() -> void:
 
 
 func _clear_content() -> void:
+	if _app.has_method("clear_selected_web_prewarm"):
+		_app.call("clear_selected_web_prewarm")
 	var confirmation := _root.get_node_or_null("AbandonConfirm")
 	if confirmation != null:
 		_root.remove_child(confirmation)
