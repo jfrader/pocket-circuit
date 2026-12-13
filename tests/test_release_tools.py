@@ -1,5 +1,9 @@
 from pathlib import Path
 from contextlib import contextmanager
+from functools import partial
+from http import HTTPStatus
+from http.client import HTTPConnection
+from http.server import HTTPServer
 import json
 import mmap
 import os
@@ -9,13 +13,34 @@ import signal
 import subprocess
 import sys
 import tempfile
+from threading import Thread
 import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 from test_success_marker import fixed_fps_for, marker_for, requires_rendering_for
+from serve_web import WebExportHandler
 from validate_release_config import missing_uid_sidecars, stray_uid_sidecars, test_source_violations, validate_gamestruments_readme
+
+
+class WebExportServerTests(unittest.TestCase):
+    def test_directory_without_index_is_not_listed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            (Path(directory) / "subdirectory").mkdir()
+            handler = partial(WebExportHandler, directory=directory)
+            with HTTPServer(("127.0.0.1", 0), handler) as server:
+                server.timeout = 2
+                request = Thread(target=server.handle_request)
+                request.start()
+                connection = HTTPConnection("127.0.0.1", server.server_port, timeout=2)
+                try:
+                    connection.request("GET", "/subdirectory/")
+                    with connection.getresponse() as response:
+                        self.assertEqual(response.status, HTTPStatus.NOT_FOUND)
+                finally:
+                    connection.close()
+                    request.join()
 
 
 class CompletionMarkerTests(unittest.TestCase):

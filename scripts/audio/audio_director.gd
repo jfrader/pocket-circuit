@@ -91,7 +91,7 @@ func _ready() -> void:
 		_live = null
 		print("Gamestruments native addon unavailable; live music disabled (generated one-shots and engine fallback remain active)")
 	if not uses_engine_generator():
-		print("Threadless Web: local engine uses the pitched WAV fallback.")
+		print("Web: local engine uses the pitched WAV fallback.")
 
 func _process(delta: float) -> void:
 	_update_engine(delta)
@@ -321,7 +321,8 @@ func _prepare_engine_voice(vehicle: Node, vehicle_id: String) -> bool:
 
 
 static func uses_engine_generator() -> bool:
-	return not THREAD_SUPPORT.threadless_web()
+	# Both web exports use sample playback, which cannot play AudioStreamGenerator.
+	return not THREAD_SUPPORT.web()
 
 
 func clear_local_vehicle() -> void:

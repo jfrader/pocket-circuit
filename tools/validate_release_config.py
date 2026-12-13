@@ -41,6 +41,7 @@ EXPECTED_PRESETS = {
         "export_path": "builds/windows/pocket-circuit.exe",
     },
 }
+WEB_PRESET_THREAD_SUPPORT = {"Web": "false", "Web (threads)": "true"}
 EXPECTED_STEAM_FILES = {
     "app_build_example.vdf": {
         "<STEAM_APP_ID>",
@@ -441,8 +442,23 @@ def main() -> int:
         name = unquote(parser[section_name].get("name", ""))
         presets[name] = (parser[section_name], parser[options_name])
 
-    if set(presets) != set(EXPECTED_PRESETS):
-        errors.append(f"release preset names must be exactly: {', '.join(EXPECTED_PRESETS)}")
+    missing_desktop = EXPECTED_PRESETS.keys() - presets.keys()
+    if missing_desktop:
+        errors.append(f"missing desktop release presets: {', '.join(sorted(missing_desktop))}")
+    unexpected_presets = presets.keys() - EXPECTED_PRESETS.keys() - WEB_PRESET_THREAD_SUPPORT.keys()
+    if unexpected_presets:
+        errors.append(f"unexpected export presets: {', '.join(sorted(unexpected_presets))}")
+
+    for name, thread_support in WEB_PRESET_THREAD_SUPPORT.items():
+        if name not in presets:
+            continue
+        preset, options = presets[name]
+        if unquote(preset.get("platform", "")) != "Web":
+            errors.append(f"{name}: platform must be Web")
+        if options.get("variant/thread_support") != thread_support:
+            errors.append(f"{name}: thread support must be {thread_support}")
+        if options.get("variant/extensions_support") != "false":
+            errors.append(f"{name}: extension support must be disabled")
 
     for name, expected in EXPECTED_PRESETS.items():
         if name not in presets:

@@ -23,6 +23,34 @@ camera, miniature scale) is the guide.
 Windows tester builds are published on the [Releases](../../releases) page.
 Unpack the zip and run `pocket-circuit.exe`.
 
+## Web builds
+
+With the matching Godot Web export templates installed, run these from the
+repository root:
+
+```sh
+godot --headless --editor --import
+./tools/export_web.sh --threads
+python3 tools/serve_web.py build/web-threads
+```
+
+Open `http://127.0.0.1:8000/` to test the threaded build. Use `build/web-threads`
+for the dedicated Render static site. In the site's **Headers** settings,
+apply these HTTP response headers to `/*`:
+
+```http
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Embedder-Policy: require-corp
+```
+
+Serve the site over HTTPS and keep the generated files together on the same
+origin. In the browser, `crossOriginIsolated` should be `true`. Serve `.wasm`
+as `application/wasm` and `.pck` as `application/octet-stream`.
+
+For hosts without cross-origin isolation, run `./tools/export_web.sh` and
+publish `build/web` instead. The threaded build shows an error if isolation is
+missing; the fallback is a separate export.
+
 ## Design spec
 
 Full 135-section pre-production spec: [`docs/game-design-spec.md`](docs/game-design-spec.md)

@@ -24,6 +24,10 @@ static func prepare_sliced(checkpoint: Callable, identity_value: Variant) -> Dic
 		int(seeds["route"]),
 		IDENTITIES.generation_options(identity)
 	)
+	return from_prepared(identity, prepared)
+
+
+static func from_prepared(identity: Dictionary, prepared: Dictionary) -> Dictionary:
 	if prepared.is_empty():
 		return {}
 	var strip := String(identity["route_shape"]) == "strip"
