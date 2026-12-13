@@ -84,20 +84,38 @@ func _run_test() -> void:
 	if not _expect(_preview.get("identity_fingerprint") == identity["fingerprint"] and not _preview.get("points", PackedVector2Array()).is_empty(), "threadless circuit preview must resolve"):
 		return
 	var preview_msec := Time.get_ticks_msec() - started
+	if not await _verify_automatic_load_retry(app):
+		return
 	started = Time.get_ticks_msec()
+	var failure_modes: Array[int] = []
+	app.set("_race_resource_loader", func(path: String, mode: int) -> Resource:
+		failure_modes.append(mode)
+		return null if failure_modes.size() <= 2 else ResourceLoader.load(path, "PackedScene", mode))
 	if not _expect(app.call("start_circuit_race", &"kitchen", &"classic", 24680, "rustbug"), "Quick Race must accept a supported circuit"):
 		return
 	if not _expect(_visible_button("Quit") == null, "Quit is unavailable while a race loads"):
 		return
+	while _visible_button("Retry") == null and Time.get_ticks_msec() - started < BUDGET_MSEC:
+		await process_frame
+	var retry := _visible_button("Retry")
+	var failed_screen: Node = app.get("_loading_screen")
+	if not _expect(retry != null and failure_modes.size() == 2 and failed_screen.get("phase") == "Race resources could not be loaded", "two failed loads must preserve the real error and show a Retry button"):
+		return
+	retry.pressed.emit()
+	if not _expect(app.get("_loading_screen") != failed_screen, "Retry must restart the race loading screen"):
+		return
 	while app.call("is_race_loading") and Time.get_ticks_msec() - started < BUDGET_MSEC:
 		await process_frame
-	if not _expect(not app.call("is_race_loading") and current_scene != null and current_scene.scene_file_path == RACE_SCENE and current_scene.has_node("RaceManager"), "threadless Quick Race must load within the budget"):
+	if not _expect(failure_modes.size() == 3 and not app.call("is_race_loading") and current_scene != null and current_scene.scene_file_path == RACE_SCENE and current_scene.has_node("RaceManager"), "Retry must open the same Quick Race within the budget"):
 		return
+	app.set("_race_resource_loader", Callable(app, "_load_scene_resources"))
 	var race_msec := Time.get_ticks_msec() - started
 	current_scene.call("_set_paused", true)
 	if not _expect(_visible_button("Resume") != null and _visible_button("Quit") == null, "the race pause menu does not expose the title-only Quit action"):
 		return
 	current_scene.call("_set_paused", false)
+	if not await _verify_touch_pause(current_scene):
+		return
 	if not await _verify_results_escape(app, current_scene):
 		return
 	THREAD_SUPPORT.test_override = true
@@ -125,8 +143,73 @@ func _run_test() -> void:
 	if not _expect(worker.get("main_thread") == false, "native preparation must still execute on a worker"):
 		return
 	preparation.queue_free()
-	print("WEB_RACE_LOADING_TEST PASS preview_ms=%d race_ms=%d desktop_worker=true" % [preview_msec, race_msec])
+	print("WEB_RACE_LOADING_TEST PASS automatic_retry retry_button orientation_pause menu_targets preview_ms=%d race_ms=%d desktop_worker=true" % [preview_msec, race_msec])
 	quit(0)
+
+
+func _verify_automatic_load_retry(app: Node) -> bool:
+	var cache_modes: Array[int] = []
+	app.set("_race_scene", null)
+	app.set("_race_resource_loader", func(path: String, mode: int) -> Resource:
+		cache_modes.append(mode)
+		return null if cache_modes.size() == 1 else ResourceLoader.load(path, "PackedScene", mode))
+	var packed: PackedScene = await app.call("_load_race_scene")
+	app.set("_race_scene", null)
+	return _expect(packed != null and cache_modes == [ResourceLoader.CACHE_MODE_REUSE, ResourceLoader.CACHE_MODE_IGNORE],
+		"a transient null load must automatically retry once without reusing the scene cache")
+
+
+func _verify_touch_pause(race: Node) -> bool:
+	var overlay: Control = race.get("_pause_overlay")
+	var desktop_resume: Button = race.get("_pause_resume_button")
+	if not _expect(desktop_resume.custom_minimum_size.y == 58.0 and desktop_resume.get_theme_font_size("font_size") == 18, "desktop Resume target and font must stay unchanged"):
+		return false
+	overlay.free()
+	var hud: RaceHUD = race.get("_race_hud")
+	hud.touch_mode = true
+	race.call("_create_pause_overlay")
+	race.call("_set_race_portrait", true)
+	if not _expect(paused and bool(race.get("_orientation_paused")), "portrait must automatically pause an active touch race"):
+		return false
+	var escape := InputEventKey.new()
+	escape.keycode = KEY_ESCAPE
+	escape.pressed = true
+	root.push_input(escape)
+	if not _expect(paused, "pause input must not resume a race in portrait"):
+		return false
+	race.call("_set_race_portrait", false)
+	if not _expect(not paused, "landscape must resume an automatic pause"):
+		return false
+	race.call("_set_paused", true)
+	race.call("_set_race_portrait", true)
+	race.call("_set_race_portrait", false)
+	await process_frame
+	if not _expect(paused and not bool(race.get("_orientation_paused")), "landscape must keep a manual pause"):
+		return false
+	if not _check_pause_targets(race.get("_pause_menu_panel")):
+		return false
+	race.call("_show_pause_settings")
+	await process_frame
+	if not _check_pause_targets(race.get("_pause_settings_panel")):
+		return false
+	race.call("_set_paused", false)
+	hud.touch_mode = false
+	return true
+
+
+func _check_pause_targets(panel: Control) -> bool:
+	const CSS_SCALE := 390.0 / 720.0
+	var bounds := Rect2(Vector2.ZERO, Vector2(1280, 720))
+	if not _expect(bounds.encloses(panel.get_global_rect()), "the touch panel must fit the landscape viewport"):
+		return false
+	for control: Control in panel.find_children("*", "Control", true, false):
+		if control is Button or control is HSlider:
+			if not _expect(control.size.y * CSS_SCALE >= 44.0 and bounds.encloses(control.get_global_rect()), "touch target must fit and be at least 44 CSS px: " + str(control.name)):
+				return false
+		if control is Button or (control is Label and control.is_visible_in_tree()):
+			if not _expect(float(control.get_theme_font_size("font_size")) * CSS_SCALE >= 12.0, "pause text must be at least 12 CSS px: " + str(control.name)):
+				return false
+	return true
 
 
 func _verify_results_escape(app: Node, race: Node) -> bool:

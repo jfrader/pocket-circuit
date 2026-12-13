@@ -114,6 +114,17 @@ test("phone rotation, render cap and menu hits work during a delayed save and su
   await page.waitForFunction(readProfile, true);
   await status.waitFor({ state: "hidden" });
 
+  await page.setViewportSize({ width: 390, height: 844 });
+  await rotate.waitFor();
+  assert.equal(await page.locator("#game").isVisible(), false, "portrait must cover the running canvas");
+  assert.equal(await page.locator("#game").evaluate(node => node.inert), true);
+  assert.deepEqual(await page.locator("#game").evaluate(node => [node.width, node.height]), [backing.width, backing.height],
+    "rotation must leave the hidden backing buffer at its landscape size");
+  await page.setViewportSize({ width: 844, height: 390 });
+  await canvas.waitFor();
+  assert.equal(await rotate.isVisible(), false);
+  assert.equal(await canvas.evaluate(node => node.inert), false);
+
   await page.evaluate(() => { window.holdNextProfileWrite = true; });
   await page.mouse.click(...await pointAtGame(page, 622, 565));
   await page.waitForFunction(() =>
