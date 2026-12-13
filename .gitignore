@@ -5,6 +5,7 @@
 .import/
 
 # Godot export / build artifacts
+/build/
 /builds/
 *.pck
 *.x86_64
