@@ -130,8 +130,13 @@ test("a portrait hybrid or a phone with a gamepad can start without touch drivin
     viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true,
   });
   await page.addInitScript(() => {
+    const gamepad = {
+      id: "Test standard gamepad", index: 0, connected: true, mapping: "standard",
+      axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })),
+      timestamp: 0,
+    };
     Object.defineProperty(navigator, "getGamepads", {
-      value: () => window.connectedPad ? [{ connected: true }] : [],
+      value: () => window.connectedPad ? [gamepad] : [],
     });
   });
   await page.goto(url);
