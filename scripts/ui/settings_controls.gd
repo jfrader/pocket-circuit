@@ -36,7 +36,7 @@ static func add_audio(parent: Control, settings: Dictionary, update: Callable, l
 		var row := HBoxContainer.new()
 		if layout.has("separation"):
 			row.add_theme_constant_override("separation", int(layout["separation"]))
-		var label := SKIN.style_label(Label.new(), 18, layout["color"], true)
+		var label := SKIN.style_label(Label.new(), int(layout.get("font_size", 18)), layout["color"], true)
 		label.text = String(definition["label"])
 		label.custom_minimum_size = Vector2(float(layout["label_width"]), 0)
 		label.autowrap_mode = int(layout.get("wrap", TextServer.AUTOWRAP_OFF))

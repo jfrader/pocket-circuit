@@ -667,6 +667,7 @@ func generated_circuit_identity(theme: StringName, room: StringName, seed: int, 
 var _prewarm_room_root: Node = null
 ## The worker loading the race scene, while it runs; waited for on exit.
 var _race_scene_thread: Thread = null
+var _race_resource_loader := Callable(self, "_load_scene_resources")
 ## The loaded race scene, kept so later races start from the cache.
 var _race_scene: PackedScene = null
 ## Circuits waiting to be prewarmed, one job at a time, and the keys queued or running.
@@ -1200,6 +1201,7 @@ func _begin_race_transition(vehicle_id: String = "") -> void:
 	_loading_screen.name = "RaceLoading"
 	_loading_screen.set("reduced_motion", reduced_motion)
 	_loading_screen.connect("cancel_requested", _cancel_race_loading)
+	_loading_screen.connect("retry_requested", _retry_race_loading)
 	add_child(_loading_screen)
 	if _shell:
 		_shell.visible = false
@@ -1262,15 +1264,21 @@ func _opponent_audio_vehicle_ids() -> PackedStringArray:
 ## cancels, or the load fails or outlasts RACE_LOAD_TIMEOUT_MSEC; a load left
 ## running finishes in the background and the next race joins it.
 func _load_race_scene() -> PackedScene:
-	if not THREAD_SUPPORT.available():
-		var inline_deadline := Time.get_ticks_msec() + RACE_LOAD_TIMEOUT_MSEC
-		await _yield_loading_frame()
-		if _loading_cancelled or Time.get_ticks_msec() > inline_deadline:
-			return null
-		_load_race_scene_inline()
-		return _race_scene if Time.get_ticks_msec() <= inline_deadline else null
-	_start_race_scene_load()
 	var deadline := Time.get_ticks_msec() + RACE_LOAD_TIMEOUT_MSEC
+	var packed := await _load_race_scene_once(deadline, ResourceLoader.CACHE_MODE_REUSE)
+	if packed != null or _loading_cancelled or Time.get_ticks_msec() >= deadline:
+		return packed
+	return await _load_race_scene_once(deadline, ResourceLoader.CACHE_MODE_IGNORE)
+
+
+func _load_race_scene_once(deadline: int, cache_mode: ResourceLoader.CacheMode) -> PackedScene:
+	if not THREAD_SUPPORT.available():
+		await _yield_loading_frame()
+		if _loading_cancelled or Time.get_ticks_msec() > deadline:
+			return null
+		_load_race_scene_inline(cache_mode)
+		return _race_scene if Time.get_ticks_msec() <= deadline else null
+	_start_race_scene_load(cache_mode)
 	while _race_scene_thread != null and _race_scene_thread.is_alive():
 		if _loading_cancelled or Time.get_ticks_msec() > deadline:
 			return null
@@ -1293,18 +1301,18 @@ func warm_race_scene() -> void:
 	_collect_race_scene_load()
 
 
-func _load_race_scene_inline() -> void:
+func _load_race_scene_inline(cache_mode: ResourceLoader.CacheMode = ResourceLoader.CACHE_MODE_REUSE) -> void:
 	if _race_scene == null:
-		_race_scene = _load_in_worker(RACE_SCENE) as PackedScene
+		_race_scene = _race_resource_loader.call(RACE_SCENE, cache_mode) as PackedScene
 
 
-func _start_race_scene_load() -> void:
+func _start_race_scene_load(cache_mode: ResourceLoader.CacheMode = ResourceLoader.CACHE_MODE_REUSE) -> void:
 	if _race_scene != null or _race_scene_thread != null:
 		return
 	_race_scene_thread = Thread.new()
-	if _race_scene_thread.start(_load_in_worker.bind(RACE_SCENE)) != OK:
+	if _race_scene_thread.start(_race_resource_loader.bind(RACE_SCENE, cache_mode)) != OK:
 		_race_scene_thread = null
-		_race_scene = load(RACE_SCENE) as PackedScene
+		_load_race_scene_inline(cache_mode)
 
 
 ## Takes a finished load's scene; a failed load leaves none, so the next race
@@ -1315,8 +1323,8 @@ func _collect_race_scene_load() -> void:
 		_race_scene_thread = null
 
 
-static func _load_in_worker(path: String) -> Resource:
-	return load(path)
+static func _load_scene_resources(path: String, cache_mode: ResourceLoader.CacheMode) -> Resource:
+	return ResourceLoader.load(path, "PackedScene", cache_mode)
 
 
 func complete_race_loading() -> bool:
@@ -1338,6 +1346,11 @@ func fail_race_loading(message: String) -> void:
 	_loading_failed = true
 	if is_instance_valid(_loading_screen):
 		_loading_screen.call("fail", message)
+
+
+func _retry_race_loading() -> void:
+	if _transitioning_to_race and _loading_failed and not _loading_cancelled:
+		_begin_race_transition(String(current_race_session.get("vehicle_id", "")))
 
 
 func _cancel_race_loading() -> void:

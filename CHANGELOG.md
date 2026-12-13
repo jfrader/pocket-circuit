@@ -3,6 +3,8 @@
 ## [Unreleased]
 
 ### Fixed
+- Race loading retries a failed resource load once and offers Retry if it still fails.
+- Browser touch races pause when rotated to portrait and keep manual pauses when rotated back. Pause controls are larger in landscape.
 - Race HUD captions and driver tags are larger in browser touch mode.
 - Browser text and graphics render at the screen’s pixel density, with the game still framed at 16:9.
 - The browser loader shows downloaded megabytes when the total size is unknown and offers Reload after a stalled transfer.
