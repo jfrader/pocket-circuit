@@ -397,9 +397,10 @@
     }
 
     function resizeCanvas() {
+      const touch = window.pocketCircuitTouchOnly;
+      if (touch && portrait.matches && shell.classList.contains("is-running")) return;
       const { width, height } = canvas.getBoundingClientRect();
       if (width <= 0 || height <= 0) return;
-      const touch = window.pocketCircuitTouchOnly;
       const budget = touch ? MAX_TOUCH_CANVAS_PIXELS : MAX_CANVAS_PIXELS;
       const scale = Math.min(window.devicePixelRatio, Math.sqrt(budget / (width * height)));
       const round = touch ? Math.floor : Math.round;
@@ -640,7 +641,10 @@
       track.hidden = !rotate;
       loading.hidden = true;
       controlsNotice.textContent = rotate ? ROTATE_MESSAGE : "";
-      if (!rotate) canvas.focus({ preventScroll: true });
+      if (!rotate) {
+        resizeCanvas();
+        canvas.focus({ preventScroll: true });
+      }
     }
 
     portrait.addEventListener("change", syncRunningOrientation);

@@ -118,6 +118,8 @@ test("phone rotation, render cap and menu hits work during a delayed save and su
   await rotate.waitFor();
   assert.equal(await page.locator("#game").isVisible(), false, "portrait must cover the running canvas");
   assert.equal(await page.locator("#game").evaluate(node => node.inert), true);
+  assert.deepEqual(await page.locator("#game").evaluate(node => [node.width, node.height]), [backing.width, backing.height],
+    "rotation must leave the hidden backing buffer at its landscape size");
   await page.setViewportSize({ width: 844, height: 390 });
   await canvas.waitFor();
   assert.equal(await rotate.isVisible(), false);
