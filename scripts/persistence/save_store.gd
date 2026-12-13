@@ -8,6 +8,8 @@ const CURRENT_VERSION := 6
 const PLAYER_AVATAR_DEFAULT_SEED := 91001
 const PLAYER_AVATAR_MAX_SEED := 0x7FFFFFFF
 const DEFAULT_PATH := "user://pocket_circuit_save.json"
+const SAVE_SUFFIXES := ["", ".tmp", ".bak", ".bak.tmp"]
+const WEB_STAGING_DIRECTORY := "/pocket-circuit-save/"
 const VALID_DIFFICULTIES := ["sunday_drive", "club_circuit", "clockwork"]
 const CATALOG := preload("res://data/championship/catalog.gd")
 const CIRCUIT_IDENTITIES := preload("res://scripts/progression/championship_circuit_identity.gd")
@@ -24,10 +26,97 @@ var is_read_only := false
 var recovery_message: String = ""
 ## Injectable deterministic crash barriers; never installed by gameplay.
 var write_barrier: Callable
+var _browser_storage: JavaScriptObject
+var _browser_acknowledge: JavaScriptObject
+var _submit_browser_snapshot: Callable
+var _browser_error := ""
+var _browser_commit_pending := false
+signal browser_commit_finished
 
 
 func _init(injected_path: String = DEFAULT_PATH) -> void:
 	save_path = injected_path
+
+
+## The legacy IDBFS mount is read only. All browser writes stay in memory until
+## the shell commits the same validated files in one IndexedDB transaction.
+func open_browser_storage() -> bool:
+	_browser_storage = JavaScriptBridge.get_interface("pocketCircuitStorage")
+	if _browser_storage == null:
+		push_error("Browser save bridge is unavailable")
+		return false
+	_browser_acknowledge = JavaScriptBridge.create_callback(_on_browser_commit)
+	_submit_browser_snapshot = _send_browser_commit
+	var snapshot: String = _browser_storage.snapshot
+	var files := {}
+	if snapshot.is_empty():
+		if not OS.is_userfs_persistent():
+			_browser_storage.fail("Save storage is unavailable. Allow site storage and reload.")
+			return false
+		files = _snapshot_files()
+	else:
+		var parsed: Variant = JSON.parse_string(snapshot)
+		if parsed is not Dictionary:
+			_browser_storage.fail("The browser save could not be read.")
+			return false
+		files = parsed
+	save_path = WEB_STAGING_DIRECTORY + save_path.get_file()
+	if files.is_empty():
+		return true
+	if DirAccess.make_dir_recursive_absolute(WEB_STAGING_DIRECTORY) == OK:
+		for suffix: String in SAVE_SUFFIXES:
+			if not files.has(suffix):
+				continue
+			var file := FileAccess.open(save_path + suffix, FileAccess.WRITE)
+			if file == null or not file.store_string(String(files[suffix])):
+				_browser_storage.fail("The browser save could not be read.")
+				return false
+			file.close()
+		return true
+	_browser_storage.fail("The browser save could not be read.")
+	return false
+
+
+func commit_data(data: Dictionary) -> bool:
+	if not _browser_error.is_empty():
+		last_save_error = _browser_error
+		return false
+	if _browser_commit_pending:
+		last_save_error = "A browser save is already in progress"
+		return false
+	if not save_data(data):
+		return false
+	if not _submit_browser_snapshot.is_valid():
+		return true
+	_browser_commit_pending = true
+	# A JS callback can run synchronously for a denied transaction. Defer
+	# dispatch so the waiter is attached before either outcome can arrive.
+	_submit_browser_snapshot.call_deferred(JSON.stringify(_snapshot_files()))
+	await browser_commit_finished
+	_browser_commit_pending = false
+	last_save_error = _browser_error
+	return _browser_error.is_empty()
+
+
+func browser_commit_failed() -> bool:
+	return not _browser_error.is_empty()
+
+
+func _snapshot_files() -> Dictionary:
+	var files := {}
+	for suffix: String in SAVE_SUFFIXES:
+		if FileAccess.file_exists(save_path + suffix):
+			files[suffix] = FileAccess.get_file_as_string(save_path + suffix)
+	return files
+
+
+func _send_browser_commit(snapshot: String) -> void:
+	_browser_storage.commit(snapshot, _browser_acknowledge)
+
+
+func _on_browser_commit(arguments: Array) -> void:
+	_browser_error = String(arguments[0])
+	browser_commit_finished.emit()
 
 
 func default_data() -> Dictionary:
@@ -347,7 +436,7 @@ func _read_candidate(path: String) -> Dictionary:
 
 func _newest_candidate() -> Dictionary:
 	var newest := {}
-	for suffix: String in ["", ".tmp", ".bak", ".bak.tmp"]:
+	for suffix: String in SAVE_SUFFIXES:
 		if suffix.begins_with(".bak") and not newest.is_empty() and newest["path"] in [save_path, save_path + ".tmp"]:
 			continue
 		var candidate := _read_candidate(save_path + suffix)

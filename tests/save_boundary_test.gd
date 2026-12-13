@@ -35,6 +35,16 @@ class ResetShell extends CanvasLayer:
 	func show_map() -> void:
 		pass
 
+class BrowserStore extends SaveStore:
+	signal snapshot_submitted(snapshot: String)
+
+	func _init(path: String) -> void:
+		super(path)
+		_submit_browser_snapshot = snapshot_submitted.emit
+
+	func acknowledge(error: String) -> void:
+		_on_browser_commit([error])
+
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -45,8 +55,46 @@ func _run() -> void:
 		if not check.call():
 			quit(1)
 			return
+	if not await _browser_commit_boundary():
+		quit(1)
+		return
 	print("SAVE_BOUNDARY_TEST PASS")
 	quit(0)
+
+
+func _browser_commit_boundary() -> bool:
+	var store := BrowserStore.new(TEST_PATH)
+	store.remove_save()
+	var data := store.default_data()
+	var outcomes: Array[bool] = []
+	var invalid := data.duplicate(true)
+	invalid["current_run"] = "invalid"
+	if not _expect(not await store.commit_data(invalid) and not store.browser_commit_failed(), "validation failure permits a corrected browser save"):
+		return false
+	_record_commit(store, data, outcomes)
+	var snapshot: String = await store.snapshot_submitted
+	var staged: Dictionary = JSON.parse_string(snapshot)
+	if not _expect(outcomes.is_empty() and staged.has(""), "staged browser writes must wait for storage acknowledgement"):
+		return false
+	if not _expect(not await store.commit_data(data), "overlapping writes cannot share an acknowledgement"):
+		return false
+	store.acknowledge("")
+	if not _expect(outcomes == [true], "a completed browser transaction publishes success"):
+		return false
+	data["reduced_motion"] = true
+	_record_commit(store, data, outcomes)
+	await store.snapshot_submitted
+	store.acknowledge("Browser storage is full")
+	if not _expect(outcomes == [true, false] and store.last_save_error == "Browser storage is full", "a failed browser transaction publishes its error"):
+		return false
+	var can_save := await store.commit_data(data)
+	store.remove_save()
+	return _expect(not can_save, "a blocked browser session cannot stage more changes")
+
+
+func _record_commit(store: SaveStore, data: Dictionary, outcomes: Array[bool]) -> void:
+	var saved := await store.commit_data(data)
+	outcomes.append(saved)
 
 
 func _receipt_bounds() -> bool:

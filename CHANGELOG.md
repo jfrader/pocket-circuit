@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Fixed
+- Browser saves finish before progress is confirmed. A second tab cannot overwrite an open game's save, and storage failures stop play with a message.
 - Finishing places above twentieth use the correct ordinal suffix, such as 21ST, 22ND and 23RD.
 - Act-rival car prizes request a Steam inventory drop, just like optional-duel car wins.
 - Run results stay blocked on RETRY SAVE until the outcome is saved; a victory is never shown with an undurable result.
