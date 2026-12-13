@@ -129,7 +129,7 @@ func fit(held_index: int, button: Button) -> void:
 		return
 	play_confirm.call()
 	var part_id := String(held_parts[held_index]["part"]) if held_index >= 0 and held_index < held_parts.size() else ""
-	action_store.call("run_bench_fit", held_index)
+	await action_store.call("run_bench_fit", held_index)
 	finish_confirmation(button, "Bench*", Callable(self, "confirm").bind(button, &"fit", part_id))
 
 
@@ -141,7 +141,7 @@ func repair(button: Button) -> void:
 	if session == null:
 		return
 	var old_wear := session.run_state.get_car_wear(session.current_car_id)
-	if not bool(action_store.call("run_bench_repair", session.current_car_id)):
+	if not bool(await action_store.call("run_bench_repair", session.current_car_id)):
 		return
 	var new_wear := session.run_state.get_car_wear(session.current_car_id)
 	finish_confirmation(button, "Bench*", Callable(self, "confirm").bind(button, &"repair"), {

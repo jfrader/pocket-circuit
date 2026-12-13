@@ -190,6 +190,11 @@ func _ready() -> void:
 	_race_asset_preloader.call("start", self)
 	var active_save_path: String = "user://tests/pocket_circuit_app_autoload_test.json" if _test_mode else SaveStore.DEFAULT_PATH
 	_save_store = SAVE_STORE_SCRIPT.new(active_save_path)
+	if THREAD_SUPPORT.web():
+		set_process(false)
+		if not _save_store.open_browser_storage():
+			get_viewport().gui_disable_input = true
+			return
 	if _test_mode:
 		_save_store.remove_save()
 	_save_data = _save_store.load_data()
@@ -201,7 +206,7 @@ func _ready() -> void:
 			_save_data["garage_cars"] = _garage_with(RUN_SESSION.salvage_won_cars(stored_run as Dictionary))
 			_save_data["current_run"] = {}
 			if not is_save_read_only():
-				_save_candidate(_save_data.duplicate(true))
+				await _save_candidate(_save_data.duplicate(true))
 	steam = STEAM_SERVICE.new()
 	steam.name = "SteamService"
 	add_child(steam)
@@ -210,7 +215,7 @@ func _ready() -> void:
 	if not _test_mode and steam.connect_steam():
 		steam.refresh()
 	_install_held_vehicles()
-	_settle_race_in_flight()
+	await _settle_race_in_flight()
 	reduced_camera_shake = bool(_save_data["reduced_camera_shake"])
 	reduced_motion = bool(_save_data["reduced_motion"])
 	_apply_settings()
@@ -219,7 +224,8 @@ func _ready() -> void:
 	if bool(_save_data["first_run"]):
 		_save_data["first_run"] = false
 		if not _test_mode:
-			_save()
+			await _save()
+	set_process(true)
 	call_deferred("_sync_current_scene")
 	if "--release-smoke" in OS.get_cmdline_user_args():
 		call_deferred("_run_release_smoke")
@@ -307,7 +313,7 @@ func save_player_avatar(seed: int) -> bool:
 	if candidate == _save_data:
 		_install_player_avatar()
 		return true
-	if not _save_candidate(candidate):
+	if not await _save_candidate(candidate):
 		return false
 	_save_data = candidate
 	_install_player_avatar()
@@ -345,7 +351,7 @@ func request_new_championship() -> void:
 	if has_championship_progress():
 		_shell.call("show_reset_confirmation")
 	else:
-		confirm_new_championship()
+		await confirm_new_championship()
 
 
 func confirm_new_championship() -> bool:
@@ -363,7 +369,7 @@ func confirm_new_championship() -> bool:
 		CATALOG.championship_vehicle_ids(),
 		ROSTER_SIZE
 	)
-	if not _save_candidate(candidate):
+	if not await _save_candidate(candidate):
 		_show_save_error(
 			"Championship not started",
 			Callable(self, "confirm_new_championship"),
@@ -389,7 +395,7 @@ func finish_ending(destination: String = "map") -> bool:
 	var candidate := _save_data.duplicate(true)
 	if CATALOG.is_ending_pending(candidate):
 		candidate["ending_seen"] = true
-		if not _save_candidate(candidate):
+		if not await _save_candidate(candidate):
 			_show_save_error(
 				"Championship ending not saved",
 				Callable(self, "finish_ending").bind(destination),
@@ -465,8 +471,10 @@ func start_race(event_id: String, vehicle_id: String, quick_race: bool = false, 
 	if quick_race and event.has("generated_circuit_identity"):
 		candidate["circuit_history"] = CIRCUIT_LIBRARY.add_recent(candidate.get("circuit_history"), event["generated_circuit_identity"])
 	if candidate != _save_data:
-		if _save_candidate(candidate):
+		if await _save_candidate(candidate):
 			_save_data = candidate
+		elif _save_store.browser_commit_failed():
+			return
 		elif not quick_race:
 			_show_save_error(
 				"Vehicle choice not saved",
@@ -491,7 +499,7 @@ func start_race(event_id: String, vehicle_id: String, quick_race: bool = false, 
 
 
 func start_mastery_run(event_id: String, vehicle_id: String) -> void:
-	start_race(event_id, vehicle_id, false, true)
+	await start_race(event_id, vehicle_id, false, true)
 
 
 func get_mastery_state(event_id: String, vehicle_id: String = "") -> Dictionary:
@@ -570,7 +578,7 @@ func _run_next_mastery_calibration() -> void:
 		var metrics: Dictionary = await worker.run_sliced_data_job(MASTERY.prepare_circuit_metrics_sliced.bind(event))
 		_mastery_calibration_worker.queue_free()
 		_mastery_calibration_worker = null
-		if _store_mastery_circuit_metrics(event, metrics):
+		if await _store_mastery_circuit_metrics(event, metrics):
 			_mastery_calibration_failures.erase(event_id)
 		else:
 			_mastery_calibration_failures[event_id] = true
@@ -600,7 +608,7 @@ func _store_mastery_circuit_metrics(event: Dictionary, metrics_value: Variant) -
 	metrics_map[key] = metrics.duplicate(true)
 	var candidate := _save_data.duplicate(true)
 	candidate["mastery_circuit_metrics"] = metrics_map
-	if not _save_candidate(candidate):
+	if not await _save_candidate(candidate):
 		return false
 	_save_data = candidate
 	return true
@@ -885,7 +893,7 @@ func set_circuit_favorite(identity_value: Dictionary, favorite: bool) -> bool:
 	candidate["favorite_circuits"] = CIRCUIT_LIBRARY.add_favorite(favorites, identity) if favorite else CIRCUIT_LIBRARY.remove_favorite(favorites, String(identity["fingerprint"]))
 	if candidate == _save_data:
 		return true
-	if not _save_candidate(candidate):
+	if not await _save_candidate(candidate):
 		return false
 	_save_data = candidate
 	return true
@@ -928,7 +936,7 @@ func start_circuit_race(theme: StringName, room: StringName, seed: int, vehicle_
 		}
 		_begin_race_transition(vehicle_id)
 		return true
-	return _start_generated_identity_race(identity, vehicle_id, "quick")
+	return await _start_generated_identity_race(identity, vehicle_id, "quick")
 
 
 func start_strip_race(theme: StringName, room: StringName, seed: int, vehicle_id: String, reverse: bool = false, length_tier: String = "standard", theme_b: StringName = &"") -> bool:
@@ -937,13 +945,13 @@ func start_strip_race(theme: StringName, room: StringName, seed: int, vehicle_id
 	var identity := GENERATED_CIRCUITS.create(theme, room, seed, reverse, 0, "", "", {}, length_tier, GENERATED_CIRCUITS.DEFAULT_ROAD_WIDTH, "strip", theme_b)
 	if identity.is_empty():
 		return false
-	return _start_generated_identity_race(identity, vehicle_id, "strip")
+	return await _start_generated_identity_race(identity, vehicle_id, "strip")
 
 
 func start_discovery_race(identity_value: Dictionary, vehicle_id: String, preview_fingerprint: String = "") -> bool:
 	if _transitioning_to_race or preview_fingerprint.length() != 16:
 		return false
-	return _start_generated_identity_race(identity_value, vehicle_id, "discovery", preview_fingerprint)
+	return await _start_generated_identity_race(identity_value, vehicle_id, "discovery", preview_fingerprint)
 
 
 func _start_generated_identity_race(identity_value: Dictionary, vehicle_id: String, mode: String, preview_fingerprint: String = "") -> bool:
@@ -977,7 +985,9 @@ func _start_generated_identity_race(identity_value: Dictionary, vehicle_id: Stri
 	if candidate != _save_data:
 		if is_save_read_only():
 			candidate = _save_data
-		elif not _save_candidate(candidate):
+		elif not await _save_candidate(candidate):
+			if _save_store.browser_commit_failed():
+				return false
 			if mode == "discovery":
 				_show_save_error(
 					"Circuit history not saved",
@@ -1260,7 +1270,7 @@ func report_race_result(player_position: int, total_time: float, results: Array,
 		# An act advance clears resolved_nodes; retain the pending result's
 		# application state until its save lands, including terminal results.
 		if not bool(current_race_session.get("run_result_applied", false)):
-			if not _record_run_outcome(node_id, pos, dnf_flag, racer_count):
+			if not await _record_run_outcome(node_id, pos, dnf_flag, racer_count):
 				current_race_session["save_error"] = last_run_error
 				return false
 			var receipt: Dictionary = _save_data["pending_outcome"]
@@ -1281,7 +1291,7 @@ func report_race_result(player_position: int, total_time: float, results: Array,
 			"node_id": node_id,
 		}
 		current_race_session["post_race_destination"] = "run_board"
-		persist_current_run()
+		await persist_current_run()
 		if not run_save_error.is_empty():
 			current_race_session["save_error"] = run_save_error
 			current_race_session["result_save_failed"] = true
@@ -1335,12 +1345,12 @@ func report_race_result(player_position: int, total_time: float, results: Array,
 			int(current_race_session["result"]["position"])
 		)
 	var candidate: Dictionary = summary["save"]
-	if candidate != _save_data and not _save_candidate(candidate):
+	if candidate != _save_data and not await _save_candidate(candidate):
 		if mode == "mastery":
 			var records_only: Dictionary = candidate.duplicate(true)
 			records_only["personal_ghosts"] = (_save_data.get("personal_ghosts", []) as Array).duplicate(true)
 			summary["ghost_saved"] = false
-			if records_only != _save_data and _save_candidate(records_only):
+			if records_only != _save_data and await _save_candidate(records_only):
 				candidate = records_only
 			else:
 				current_race_session["save_error"] = _last_save_error
@@ -1474,10 +1484,12 @@ func abandon_race() -> void:
 		return
 	var mode := String(current_race_session.get("mode", "quick"))
 	if mode == "chase_sprint":
-		resolve_run_sprint("CAUGHT", {"terminal": true})
+		await resolve_run_sprint("CAUGHT", {"terminal": true})
 		return
 	if mode == "run":
-		_settle_race_in_flight()
+		await _settle_race_in_flight()
+		if _save_store.browser_commit_failed():
+			return
 	_destination = "run_board" if mode == "run" else ("discovery" if mode == "discovery" else ("title" if mode in ["quick", "strip"] else "map"))
 	current_race_session.clear()
 	get_tree().change_scene_to_file(BOOT_SCENE)
@@ -1497,13 +1509,13 @@ func dismiss_run_intro() -> bool:
 	if bool(_save_data.get("run_intro_seen", true)):
 		return true
 	_save_data["run_intro_seen"] = true
-	return _save_candidate(_save_data)
+	return await _save_candidate(_save_data)
 
 
 ## Starts a fresh run for the seed and persists its opening state.
 func start_run(run_seed: int) -> RunSession:
 	if _current_run_session != null:
-		abandon_run()
+		await abandon_run()
 		if _current_run_session != null and not is_save_read_only():
 			# The old night could not be saved; it stays until it can. A read-only
 			# save never will, so there the new night simply replaces it.
@@ -1512,7 +1524,9 @@ func start_run(run_seed: int) -> RunSession:
 	_run_drop_pending = false
 	_current_run_session = RUN_SESSION.create(run_seed)
 	steam_drops.clear()
-	persist_current_run()
+	await persist_current_run()
+	if _save_store.browser_commit_failed():
+		return null
 	return _current_run_session
 
 
@@ -1533,7 +1547,7 @@ func persist_current_run() -> void:
 	if candidate != _save_data:
 		if is_save_read_only():
 			last_run_error = "save is read-only"
-		elif not _save_candidate(candidate):
+		elif not await _save_candidate(candidate):
 			last_run_error = "save failed"
 		else:
 			_save_data = candidate
@@ -1551,7 +1565,7 @@ func abandon_run() -> void:
 	_run_drop_pending = false
 	if _current_run_session != null:
 		_current_run_session.failed = true
-	persist_current_run()
+	await persist_current_run()
 
 
 ## Every car in the garage plus the ones this night won (append only, no duplicates).
@@ -1605,7 +1619,7 @@ func _on_steam_cars_changed(cars: Array[Dictionary]) -> void:
 		return
 	# A cache write: it never reports into the player's save errors.
 	if not is_save_read_only():
-		_save_store.save_data(candidate)
+		await _save_store.commit_data(candidate)
 	_save_data["steam_cars"] = cars.duplicate(true)
 	_install_held_vehicles()
 
@@ -1627,7 +1641,7 @@ func garage_car_ids() -> Array[String]:
 ## Starts a new run on a random seed (every NEW RUN is a different night).
 ## Tests and reproducible cases use start_run(fixed_seed) directly.
 func start_new_run() -> RunSession:
-	return start_run(_random_seed(RUN_SEED_MAX))
+	return await start_run(_random_seed(RUN_SEED_MAX))
 
 
 ## Delegates to the session to move to a child node (if allowed), then persists
@@ -1638,10 +1652,10 @@ func enter_run_node(node_id: String) -> bool:
 		return false
 	var ok: bool = _current_run_session.enter_node(node_id)
 	if ok:
-		persist_current_run()
+		await persist_current_run()
 	else:
 		last_run_error = "refused"
-	return ok
+	return ok and not _save_store.browser_commit_failed()
 
 func _advance_or_check_node(node_id: String, allowed_types: Array) -> bool:
 	if _current_run_session == null:
@@ -1672,15 +1686,15 @@ func _advance_or_check_node(node_id: String, allowed_types: Array) -> bool:
 	if not _current_run_session.enter_node(target_id):
 		last_run_error = "failed to enter node"
 		return false
-	persist_current_run()
-	return true
+	await persist_current_run()
+	return not _save_store.browser_commit_failed()
 
 func start_run_race(node_id: String = "") -> bool:
-	return _start_run_event(node_id, ["race", "act_rival"])
+	return await _start_run_event(node_id, ["race", "act_rival"])
 
 
 func start_run_rival(node_id: String = "") -> bool:
-	return _start_run_event(node_id, ["rival"])
+	return await _start_run_event(node_id, ["rival"])
 
 
 func start_run_sprint(node_id: String) -> bool:
@@ -1723,7 +1737,9 @@ func resolve_run_sprint(outcome: String, _data: Dictionary = {}) -> void:
 		for vid: String in captured:
 			names.append(String(CATALOG.get_vehicle(vid).get("name", vid)))
 		run_haul_note = "IMPOUNDED · " + ", ".join(names)
-	persist_current_run()
+	await persist_current_run()
+	if _save_store.browser_commit_failed():
+		return
 	current_race_session.clear()
 	_destination = "run_arrival" if outcome == "ARRIVED" else "run_board"
 	if outcome == "ARRIVED":
@@ -1759,7 +1775,7 @@ func _start_run_event(node_id: String, allowed_types: Array) -> bool:
 	if circuit.is_empty():
 		last_run_error = "circuit could not be drawn"
 		return false
-	if not _advance_or_check_node(node_id, allowed_types):
+	if not await _advance_or_check_node(node_id, allowed_types):
 		return false
 	if not _current_run_session.is_race_pending():
 		last_run_error = "already raced"
@@ -1831,7 +1847,7 @@ func race_started() -> bool:
 	if String(current_race_session.get("mode", "")) != "run" or _current_run_session == null:
 		return true
 	if _current_run_session.start_race(String(current_race_session.get("run_node_id", "")), _field_size(current_race_session.get("event", {}))):
-		persist_current_run()
+		await persist_current_run()
 		if not run_save_error.is_empty():
 			_current_run_session.race_in_flight = {}
 			return false
@@ -1843,7 +1859,7 @@ func race_started() -> bool:
 ## closed mid-race) ends as a did-not-finish in last place. A mark that no longer
 ## matches the run is dropped rather than retried on every boot.
 func _settle_race_in_flight() -> void:
-	if not _replay_run_outcome():
+	if not await _replay_run_outcome():
 		return
 	if _current_run_session == null or _current_run_session.race_in_flight.is_empty():
 		return
@@ -1852,7 +1868,7 @@ func _settle_race_in_flight() -> void:
 	_commit_run_result(String(flight.get("node", "")), field, true, field)
 	if _current_run_session != null and not _current_run_session.race_in_flight.is_empty():
 		_current_run_session.race_in_flight = {}
-	persist_current_run()
+	await persist_current_run()
 
 
 ## Applies a run race outcome exactly once: rivals through resolve_rival (which
@@ -1890,7 +1906,7 @@ func _record_run_outcome(node: String, position: int, dnf: bool, field: int) -> 
 	var candidate := _save_data.duplicate(true)
 	candidate["current_run"] = RUN_SESSION.serialize(_current_run_session)
 	candidate["pending_outcome"] = OUTCOME_RECEIPT.create(_current_run_session, node, position, dnf, field)
-	if not _save_candidate(candidate):
+	if not await _save_candidate(candidate):
 		last_run_error = "outcome receipt save failed"
 		current_race_session["result_save_failed"] = true
 		return false
@@ -1907,7 +1923,7 @@ func _replay_run_outcome() -> bool:
 		if not _commit_run_result(String(receipt["node"]), int(receipt["position"]), bool(receipt["dnf"]), int(receipt["field"])):
 			return false
 		_pending_outcome_applied = true
-	persist_current_run()
+	await persist_current_run()
 	if not run_save_error.is_empty():
 		return false
 	_deliver_run_drop()
@@ -1931,86 +1947,86 @@ func _outcome_barrier(point: String) -> void:
 ## session action and persists it. The return value is the logical outcome; a
 ## failed save is reported through last_run_error, never by undoing the move.
 func run_bench_repair(car_key: String, node_id: String = "") -> bool:
-	return _run_seam(node_id, "bench", func() -> bool: return _current_run_session.bench_repair(car_key))
+	return await _run_seam(node_id, "bench", func() -> bool: return _current_run_session.bench_repair(car_key))
 
 
 func run_bench_fit(held_index: int, node_id: String = "") -> bool:
-	return _run_seam(node_id, "bench", func() -> bool: return _current_run_session.bench_fit(_current_run_session.current_car_id, held_index))
+	return await _run_seam(node_id, "bench", func() -> bool: return _current_run_session.bench_fit(_current_run_session.current_car_id, held_index))
 
 
 func run_bench_bank_haul() -> bool:
-	return _run_seam("", "bench", func() -> bool: return _current_run_session.bench_bank_haul())
+	return await _run_seam("", "bench", func() -> bool: return _current_run_session.bench_bank_haul())
 
 
 func run_bench_swap(car_key: String) -> bool:
-	return _run_seam("", "bench", func() -> bool: return _current_run_session.bench_swap(car_key))
+	return await _run_seam("", "bench", func() -> bool: return _current_run_session.bench_swap(car_key))
 
 
 func run_ransom_car(vehicle_id: String) -> bool:
-	return _run_seam("", "parts_van", func() -> bool: return _current_run_session.ransom_car(vehicle_id))
+	return await _run_seam("", "parts_van", func() -> bool: return _current_run_session.ransom_car(vehicle_id))
 
 
 func run_race_it_now() -> bool:
-	return _resolve_offer(func() -> bool: return _current_run_session.race_it_now())
+	return await _resolve_offer(func() -> bool: return _current_run_session.race_it_now())
 
 
 func run_send_it_ahead() -> bool:
-	return _resolve_offer(func() -> bool: return _current_run_session.send_it_ahead())
+	return await _resolve_offer(func() -> bool: return _current_run_session.send_it_ahead())
 
 
 func run_send_it_home() -> bool:
-	return _resolve_offer(func() -> bool: return _current_run_session.send_it_home())
+	return await _resolve_offer(func() -> bool: return _current_run_session.send_it_home())
 
 
 ## Drives the car just won from now on; the offer closes.
 func run_take_offer() -> bool:
-	return _resolve_offer(func() -> bool: return _current_run_session.take_offer())
+	return await _resolve_offer(func() -> bool: return _current_run_session.take_offer())
 
 
 ## Keeps the current car; the won one stays won and the offer closes.
 func run_decline_offer() -> bool:
-	return _resolve_offer(func() -> bool: return _current_run_session.decline_offer())
+	return await _resolve_offer(func() -> bool: return _current_run_session.decline_offer())
 
 
 func _resolve_offer(action: Callable) -> bool:
 	if _current_run_session == null or not bool(action.call()):
 		last_run_error = "no offer"
 		return false
-	persist_current_run()
-	return true
+	await persist_current_run()
+	return not _save_store.browser_commit_failed()
 
 
 func run_buy_part(part_id: String, node_id: String = "") -> bool:
-	return _run_seam(node_id, "parts_van", func() -> bool: return _current_run_session.buy_part(part_id))
+	return await _run_seam(node_id, "parts_van", func() -> bool: return _current_run_session.buy_part(part_id))
 
 
 func run_buy_tow() -> bool:
-	return _run_seam("", "parts_van", func() -> bool: return _current_run_session.buy_tow())
+	return await _run_seam("", "parts_van", func() -> bool: return _current_run_session.buy_tow())
 
 
 func run_buy_nitro() -> bool:
-	return _run_seam("", "parts_van", func() -> bool: return _current_run_session.buy_nitro())
+	return await _run_seam("", "parts_van", func() -> bool: return _current_run_session.buy_nitro())
 
 
 func run_open_lockup(node_id: String = "") -> bool:
-	var opened := _run_seam(node_id, "lockup", func() -> bool: return not _current_run_session.open_lockup().is_empty())
+	var opened := await _run_seam(node_id, "lockup", func() -> bool: return not _current_run_session.open_lockup().is_empty())
 	if opened:
 		steam.trigger_car_drop()
 	return opened
 
 
 func run_resolve_errand(choice: int, node_id: String = "") -> bool:
-	return _run_seam(node_id, "errand", func() -> bool: return not _current_run_session.resolve_errand(choice).has("error"))
+	return await _run_seam(node_id, "errand", func() -> bool: return not _current_run_session.resolve_errand(choice).has("error"))
 
 
 func _run_seam(node_id: String, node_type: String, action: Callable) -> bool:
-	if not _advance_or_check_node(node_id, [node_type]):
+	if not await _advance_or_check_node(node_id, [node_type]):
 		return false
 	if not bool(action.call()):
 		last_run_error = "refused"
 		return false
-	persist_current_run()
-	return true
+	await persist_current_run()
+	return not _save_store.browser_commit_failed()
 
 
 func update_setting(key: String, value: Variant) -> bool:
@@ -2033,7 +2049,7 @@ func update_setting(key: String, value: Variant) -> bool:
 				return false
 		_:
 			return false
-	if not is_save_read_only() and candidate != _save_data and not _save_candidate(candidate):
+	if not is_save_read_only() and candidate != _save_data and not await _save_candidate(candidate):
 		_show_save_error(
 			"Settings not saved",
 			Callable(self, "_retry_setting").bind(key, value),
@@ -2050,7 +2066,7 @@ func update_setting(key: String, value: Variant) -> bool:
 
 
 func _retry_setting(key: String, value: Variant) -> void:
-	if update_setting(key, value):
+	if await update_setting(key, value):
 		_shell.call("show_settings")
 
 
@@ -2211,12 +2227,23 @@ func _release_joypad_actions() -> void:
 
 
 func _save() -> bool:
-	return _save_candidate(_save_data)
+	return await _save_candidate(_save_data)
 
 
 func _save_candidate(candidate: Dictionary) -> bool:
 	_last_save_error = ""
-	if not _save_store.save_data(candidate):
+	var viewport := get_viewport() if THREAD_SUPPORT.web() else null
+	var was_input_disabled := false
+	if viewport != null:
+		was_input_disabled = viewport.gui_disable_input
+		viewport.gui_disable_input = true
+	var saved := await _save_store.commit_data(candidate)
+	if viewport != null:
+		if _save_store.browser_commit_failed():
+			get_tree().paused = true
+		else:
+			viewport.gui_disable_input = was_input_disabled
+	if not saved:
 		_last_save_error = _save_store.last_save_error
 		push_warning(_last_save_error)
 		return false
@@ -2230,10 +2257,10 @@ func _show_save_error(title: String, retry_action: Callable, back_action: Callab
 
 func _run_release_smoke() -> void:
 	await get_tree().process_frame
-	if not confirm_new_championship():
+	if not await confirm_new_championship():
 		_release_smoke_fail("new championship did not persist")
 		return
-	start_race("kitchen_crumb_rush", "rustbug", false)
+	await start_race("kitchen_crumb_rush", "rustbug", false)
 	var startup_deadline := Time.get_ticks_msec() + 45000
 	while is_race_loading() and not _loading_failed and Time.get_ticks_msec() < startup_deadline:
 		await get_tree().process_frame

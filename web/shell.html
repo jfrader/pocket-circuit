@@ -166,6 +166,8 @@
 
     .error:empty { position: absolute; }
 
+    #reload { margin-block-start: var(--space-3); }
+
     canvas {
       position: absolute;
       width: min(100cqw, 100cqh * 16 / 9);
@@ -253,6 +255,7 @@
           </div>
           <button id="start" class="plate" type="button" hidden>Start</button>
           <p id="error" class="error" role="alert"></p>
+          <button id="reload" class="plate" type="button" hidden>Reload</button>
           <noscript>
             <style>#loading { display: none; }</style>
             <p class="error">JavaScript is disabled</p>
@@ -281,6 +284,7 @@
     const progress = document.getElementById("progress");
     const percentage = document.getElementById("percentage");
     const error = document.getElementById("error");
+    const reload = document.getElementById("reload");
     const fullscreen = document.getElementById("fullscreen");
     const fullscreenError = document.getElementById("fullscreen-error");
     const formatPercent = new Intl.NumberFormat(document.documentElement.lang, { style: "percent" });
@@ -301,6 +305,62 @@
       loading.hidden = true;
       start.hidden = true;
       error.textContent = message;
+    }
+
+    function blockGame(message) {
+      canvas.inert = true;
+      canvas.classList.remove("is-running");
+      shell.classList.remove("is-running");
+      launch.hidden = false;
+      track.hidden = false;
+      showError(message);
+      reload.hidden = false;
+      reload.focus();
+    }
+
+    reload.addEventListener("click", () => location.reload());
+
+    async function openSaveStorage() {
+      const storeName = "saves";
+      const key = "profile";
+      const database = await new Promise((resolve, reject) => {
+        const request = indexedDB.open("pocket-circuit", 1);
+        request.onupgradeneeded = () => request.result.createObjectStore(storeName);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+        request.onblocked = () => reject(new Error("Save database is blocked"));
+      });
+      const snapshot = await new Promise((resolve, reject) => {
+        const transaction = database.transaction(storeName);
+        const request = transaction.objectStore(storeName).get(key);
+        transaction.oncomplete = () => resolve(request.result ?? "");
+        transaction.onabort = () => reject(transaction.error);
+      });
+
+      window.pocketCircuitStorage = {
+        snapshot,
+        fail(message) {
+          blockGame(message);
+        },
+        commit(snapshot, acknowledge) {
+          function fail(reason) {
+            console.error(reason);
+            const message = reason?.name === "QuotaExceededError"
+              ? "Save failed: browser storage is full. Free up space and reload."
+              : "Save failed: browser storage is unavailable. Allow site storage and reload.";
+            blockGame(message);
+            acknowledge(message);
+          }
+          try {
+            const transaction = database.transaction(storeName, "readwrite", { durability: "strict" });
+            transaction.objectStore(storeName).put(snapshot, key);
+            transaction.oncomplete = () => acknowledge("");
+            transaction.onabort = () => fail(transaction.error);
+          } catch (reason) {
+            fail(reason);
+          }
+        },
+      };
     }
 
     function startupFailed(reason) {
@@ -361,6 +421,7 @@
           percentage.textContent = "";
           loading.hidden = false;
           await started;
+          if (error.textContent) return;
 
           launch.hidden = true;
           track.hidden = true;
@@ -394,7 +455,31 @@
       });
     }
 
-    prepare().catch(startupFailed);
+    async function prepareSingleWriter() {
+      try {
+        await navigator.locks.request("pocket-circuit-save", { ifAvailable: true }, async (lock) => {
+          if (!lock) {
+            blockGame("Pocket Circuit is already open. Close the other tab and reload.");
+            return;
+          }
+          try {
+            await openSaveStorage();
+          } catch (reason) {
+            console.error(reason);
+            blockGame("Save storage is unavailable. Allow site storage and reload.");
+            return;
+          }
+          await prepare();
+          // Hold the lock until this document is destroyed, even during loading.
+          await new Promise(() => {});
+        });
+      } catch (reason) {
+        console.error(reason);
+        blockGame("This browser cannot lock the save. Open Pocket Circuit in a supported browser.");
+      }
+    }
+
+    prepareSingleWriter();
   </script>
 </body>
 </html>
