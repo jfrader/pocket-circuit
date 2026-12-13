@@ -159,29 +159,39 @@ async function assertCanvasSize(page, css, backing) {
 test("the canvas matches device pixels up to the render cap and stays sized across fullscreen", { timeout: 150_000 }, async t => {
   const url = await serveExport(t);
   const browser = await browserFor(t);
-  const sizes = [
-    [1280, 720, 1, [1280, 720]],
-    [2560, 1440, 1, [2560, 1440]],
-    [3840, 2160, 1, [2560, 1440]],
-    [1280, 720, 2, [2560, 1440]],
-    [1280, 800, 2, [2428, 1517]],
-    [1280, 800, 3, [2428, 1517]],
+  const viewportsByDpr = [
+    [1, [
+      { width: 1280, height: 720, backing: [1280, 720] },
+      { width: 2560, height: 1440, backing: [2560, 1440] },
+      { width: 3840, height: 2160, backing: [2560, 1440] },
+    ]],
+    [2, [
+      { width: 1280, height: 720, backing: [2560, 1440] },
+      { width: 1280, height: 800, backing: [2428, 1517] },
+    ]],
+    [3, [
+      { width: 1280, height: 800, backing: [2428, 1517] },
+    ]],
   ];
-  for (const [width, height, deviceScaleFactor, backing] of sizes) {
+  for (const [deviceScaleFactor, viewports] of viewportsByDpr) {
+    const [{ width, height }] = viewports;
     const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor });
     try {
       await page.goto(url);
       await page.getByRole("button", { name: "Start", exact: true }).click({ timeout: 45_000 });
       await page.locator("#game.is-running").waitFor();
-      await assertCanvasSize(page, [width, height], backing);
-      if (deviceScaleFactor === 2) {
-        await page.getByRole("button", { name: "Fullscreen", exact: true }).click();
-        await page.waitForFunction(() => document.fullscreenElement?.id === "shell");
+      for (const { width, height, backing } of viewports) {
+        await page.setViewportSize({ width, height });
         await assertCanvasSize(page, [width, height], backing);
-        await page.getByRole("button", { name: "Exit fullscreen", exact: true }).click();
-        await page.waitForFunction(() => !document.fullscreenElement && document.activeElement?.id === "game");
-        await page.setViewportSize({ width: 960, height: 540 });
-        await assertCanvasSize(page, [960, 540], [1920, 1080]);
+        if (deviceScaleFactor === 2) {
+          await page.getByRole("button", { name: "Fullscreen", exact: true }).click();
+          await page.waitForFunction(() => document.fullscreenElement?.id === "shell");
+          await assertCanvasSize(page, [width, height], backing);
+          await page.getByRole("button", { name: "Exit fullscreen", exact: true }).click();
+          await page.waitForFunction(() => !document.fullscreenElement && document.activeElement?.id === "game");
+          await page.setViewportSize({ width: 960, height: 540 });
+          await assertCanvasSize(page, [960, 540], [1920, 1080]);
+        }
       }
     } finally {
       await page.close();
