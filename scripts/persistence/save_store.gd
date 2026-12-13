@@ -85,9 +85,6 @@ func commit_data(data: Dictionary) -> bool:
 		last_save_error = "A browser save is already in progress"
 		return false
 	if not save_data(data):
-		if _browser_storage != null and not is_read_only:
-			_browser_error = last_save_error
-			_browser_storage.fail("Save failed: %s. Reload the game." % last_save_error)
 		return false
 	if not _submit_browser_snapshot.is_valid():
 		return true

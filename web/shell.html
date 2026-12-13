@@ -290,6 +290,8 @@
     const fullscreen = document.getElementById("fullscreen");
     const fullscreenError = document.getElementById("fullscreen-error");
     const formatPercent = new Intl.NumberFormat(document.documentElement.lang, { style: "percent" });
+    const SAVE_TIMEOUT_MS = 5000;
+    const LOCK_UNAVAILABLE_MESSAGE = "This browser cannot lock saves. Open the HTTPS page in Chrome, Edge, Firefox or Safari.";
 
     function downloadProgress(current, total) {
       if (total <= 0) {
@@ -345,19 +347,38 @@
           blockGame(message);
         },
         commit(snapshot, acknowledge) {
-          function fail(reason) {
-            console.error(reason);
-            const message = reason?.name === "QuotaExceededError"
-              ? "Save failed: browser storage is full. Free up space and reload."
-              : "Save failed: browser storage is unavailable. Allow site storage and reload.";
-            blockGame(message);
+          let timeout;
+          let settled = false;
+          function finish(message) {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timeout);
+            if (message) blockGame(message);
             acknowledge(message);
+          }
+          function fail(reason) {
+            if (settled) return;
+            console.error(reason);
+            finish(reason?.name === "QuotaExceededError"
+              ? "Save failed: browser storage is full. Free up space and reload."
+              : "Save failed: browser storage is unavailable. Allow site storage and reload.");
           }
           try {
             const transaction = database.transaction(storeName, "readwrite", { durability: "strict" });
             transaction.objectStore(storeName).put(snapshot, key);
-            transaction.oncomplete = () => acknowledge("");
+            transaction.oncomplete = () => finish("");
             transaction.onabort = () => fail(transaction.error);
+            timeout = setTimeout(() => {
+              try {
+                transaction.abort();
+              } catch (reason) {
+                // A transaction that finished without delivering its event can no longer be rolled back.
+                console.error(reason);
+                finish("Save could not be confirmed. Reload the game.");
+                return;
+              }
+              finish("Save timed out. Reload the game.");
+            }, SAVE_TIMEOUT_MS);
           } catch (reason) {
             fail(reason);
           }
@@ -503,6 +524,10 @@
 
     async function prepareSingleWriter() {
       try {
+        if (!navigator.locks?.request) {
+          blockGame(LOCK_UNAVAILABLE_MESSAGE);
+          return;
+        }
         await navigator.locks.request("pocket-circuit-save", { ifAvailable: true }, async (lock) => {
           if (!lock) {
             blockGame("Pocket Circuit is already open. Close the other tab and reload.");
@@ -521,7 +546,7 @@
         });
       } catch (reason) {
         console.error(reason);
-        blockGame("This browser cannot lock the save. Open Pocket Circuit in a supported browser.");
+        blockGame(LOCK_UNAVAILABLE_MESSAGE);
       }
     }
 

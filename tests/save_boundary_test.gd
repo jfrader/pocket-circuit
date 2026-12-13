@@ -67,6 +67,10 @@ func _browser_commit_boundary() -> bool:
 	store.remove_save()
 	var data := store.default_data()
 	var outcomes: Array[bool] = []
+	var invalid := data.duplicate(true)
+	invalid["current_run"] = "invalid"
+	if not _expect(not await store.commit_data(invalid) and not store.browser_commit_failed(), "validation failure permits a corrected browser save"):
+		return false
 	_record_commit(store, data, outcomes)
 	var snapshot: String = await store.snapshot_submitted
 	var staged: Dictionary = JSON.parse_string(snapshot)
