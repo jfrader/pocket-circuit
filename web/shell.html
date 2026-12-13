@@ -290,6 +290,7 @@
 
     .shell.is-running .fullscreen-icon { display: block; }
     .shell.is-running #fullscreen-label { display: none; }
+    .shell.is-rotating #fullscreen { display: none; }
   </style>
 </head>
 <body>
@@ -364,6 +365,8 @@
     const primaryCoarse = matchMedia("(pointer: coarse)");
     const anyFine = matchMedia("(any-pointer: fine)");
     const portrait = matchMedia("(orientation: portrait)");
+    const gameOrientation = window.pocketCircuitOrientation = { portrait: portrait.matches, onChange: null };
+    const ROTATE_MESSAGE = "Rotate your phone to landscape";
     const formatPercent = new Intl.NumberFormat(document.documentElement.lang, {
       style: "percent", maximumFractionDigits: 1,
     });
@@ -465,7 +468,8 @@
       saveStatus.hidden = true;
       canvas.inert = true;
       canvas.classList.remove("is-running");
-      shell.classList.remove("is-running");
+      shell.classList.remove("is-running", "is-rotating");
+      controlsNotice.textContent = "";
       launch.hidden = false;
       track.hidden = false;
       showError(message);
@@ -607,7 +611,7 @@
         if (error.textContent) return;
         updateTouchMode();
         const rotate = window.pocketCircuitTouchOnly && portrait.matches;
-        controlsNotice.textContent = rotate ? "Rotate your phone to landscape" : "";
+        controlsNotice.textContent = rotate ? ROTATE_MESSAGE : "";
         if (rotate) {
           loading.hidden = true;
           start.hidden = true;
@@ -623,6 +627,23 @@
       update();
       return listeners;
     }
+
+    function syncRunningOrientation() {
+      gameOrientation.portrait = portrait.matches;
+      if (!shell.classList.contains("is-running") || !window.pocketCircuitTouchOnly) return;
+      const rotate = gameOrientation.portrait;
+      gameOrientation.onChange?.(rotate);
+      shell.classList.toggle("is-rotating", rotate);
+      canvas.classList.toggle("is-running", !rotate);
+      canvas.inert = rotate;
+      launch.hidden = !rotate;
+      track.hidden = !rotate;
+      loading.hidden = true;
+      controlsNotice.textContent = rotate ? ROTATE_MESSAGE : "";
+      if (!rotate) canvas.focus({ preventScroll: true });
+    }
+
+    portrait.addEventListener("change", syncRunningOrientation);
 
     async function prepare() {
       if (typeof Engine === "undefined") {
@@ -690,6 +711,7 @@
           canvas.classList.add("is-running");
           canvas.inert = false;
           canvas.focus({ preventScroll: true });
+          if (window.pocketCircuitTouchOnly && portrait.matches) syncRunningOrientation();
         } catch (reason) {
           startupFailed(reason);
         }

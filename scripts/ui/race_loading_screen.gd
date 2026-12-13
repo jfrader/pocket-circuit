@@ -1,6 +1,7 @@
 extends CanvasLayer
 
 signal cancel_requested
+signal retry_requested
 
 const BUTTON_SCRIPT := preload("res://scripts/ui/motorsport_button.gd")
 const SKIN := preload("res://scripts/ui/motorsport_skin.gd")
@@ -22,6 +23,7 @@ var max_gap_phase := ""
 var phase_times: Array[Dictionary] = []
 var _phase_label: Label
 var _status_label: Label
+var _retry_button: Button
 var _started := 0
 var _last_frame := 0
 var _phase_started := 0
@@ -77,6 +79,16 @@ func _ready() -> void:
 	cancel.focus_mode = Control.FOCUS_NONE
 	cancel.pressed.connect(func(): cancel_requested.emit())
 	root.add_child(cancel)
+	_retry_button = BUTTON_SCRIPT.new() as Button
+	SKIN.apply_button(_retry_button, true)
+	_retry_button.set("reduced_motion", reduced_motion)
+	_retry_button.text = "Retry"
+	_retry_button.add_theme_font_size_override("font_size", 24)
+	_retry_button.position = Vector2(COLUMN_X, 480.0)
+	_retry_button.size = Vector2(240.0, 84.0)
+	_retry_button.hide()
+	_retry_button.pressed.connect(func(): retry_requested.emit())
+	root.add_child(_retry_button)
 	_update_copy()
 
 
@@ -127,6 +139,8 @@ func fail(message: String) -> void:
 	_failed = true
 	phase = message
 	_update_copy()
+	_retry_button.show()
+	_retry_button.grab_focus()
 
 
 func metrics() -> Dictionary:
