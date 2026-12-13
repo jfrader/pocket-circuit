@@ -49,6 +49,11 @@ class LoopIndex:
 					nearest_index = index
 		return nearest_index
 
+	func sector_at(point: Vector2) -> int:
+		if not sectors_cache.has(point):
+			sectors_cache[point] = mini(SECTOR_COUNT - 1, int(float(closest_index(point)) / line.size() * SECTOR_COUNT))
+		return sectors_cache[point]
+
 
 class PolygonIndex:
 	var polygon: PackedVector2Array
@@ -185,47 +190,53 @@ static func _consider(
 				continue
 			var chord_key := Vector4(a.x, a.y, b.x, b.y)
 			if not chords.has(chord_key):
-				chords[chord_key] = _deep_chord(a, b, expanded, island, island_rect, island_index)
-			var deep: PackedVector2Array = chords[chord_key]
-			if deep.size() < CORE.CUT_MIN_DEEP_SAMPLES:
+				chords[chord_key] = _is_cut(a, b, expanded, island, island_rect, island_index, open_sector, loop_index)
+			if not chords[chord_key]:
 				continue
-			var crosses_open := false
-			if open_sector >= 0:
-				crosses_open = true
-				# Check rejoining samples first; any non-open point ends the same all-points predicate.
-				for index in range(deep.size() - 1, -1, -1):
-					var point := deep[index]
-					var sectors := loop_index.sectors_cache
-					if not sectors.has(point):
-						sectors[point] = mini(SECTOR_COUNT - 1, int(float(loop_index.closest_index(point)) / count * SECTOR_COUNT))
-					var sector: int = sectors[point]
-					if sector != open_sector:
-						crosses_open = false
-						break
-			if crosses_open:
-				continue
-			found.append({"a":a, "b":b, "start_index":start, "end_index":finish, "saved_mm":arc - chord, "deep_points":deep})
+			found.append({"a":a, "b":b, "start_index":start, "end_index":finish, "saved_mm":arc - chord, "expanded_boundary":expanded})
 
 
-static func _deep_chord(
+static func _is_cut(
 		a: Vector2, b: Vector2, expanded: PackedVector2Array, island: PackedVector2Array,
-		island_rect: Rect2, island_index: PolygonIndex
-) -> PackedVector2Array:
-	var deep := PackedVector2Array()
+		island_rect: Rect2, island_index: PolygonIndex, open_sector: int, loop_index: LoopIndex
+) -> bool:
 	var segment := PackedVector2Array([a, b])
 	if island.size() >= 3:
 		# An edge-free cell is wholly inside or outside. A strictly interior
 		# sample proves intersection; boundary cells never use this rejection.
 		if island_index.interior(a.lerp(b, 0.5)) or island_index.interior(a.lerp(b, 0.25)) or island_index.interior(a.lerp(b, 0.75)):
-			return deep
+			return false
 		var seg_rect := Rect2(a, b - a).abs()
 		if island_rect.intersects(seg_rect, true) and not Geometry2D.intersect_polyline_with_polygon(segment, island).is_empty():
-			return deep
+			return false
 	if Geometry2D.clip_polyline_with_polygon(segment, expanded).is_empty():
-		return deep
+		return false
+	var deep_count := 0
+	var outside_open_sector := open_sector < 0
+	for sample in range(CORE.CUT_SAMPLES - 1, -1, -1):
+		var point := _chord_sample(a, b, sample)
+		if Geometry2D.is_point_in_polygon(point, expanded):
+			continue
+		deep_count += 1
+		if not outside_open_sector:
+			outside_open_sector = loop_index.sector_at(point) != open_sector
+		if deep_count >= CORE.CUT_MIN_DEEP_SAMPLES and outside_open_sector:
+			return true
+	return false
+
+
+## Only blocker fitting needs every deep sample, in original chord order.
+static func deep_points(cut: Dictionary) -> PackedVector2Array:
+	var deep := PackedVector2Array()
+	var a: Vector2 = cut["a"]
+	var b: Vector2 = cut["b"]
+	var expanded: PackedVector2Array = cut["expanded_boundary"]
 	for sample in CORE.CUT_SAMPLES:
-		var point := a.lerp(b, float(sample) / float(CORE.CUT_SAMPLES - 1))
-		# Keep the exact native sample decisions, including ray-parity edge cases.
+		var point := _chord_sample(a, b, sample)
 		if not Geometry2D.is_point_in_polygon(point, expanded):
 			deep.append(point)
 	return deep
+
+
+static func _chord_sample(a: Vector2, b: Vector2, sample: int) -> Vector2:
+	return a.lerp(b, float(sample) / float(CORE.CUT_SAMPLES - 1))
