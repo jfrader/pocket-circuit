@@ -54,7 +54,6 @@
     }
 
     .stage {
-      container-type: size;
       flex: 1 0 17rem;
       display: flex;
       align-items: center;
@@ -155,8 +154,21 @@
     progress::-webkit-progress-value { background: var(--yellow); }
     progress::-moz-progress-bar { background: var(--yellow); }
 
+    progress:indeterminate {
+      background: linear-gradient(var(--yellow), var(--yellow)) center / 30% 100% no-repeat var(--paper);
+    }
+
+    progress:indeterminate::-webkit-progress-bar { background: transparent; }
+    progress:indeterminate::-moz-progress-bar { background: transparent; }
+
     @media (prefers-reduced-motion: no-preference) {
       progress::-webkit-progress-value { transition: width 140ms ease-out; }
+      progress:indeterminate { animation: loading 1.4s ease-in-out infinite alternate; }
+    }
+
+    @keyframes loading {
+      from { background-position: left; }
+      to { background-position: right; }
     }
 
     .error {
@@ -166,13 +178,11 @@
 
     .error:empty { position: absolute; }
 
+    #download-stall:not(:empty) { margin-block-start: var(--space-2); }
     #reload { margin-block-start: var(--space-3); }
 
     canvas {
       position: absolute;
-      width: min(100cqw, 100cqh * 16 / 9);
-      height: auto;
-      aspect-ratio: 16 / 9;
       visibility: hidden;
       background: var(--ink);
     }
@@ -224,8 +234,37 @@
       box-shadow: 1px 1px var(--ink);
     }
 
-    .shell.is-running .stage { background: var(--ink); }
-    .shell.is-running .stage:focus-within { border-color: var(--focus); }
+    .shell.is-running {
+      height: 100dvh;
+      min-height: 0;
+      padding: 0;
+      overflow: auto;
+      scrollbar-width: none;
+    }
+
+    /* Adaptive canvas fills the browser viewport. Godot draws the letterbox. */
+    .shell.is-running .stage {
+      flex: none;
+      height: 100dvh;
+      border: 0;
+      background: var(--ink);
+    }
+
+    .shell.is-running .toolbar { padding: 0 var(--space-4) var(--space-3); }
+
+    .fullscreen-icon { display: none; }
+
+    .shell.is-running #fullscreen {
+      position: fixed;
+      inset-block-start: calc(50% - var(--target) / 2);
+      inset-inline-end: var(--space-2);
+      z-index: 1;
+      width: var(--target);
+      padding: 0;
+    }
+
+    .shell.is-running .fullscreen-icon { display: block; }
+    .shell.is-running #fullscreen-label { display: none; }
   </style>
 </head>
 <body>
@@ -246,14 +285,15 @@
         <div class="launch-action">
           <div id="loading" class="loading">
             <div class="reading">
-              <span id="loading-label">Loading</span>
-              <span id="percentage" aria-hidden="true">—</span>
+              <span id="loading-label">Downloading</span>
+              <span id="download-reading">0 MB</span>
             </div>
             <progress id="progress" max="100" aria-labelledby="loading-label"></progress>
           </div>
           <p id="controls-notice" role="status"></p>
           <button id="start" class="plate" type="button" hidden>Start</button>
           <p id="error" class="error" role="alert"></p>
+          <p id="download-stall" class="error" role="status"></p>
           <button id="reload" class="plate" type="button" hidden>Reload</button>
           <noscript>
             <style>#loading { display: none; }</style>
@@ -261,13 +301,18 @@
           </noscript>
         </div>
       </section>
-      <canvas id="game" tabindex="0" width="1280" height="720" inert aria-labelledby="game-title"></canvas>
+      <canvas id="game" tabindex="0" inert aria-labelledby="game-title"></canvas>
     </div>
     <div class="toolbar">
       <a href="https://gurisitos.games/">gurisitos.games</a>
       <p id="save-status" role="status" hidden></p>
       <p id="fullscreen-error" class="error" role="status"></p>
-      <button id="fullscreen" class="plate" type="button" hidden>Fullscreen</button>
+      <button id="fullscreen" class="plate" type="button" aria-label="Fullscreen" aria-keyshortcuts="Alt+Enter" hidden>
+        <span id="fullscreen-label">Fullscreen</span>
+        <svg class="fullscreen-icon" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M7 2H2v5m11-5h5v5M2 13v5h5m11-5v5h-5"/>
+        </svg>
+      </button>
     </div>
   </main>
 
@@ -283,27 +328,61 @@
     const loading = document.getElementById("loading");
     const loadingLabel = document.getElementById("loading-label");
     const progress = document.getElementById("progress");
-    const percentage = document.getElementById("percentage");
+    const downloadReading = document.getElementById("download-reading");
+    const downloadStall = document.getElementById("download-stall");
     const error = document.getElementById("error");
     const reload = document.getElementById("reload");
     const saveStatus = document.getElementById("save-status");
     const fullscreen = document.getElementById("fullscreen");
+    const fullscreenLabel = document.getElementById("fullscreen-label");
     const fullscreenError = document.getElementById("fullscreen-error");
-    const formatPercent = new Intl.NumberFormat(document.documentElement.lang, { style: "percent" });
+    const formatPercent = new Intl.NumberFormat(document.documentElement.lang, {
+      style: "percent", maximumFractionDigits: 1,
+    });
+    const formatMB = new Intl.NumberFormat(document.documentElement.lang, {
+      style: "unit", unit: "megabyte", maximumFractionDigits: 2,
+    });
+    const BYTES_PER_MB = 1_000_000;
+    const DOWNLOAD_STALL_MS = 15_000;
     const SAVE_TIMEOUT_MS = 20_000;
     const SETTINGS_JOURNAL_KEY = "pocket-circuit-pending-settings";
     const LOCK_UNAVAILABLE_MESSAGE = "This browser cannot lock saves. Open the HTTPS page in Chrome, Edge, Firefox or Safari.";
+    let downloading = false;
+    let lastDownloadedBytes = 0;
+    let downloadTimeout;
+
+    function clearDownloadStall() {
+      clearTimeout(downloadTimeout);
+      downloadStall.textContent = "";
+      reload.hidden = true;
+    }
+
+    function watchDownload() {
+      clearDownloadStall();
+      downloadTimeout = setTimeout(() => {
+        downloadStall.textContent = "Download stalled.";
+        reload.hidden = false;
+      }, DOWNLOAD_STALL_MS);
+    }
 
     function downloadProgress(current, total) {
+      if (!downloading) return;
+      if (total > 0 && current >= total) {
+        clearDownloadStall();
+      } else if (current > lastDownloadedBytes) {
+        watchDownload();
+      }
+      lastDownloadedBytes = current;
+
       if (total <= 0) {
         progress.removeAttribute("value");
-        percentage.textContent = "—";
+        downloadReading.textContent = formatMB.format(current / BYTES_PER_MB);
         return;
       }
 
-      const percent = Math.min(100, Math.floor(100 * current / total));
-      progress.value = percent;
-      percentage.textContent = formatPercent.format(percent / 100);
+      const fraction = Math.min(1, current / total);
+      progress.value = fraction * 100;
+      downloadReading.textContent = formatPercent.format(fraction);
     }
 
     function showError(message) {
@@ -433,8 +512,11 @@
     }
 
     function startupFailed(reason) {
+      downloading = false;
+      clearDownloadStall();
       console.error(reason);
       showError("Game failed to load");
+      reload.hidden = false;
     }
 
     // Some Godot initialization failures reject an internal promise instead of init().
@@ -490,7 +572,7 @@
 
     async function prepare() {
       if (typeof Engine === "undefined") {
-        showError("Game failed to load");
+        startupFailed(new Error("Godot engine script did not load"));
         return;
       }
       if ($GODOT_THREADS_ENABLED && (!window.crossOriginIsolated || typeof SharedArrayBuffer === "undefined")) {
@@ -506,19 +588,22 @@
       const engine = new Engine({
         ...config,
         canvas,
-        canvasResizePolicy: 0,
         focusCanvas: false,
         onProgress: downloadProgress,
       });
 
       window.addEventListener("unhandledrejection", onStartupRejection);
       try {
+        downloading = true;
+        watchDownload();
         await Promise.all([
           Engine.load(config.executable, config.fileSizes?.[`${config.executable}.wasm`]),
           engine.init(),
           engine.preloadFile(pack, pack),
         ]);
         if (error.textContent) return;
+        downloading = false;
+        clearDownloadStall();
 
         waitForDrivingControls();
       } catch (reason) {
@@ -535,7 +620,7 @@
           start.hidden = true;
           loadingLabel.textContent = "Starting";
           progress.removeAttribute("value");
-          percentage.textContent = "";
+          downloadReading.textContent = "";
           loading.hidden = false;
           await started;
           if (error.textContent) return;
@@ -554,7 +639,7 @@
 
     if (document.fullscreenEnabled) {
       fullscreen.hidden = false;
-      fullscreen.addEventListener("click", async () => {
+      async function toggleFullscreen() {
         fullscreenError.textContent = "";
         try {
           if (document.fullscreenElement === shell) {
@@ -566,9 +651,23 @@
           console.error(reason);
           fullscreenError.textContent = "Fullscreen unavailable";
         }
-      });
+      }
+      fullscreen.addEventListener("click", toggleFullscreen);
+      canvas.addEventListener("keydown", event => {
+        if (!event.altKey || event.key !== "Enter") return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (!event.repeat) toggleFullscreen();
+      }, { capture: true });
       document.addEventListener("fullscreenchange", () => {
-        fullscreen.textContent = document.fullscreenElement === shell ? "Exit fullscreen" : "Fullscreen";
+        const label = document.fullscreenElement === shell ? "Exit fullscreen" : "Fullscreen";
+        fullscreenLabel.textContent = label;
+        fullscreen.setAttribute("aria-label", label);
+        fullscreen.title = label;
+        if (shell.classList.contains("is-running")) {
+          shell.scrollTop = 0;
+          canvas.focus({ preventScroll: true });
+        }
       });
     }
 

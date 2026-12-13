@@ -26,6 +26,16 @@ function start(page) {
   return page.getByRole("button", { name: "Start", exact: true }).click({ timeout: 60_000 });
 }
 
+async function clickGame(page, x, y) {
+  const canvas = await page.locator("#game.is-running").boundingBox();
+  const designWidth = 1280;
+  const designHeight = 720;
+  const scale = Math.min(canvas.width / designWidth, canvas.height / designHeight);
+  const left = canvas.x + (canvas.width - designWidth * scale) / 2;
+  const top = canvas.y + (canvas.height - designHeight * scale) / 2;
+  await page.mouse.click(left + x * scale, top + y * scale);
+}
+
 async function readProfile(expectedReducedMotion) {
   const database = await new Promise((resolve, reject) => {
     const request = indexedDB.open("pocket-circuit");
@@ -74,10 +84,9 @@ test("Settings work during a delayed boot save and survive reload before Indexed
   await status.filter({ hasText: "Saving…" }).waitFor();
   const canvas = page.locator("#game.is-running");
   await canvas.waitFor();
-  // The 1440×900 game canvas is drawn by Godot, so click the same controls a
-  // player uses: Options on the title screen, then the Reduced motion row.
-  await page.mouse.click(155, 602);
-  await page.mouse.click(700, 647);
+  // Options on the title screen, then the Reduced motion row.
+  await clickGame(page, 124, 524);
+  await clickGame(page, 622, 565);
   await page.waitForFunction(() => JSON.parse(localStorage.getItem("pocket-circuit-pending-settings"))?.reduced_motion === true);
   await page.waitForFunction(() => performance.now() - window.heldProfileWrite.since > 6_000);
   await status.filter({ hasText: "Saving…" }).waitFor();
@@ -88,7 +97,7 @@ test("Settings work during a delayed boot save and survive reload before Indexed
   await status.waitFor({ state: "hidden" });
 
   await page.evaluate(() => { window.holdNextProfileWrite = true; });
-  await page.mouse.click(700, 647);
+  await clickGame(page, 622, 565);
   await page.waitForFunction(() =>
     JSON.parse(localStorage.getItem("pocket-circuit-pending-settings"))?.reduced_motion === false
       && !window.heldProfileWrite.committed && !window.heldProfileWrite.released

@@ -3,6 +3,8 @@
 ## [Unreleased]
 
 ### Fixed
+- Browser text and graphics render at the screen’s pixel density, with the game still framed at 16:9.
+- The browser loader shows downloaded megabytes when the total size is unknown and offers Reload after a stalled transfer.
 - Browser race and Run results finish saving before progress is confirmed. A second tab cannot overwrite an open game's save.
 - Slow browser saves no longer freeze the title or Settings. Changes such as Reduced motion survive an immediate reload.
 - Finishing places above twentieth use the correct ordinal suffix, such as 21ST, 22ND and 23RD.
