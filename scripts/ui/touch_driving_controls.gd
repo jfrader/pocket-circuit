@@ -8,6 +8,7 @@ const PEDAL := 144.0
 const ACCELERATOR := 176.0
 const PAUSE_WIDTH := 112.0
 const PAUSE_CLEARANCE := EDGE + PAUSE_WIDTH + GAP
+const RECOVER_HEIGHT := 84.0
 const STEERING := [&"steer_left", &"steer_right"]
 const LABELS := {
 	&"accelerate": "Gas",
@@ -20,13 +21,18 @@ const LABELS := {
 
 var _plates: Dictionary[StringName, Rect2] = {}
 var _fingers: Dictionary[int, StringName] = {}
+var _finger_positions: Dictionary[int, Vector2] = {}
+# Keep steering ownership as the thumb crosses the neutral gap between pads.
 var _steering_fingers: Array[int] = []
 var _actions: Array[StringName] = []
 var _touch_device: bool
 
 
 static func is_touch_device() -> bool:
-	return OS.has_feature("web_android") or OS.has_feature("web_ios") or DisplayServer.is_touchscreen_available()
+	if OS.has_feature("web"):
+		var browser := JavaScriptBridge.get_interface("window")
+		return browser != null and browser.pocketCircuitTouchOnly == true
+	return DisplayServer.is_touchscreen_available()
 
 
 func _init(touch_device: bool = is_touch_device()) -> void:
@@ -43,22 +49,26 @@ func _ready() -> void:
 
 
 func _layout() -> void:
-	_release_all()
 	var bottom := size.y - EDGE - PAD
 	var upper := bottom - PAD - GAP
 	var gas := size.x - EDGE - ACCELERATOR
 	var brake := gas - GAP - PEDAL
+	var pause_left := size.x - EDGE - PAUSE_WIDTH
 	_plates = {
 		&"steer_left": Rect2(EDGE, bottom, PAD, PAD),
 		&"steer_right": Rect2(EDGE + PAD + GAP, bottom, PAD, PAD),
-		&"reset": Rect2(EDGE, upper, PAD + GAP, PAD),
+		&"reset": Rect2(pause_left, EDGE + PAD + GAP, PAUSE_WIDTH, RECOVER_HEIGHT),
 		&"brake": Rect2(brake, bottom, PEDAL, PAD),
 		&"accelerate": Rect2(gas, bottom, ACCELERATOR, PAD),
 		&"handbrake": Rect2(brake, upper, PEDAL, PAD),
 		&"boost": Rect2(gas, upper, ACCELERATOR, PAD),
-		&"pause": Rect2(size.x - EDGE - PAUSE_WIDTH, EDGE, PAUSE_WIDTH, PAD),
+		&"pause": Rect2(pause_left, EDGE, PAUSE_WIDTH, PAD),
 	}
-	queue_redraw()
+	for index: int in _fingers.keys():
+		var action := _fingers[index]
+		if action != &"" and not _plates[action].has_point(_finger_positions[index]):
+			_forget_finger(index)
+	_sync_actions()
 
 
 func reserved_rects() -> Array[Rect2]:
@@ -95,26 +105,32 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		_handle_touch(event)
 	elif event is InputEventScreenDrag and _fingers.has(event.index):
+		var touch_position: Vector2 = make_input_local(event).position
+		_finger_positions[event.index] = touch_position
 		if event.index in _steering_fingers:
-			var action := _plate_at(make_input_local(event).position)
-			_fingers[event.index] = action if action in STEERING else &""
-			_sync_actions()
+			var action := _plate_at(touch_position)
+			if action not in STEERING:
+				action = &""
+			if _fingers[event.index] != action:
+				_fingers[event.index] = action
+				_sync_actions()
 		get_viewport().set_input_as_handled()
 
 
 func _handle_touch(event: InputEventScreenTouch) -> void:
-	var action := _plate_at(make_input_local(event).position)
+	var touch_position: Vector2 = make_input_local(event).position
+	var action := _plate_at(touch_position)
 	if event.pressed and not event.canceled:
 		if action == &"":
 			return
 		_fingers[event.index] = action
+		_finger_positions[event.index] = touch_position
 		if action in STEERING:
 			_steering_fingers.append(event.index)
 		_sync_actions()
 	elif _fingers.has(event.index):
 		var pause_tapped := not event.canceled and action == &"pause" and _fingers[event.index] == &"pause"
-		_fingers.erase(event.index)
-		_steering_fingers.erase(event.index)
+		_forget_finger(event.index)
 		_sync_actions()
 		if pause_tapped:
 			_send_action(&"pause", true)
@@ -159,8 +175,15 @@ func _send_action(action: StringName, pressed: bool) -> void:
 
 func _release_all() -> void:
 	_fingers.clear()
+	_finger_positions.clear()
 	_steering_fingers.clear()
 	_sync_actions()
+
+
+func _forget_finger(index: int) -> void:
+	_fingers.erase(index)
+	_finger_positions.erase(index)
+	_steering_fingers.erase(index)
 
 
 func _on_visibility_changed() -> void:

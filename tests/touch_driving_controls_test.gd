@@ -52,6 +52,28 @@ func _run() -> void:
 	if not _expect(not Input.is_action_pressed("accelerate"), "both released input sources must leave gas neutral"):
 		return
 
+	var initial_size := controls.size
+	_touch(10, gas, true)
+	_touch(11, left, true)
+	controls.size += Vector2(20, 10)
+	Input.flush_buffered_events()
+	if not _expect(Input.is_action_pressed("accelerate") and Input.is_action_pressed("steer_left"), "a resize must preserve contacts still inside their pads"):
+		return
+	_touch(10, gas, false)
+	if not _expect(not Input.is_action_pressed("accelerate") and Input.is_action_pressed("steer_left"), "a preserved contact must release independently after a resize"):
+		return
+	_touch(12, gas, true)
+	controls.size.x += 140
+	Input.flush_buffered_events()
+	if not _expect(not Input.is_action_pressed("accelerate") and Input.is_action_pressed("steer_left"), "a resize must release only a contact outside its relocated pad"):
+		return
+	_touch(11, left, false)
+	controls.size = initial_size
+
+	_touch(13, left - Vector2(0, 105), true)
+	if not _expect(not Input.is_action_pressed("reset"), "the area just above left steering must not reset the car"):
+		return
+	_touch(13, left - Vector2(0, 105), false)
 	for action: StringName in [&"brake", &"handbrake", &"boost", &"reset"]:
 		var plate: Rect2 = controls.get("_plates")[action]
 		_touch(3, plate.get_center(), true)
@@ -95,7 +117,7 @@ func _run() -> void:
 	Input.flush_buffered_events()
 	if not _expect(not Input.is_action_pressed("accelerate") and not Input.is_action_pressed("steer_left"), "leaving the race must clear all held actions"):
 		return
-	print("TOUCH_DRIVING_CONTROLS_TEST PASS multitouch_cancel_pause_focus_exit_keyboard")
+	print("TOUCH_DRIVING_CONTROLS_TEST PASS multitouch_resize_cancel_pause_focus_exit_keyboard")
 	quit(0)
 
 

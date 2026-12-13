@@ -1556,7 +1556,7 @@ func _create_phase_one_ui() -> void:
 	_race_hud.touch_mode = TOUCH_DRIVING.is_touch_device()
 	hud.add_child(_race_hud)
 	if _race_hud.touch_mode:
-		_touch_driving = TOUCH_DRIVING.new()
+		_touch_driving = TOUCH_DRIVING.new(_race_hud.touch_mode)
 		_touch_driving.name = "TouchDrivingControls"
 		_race_hud.add_child(_touch_driving)
 

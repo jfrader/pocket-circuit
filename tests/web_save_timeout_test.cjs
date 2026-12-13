@@ -83,6 +83,7 @@ test("phone rotation, render cap and menu hits work during a delayed save and su
   const rotate = page.getByRole("status").filter({ hasText: "Rotate your phone to landscape" });
   await rotate.waitFor({ timeout: 60_000 });
   assert.equal(await startButton(page).isVisible(), false);
+  assert.equal(await page.evaluate(() => window.pocketCircuitTouchOnly), true);
   await page.setViewportSize({ width: 844, height: 390 });
   await startButton(page).tap();
   assert.equal(await rotate.isVisible(), false);
@@ -122,6 +123,51 @@ test("phone rotation, render cap and menu hits work during a delayed save and su
   await page.reload();
   await startButton(page).tap({ timeout: 60_000 });
   await page.waitForFunction(readProfile, false);
+});
+
+test("a portrait hybrid or a phone with a gamepad can start without touch driving", { timeout: 120_000 }, async (t) => {
+  const { page, url } = await webPage(t, {
+    viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true,
+  });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "getGamepads", {
+      value: () => window.connectedPad ? [{ connected: true }] : [],
+    });
+  });
+  await page.goto(url);
+  const rotate = page.getByRole("status").filter({ hasText: "Rotate your phone to landscape" });
+  await rotate.waitFor({ timeout: 60_000 });
+  await page.evaluate(() => {
+    window.connectedPad = true;
+    window.dispatchEvent(new Event("gamepadconnected"));
+  });
+  await startButton(page).waitFor();
+  assert.equal(await page.evaluate(() => window.pocketCircuitTouchOnly), false);
+  await page.evaluate(() => {
+    window.connectedPad = false;
+    window.dispatchEvent(new Event("gamepaddisconnected"));
+  });
+  await rotate.waitFor();
+  assert.equal(await startButton(page).isVisible(), false);
+  await page.evaluate(() => {
+    window.connectedPad = true;
+    window.dispatchEvent(new Event("gamepadconnected"));
+  });
+  await startButton(page).tap();
+  const canvas = page.locator("#game.is-running");
+  await canvas.waitFor();
+  assert.equal(await page.evaluate(() => window.pocketCircuitTouchOnly), false);
+  assert.ok(await canvas.evaluate(node => node.width * node.height > 1_300_000),
+    "gamepad mode keeps the desktop render budget");
+
+  await page.addInitScript(() => {
+    const match = window.matchMedia.bind(window);
+    window.matchMedia = query => match(query === "(any-pointer: fine)" ? "(min-width: 0px)" : query);
+  });
+  await page.reload();
+  await startButton(page).waitFor({ timeout: 60_000 });
+  assert.equal(await page.evaluate(() => window.pocketCircuitTouchOnly), false);
+  assert.equal(await rotate.isVisible(), false);
 });
 
 test("a stalled outcome write times out and preserves the previous save", { timeout: 120_000 }, async (t) => {

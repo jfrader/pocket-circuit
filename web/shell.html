@@ -362,8 +362,8 @@
     const fullscreenLabel = document.getElementById("fullscreen-label");
     const fullscreenError = document.getElementById("fullscreen-error");
     const primaryCoarse = matchMedia("(pointer: coarse)");
+    const anyFine = matchMedia("(any-pointer: fine)");
     const portrait = matchMedia("(orientation: portrait)");
-    const hasTouchDriving = () => navigator.maxTouchPoints > 0 && primaryCoarse.matches;
     const formatPercent = new Intl.NumberFormat(document.documentElement.lang, {
       style: "percent", maximumFractionDigits: 1,
     });
@@ -381,10 +381,22 @@
     let lastDownloadedBytes = 0;
     let downloadTimeout;
 
+    function updateTouchMode() {
+      let connectedPad = false;
+      try {
+        connectedPad = navigator.getGamepads?.().some(gamepad => gamepad?.connected) ?? false;
+      } catch (reason) {
+        if (reason.name !== "SecurityError") throw reason;
+      }
+      window.pocketCircuitTouchOnly = navigator.maxTouchPoints > 0 && primaryCoarse.matches
+        && !anyFine.matches && !connectedPad;
+      resizeCanvas();
+    }
+
     function resizeCanvas() {
       const { width, height } = canvas.getBoundingClientRect();
       if (width <= 0 || height <= 0) return;
-      const touch = hasTouchDriving();
+      const touch = window.pocketCircuitTouchOnly;
       const budget = touch ? MAX_TOUCH_CANVAS_PIXELS : MAX_CANVAS_PIXELS;
       const scale = Math.min(window.devicePixelRatio, Math.sqrt(budget / (width * height)));
       const round = touch ? Math.floor : Math.round;
@@ -401,7 +413,7 @@
     }
 
     new ResizeObserver(resizeCanvas).observe(canvas);
-    primaryCoarse.addEventListener("change", resizeCanvas);
+    updateTouchMode();
     watchPixelRatio();
 
     function clearDownloadStall() {
@@ -593,7 +605,8 @@
       const options = { signal: listeners.signal };
       const update = () => {
         if (error.textContent) return;
-        const rotate = hasTouchDriving() && portrait.matches;
+        updateTouchMode();
+        const rotate = window.pocketCircuitTouchOnly && portrait.matches;
         controlsNotice.textContent = rotate ? "Rotate your phone to landscape" : "";
         if (rotate) {
           loading.hidden = true;
@@ -604,6 +617,9 @@
       };
       portrait.addEventListener("change", update, options);
       primaryCoarse.addEventListener("change", update, options);
+      anyFine.addEventListener("change", update, options);
+      window.addEventListener("gamepadconnected", update, options);
+      window.addEventListener("gamepaddisconnected", update, options);
       update();
       return listeners;
     }
@@ -643,7 +659,6 @@
         ]).then(finishDownload);
         await Promise.all([downloads, engine.init()]);
         if (error.textContent) return;
-
       } catch (reason) {
         startupFailed(reason);
         return;
@@ -654,6 +669,9 @@
       const orientationListeners = waitForLandscape();
       start.addEventListener("click", async () => {
         // Start the initialized runtime from the trusted button activation for Web Audio.
+        if (start.hidden) return;
+        updateTouchMode();
+        if (window.pocketCircuitTouchOnly && portrait.matches) return;
         orientationListeners.abort();
         try {
           const started = engine.start({ args: ["--main-pack", pack, ...(config.args || [])] });
@@ -675,7 +693,7 @@
         } catch (reason) {
           startupFailed(reason);
         }
-      }, { once: true });
+      });
     }
 
     if (document.fullscreenEnabled) {
