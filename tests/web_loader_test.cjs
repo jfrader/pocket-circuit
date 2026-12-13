@@ -152,6 +152,8 @@ async function assertCanvasSize(page, css, backing) {
     return rect.width === css[0] && rect.height === css[1]
       && canvas.width === backing[0] && canvas.height === backing[1];
   }, { css, backing }, { timeout: 5_000 });
+  const pixels = await page.locator("#game").evaluate(canvas => canvas.width * canvas.height);
+  assert.ok(pixels <= 2560 * 1440, `${pixels} backing pixels exceed the desktop render cap`);
 }
 
 test("the canvas matches device pixels up to the render cap and stays sized across fullscreen", { timeout: 150_000 }, async t => {
@@ -162,7 +164,8 @@ test("the canvas matches device pixels up to the render cap and stays sized acro
     [2560, 1440, 1, [2560, 1440]],
     [3840, 2160, 1, [2560, 1440]],
     [1280, 720, 2, [2560, 1440]],
-    [1280, 800, 3, [2429, 1518]],
+    [1280, 800, 2, [2428, 1517]],
+    [1280, 800, 3, [2428, 1517]],
   ];
   for (const [width, height, deviceScaleFactor, backing] of sizes) {
     const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor });

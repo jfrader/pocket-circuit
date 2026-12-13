@@ -35,6 +35,15 @@
     [hidden] { display: none !important; }
     body, h1, p { margin: 0; }
 
+    .visually-hidden {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
     :focus-visible, #start:focus {
       outline: 3px solid var(--focus);
       outline-offset: 3px;
@@ -147,15 +156,15 @@
       border: 2px solid var(--ink);
       border-radius: 4px;
       color: var(--yellow);
-      background: var(--paper);
+      background: var(--ink);
     }
 
-    progress::-webkit-progress-bar { background: var(--paper); }
+    progress::-webkit-progress-bar { background: var(--ink); }
     progress::-webkit-progress-value { background: var(--yellow); }
     progress::-moz-progress-bar { background: var(--yellow); }
 
     progress:indeterminate {
-      background: linear-gradient(var(--yellow), var(--yellow)) center / 30% 100% no-repeat var(--paper);
+      background: linear-gradient(var(--yellow), var(--yellow)) center / 30% 100% no-repeat var(--ink);
     }
 
     progress:indeterminate::-webkit-progress-bar { background: transparent; }
@@ -326,7 +335,11 @@
           </noscript>
         </div>
       </section>
-      <canvas id="game" tabindex="0" inert aria-labelledby="game-title"></canvas>
+      <canvas id="game" tabindex="0" inert aria-labelledby="game-title" aria-describedby="game-controls"></canvas>
+      <p id="game-controls" class="visually-hidden">
+        A top-down toy car racing game. Keyboard: A and D or Left and Right steer; W or Up accelerates; S or Down brakes;
+        Space is the handbrake; Shift boosts; Escape pauses. Gamepad supported.
+      </p>
     </div>
     <div class="toolbar">
       <a href="https://gurisitos.games/">gurisitos.games</a>
@@ -399,9 +412,8 @@
       const touch = window.pocketCircuitTouchOnly;
       const budget = touch ? MAX_TOUCH_CANVAS_PIXELS : MAX_CANVAS_PIXELS;
       const scale = Math.min(window.devicePixelRatio, Math.sqrt(budget / (width * height)));
-      const round = touch ? Math.floor : Math.round;
-      const backingWidth = Math.max(1, round(width * scale));
-      const backingHeight = Math.max(1, round(height * scale));
+      const backingWidth = Math.max(1, Math.floor(width * scale));
+      const backingHeight = Math.max(1, Math.floor(height * scale));
       if (canvas.width !== backingWidth) canvas.width = backingWidth;
       if (canvas.height !== backingHeight) canvas.height = backingHeight;
     }

@@ -290,7 +290,7 @@ func show_discovery() -> void:
 	_discovery_panel.name = "CircuitDiscoveryPanel"
 	_discovery_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_discovery_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_discovery_panel.back_requested.connect(show_title)
+	_discovery_panel.back_requested.connect(go_back)
 	_content.add_child(_discovery_panel)
 	_discovery_panel.configure(_app, _show_aside(), _current_quick_identity())
 	_footer.text = BACK_HINT

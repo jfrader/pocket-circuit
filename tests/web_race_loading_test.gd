@@ -105,6 +105,8 @@ func _run_test() -> void:
 		return
 	if not _verify_selected_prewarm(app, identity):
 		return
+	if not await _verify_paused_returns(app):
+		return
 	THREAD_SUPPORT.test_override = null
 	THREAD_SUPPORT.test_web_override = null
 	if not _expect(THREAD_SUPPORT.available(), "the native test runner must support threads"):
@@ -174,6 +176,43 @@ func _verify_selected_prewarm(app: Node, identity: Dictionary) -> bool:
 		return false
 	app.call("clear_selected_web_prewarm")
 	return _expect(queue.is_empty(), "leaving the screen drops the queued request")
+
+
+func _verify_paused_returns(app: Node) -> bool:
+	var errors := ErrorCapture.new()
+	for path: Dictionary in [
+		{"mode": "strip", "button": "Return to Title", "screen": "title"},
+		{"mode": "championship", "button": "Return to Championship", "screen": "map"},
+	]:
+		if path["mode"] == "strip":
+			if not _expect(await app.call("start_strip_race", &"kitchen", &"classic", 24680, "rustbug"), "Quick Strip must accept a supported route"):
+				return false
+		else:
+			app.call("start_race", "kitchen_crumb_rush", "rustbug")
+		var deadline := Time.get_ticks_msec() + BUDGET_MSEC
+		while app.call("is_race_loading") and Time.get_ticks_msec() < deadline:
+			await process_frame
+		if not _expect(current_scene != null and current_scene.scene_file_path == RACE_SCENE, "%s race must load" % path["mode"]):
+			return false
+		var escape := InputEventKey.new()
+		escape.physical_keycode = KEY_ESCAPE
+		escape.pressed = true
+		root.push_input(escape)
+		var return_button := _visible_button(path["button"])
+		if not _expect(paused and return_button != null, "Escape must show %s" % path["button"]):
+			return false
+		OS.add_logger(errors)
+		return_button.pressed.emit()
+		deadline = Time.get_ticks_msec() + BUDGET_MSEC
+		while not app.call("is_menu_visible") and Time.get_ticks_msec() < deadline:
+			await process_frame
+		OS.remove_logger(errors)
+		if not _expect(not paused and current_scene != null and current_scene.scene_file_path == BOOT_SCENE
+				and app.call("is_menu_visible") and app.get("_shell").get("_screen") == path["screen"],
+				"%s must return to its menu" % path["mode"]):
+			return false
+	var captured := errors.captured()
+	return _expect(captured.is_empty(), "returning from paused races logged engine errors: " + "; ".join(captured))
 
 
 func _visible_button(caption: String) -> Button:
