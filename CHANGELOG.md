@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Fixed
+- Race HUD captions and driver tags are larger in browser touch mode.
 - Browser text and graphics render at the screen’s pixel density, with the game still framed at 16:9.
 - The browser loader shows downloaded megabytes when the total size is unknown and offers Reload after a stalled transfer.
 - Browser race and Run results finish saving before progress is confirmed. A second tab cannot overwrite an open game's save.

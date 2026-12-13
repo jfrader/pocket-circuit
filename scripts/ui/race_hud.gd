@@ -3,7 +3,11 @@ extends Control
 
 const SKIN := preload("res://scripts/ui/motorsport_skin.gd")
 const TOUCH_CONTROLS := preload("res://scripts/ui/touch_driving_controls.gd")
-const TOUCH_SCALE := 1.65
+# A 12-unit caption clears 12 CSS px on the 390 px landscape frame.
+const TOUCH_SCALE := 1.9
+const CLOCK_HEIGHT := 64.0
+const CLOCK_NOTICE_GAP := 6.0
+const CLOCK_NOTICE_HEIGHT := 32.0
 const HINT_SECONDS := 10.0
 const KMH_AT_FULL_SPEED := 180.0
 ## The widest reading the speedo shows; its width is reserved so digits never shift.
@@ -117,15 +121,17 @@ func get_layout_rects() -> Dictionary:
 		var edge: float = TOUCH_CONTROLS.EDGE
 		var gap: float = TOUCH_CONTROLS.GAP
 		var progress_size := Vector2(340, 40) * TOUCH_SCALE
+		progress_size.x = minf(progress_size.x, size.x - 2.0 * (TOUCH_CONTROLS.RIGHT_CLUSTER_WIDTH + gap))
 		var speed_size := _speed_card_rect().size * TOUCH_SCALE
 		var progress_top := size.y - edge - progress_size.y
+		var warning_top := edge + (CLOCK_HEIGHT + CLOCK_NOTICE_GAP + CLOCK_NOTICE_HEIGHT) * TOUCH_SCALE + gap
 		return {
 			"position": Rect2(Vector2(edge, edge), Vector2(150, 76) * TOUCH_SCALE),
 			"lap": Rect2(Vector2(edge + 150 * TOUCH_SCALE + gap, edge), Vector2(150, 64) * TOUCH_SCALE),
 			"clock": _clock_rect(180),
 			"speed": Rect2(Vector2((size.x - speed_size.x) * 0.5, progress_top - gap - speed_size.y), speed_size),
 			"progress": Rect2(Vector2((size.x - progress_size.x) * 0.5, progress_top), progress_size),
-			"warning": Rect2(Vector2((size.x - 300 * TOUCH_SCALE) * 0.5, 156), Vector2(300, 52) * TOUCH_SCALE),
+			"warning": Rect2(Vector2((size.x - 300 * TOUCH_SCALE) * 0.5, warning_top), Vector2(300, 52) * TOUCH_SCALE),
 		}
 	return {
 		"position": Rect2(24, 24, 150, 76),
@@ -140,9 +146,9 @@ func get_layout_rects() -> Dictionary:
 
 func _clock_rect(width: float) -> Rect2:
 	if touch_mode:
-		var clock_size := Vector2(width, 64) * TOUCH_SCALE
+		var clock_size := Vector2(width, CLOCK_HEIGHT) * TOUCH_SCALE
 		return Rect2(Vector2(size.x - TOUCH_CONTROLS.PAUSE_CLEARANCE - clock_size.x, TOUCH_CONTROLS.EDGE), clock_size)
-	return Rect2(size.x - width - 24, 24, width, 64)
+	return Rect2(size.x - width - 24, 24, width, CLOCK_HEIGHT)
 
 
 ## The instruments on screen right now, which world-anchored HUD (tags) keeps clear of.

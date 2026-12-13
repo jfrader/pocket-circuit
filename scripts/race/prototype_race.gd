@@ -42,7 +42,7 @@ class DeadlineHUD extends RaceHUD:
 			super._draw_clock(rect)
 			var countdown := finish_countdown_copy()
 			if not countdown.is_empty():
-				var countdown_rect := Rect2(rect.position + Vector2(0, rect.size.y + 6), Vector2(rect.size.x, 32))
+				var countdown_rect := _clock_notice_rect(rect)
 				var near_limit := not deadline_warning().is_empty()
 				SKIN.draw_plate(self, countdown_rect, SKIN.YELLOW if near_limit else SKIN.CREAM)
 				SKIN.draw_text(self, countdown_rect.position + Vector2(12, 23), countdown, 18, SKIN.INK, countdown_rect.size.x - 24, HORIZONTAL_ALIGNMENT_CENTER)
@@ -52,9 +52,12 @@ class DeadlineHUD extends RaceHUD:
 		SKIN.draw_text(self, rect.position + Vector2(16, 52), clock_copy(), 26, SKIN.INK, rect.size.x - 32 - SKIN.SHADOW, HORIZONTAL_ALIGNMENT_RIGHT)
 		var warning := deadline_warning()
 		if not warning.is_empty():
-			var warning_rect := Rect2(rect.position + Vector2(0, rect.size.y + 6), Vector2(rect.size.x, 32))
+			var warning_rect := _clock_notice_rect(rect)
 			SKIN.draw_plate(self, warning_rect, SKIN.YELLOW)
 			SKIN.draw_text(self, warning_rect.position + Vector2(12, 23), warning, 18, SKIN.INK, warning_rect.size.x - 24, HORIZONTAL_ALIGNMENT_CENTER)
+
+	func _clock_notice_rect(rect: Rect2) -> Rect2:
+		return Rect2(rect.position + Vector2(0, rect.size.y + CLOCK_NOTICE_GAP), Vector2(rect.size.x, CLOCK_NOTICE_HEIGHT))
 
 class TowPickup extends Node2D:
 	var hook_target := Vector2(0, 85)
@@ -1566,6 +1569,8 @@ func _create_phase_one_ui() -> void:
 	_racer_tags.show_behind_parent = true
 	_racer_tags.reserved_rects = _racer_tag_reserved_rects
 	_racer_tags.reduced_motion_enabled = _reduced_motion_enabled
+	if _race_hud.touch_mode:
+		_racer_tags.minimum_scale = RaceHUD.TOUCH_SCALE
 	_race_hud.add_child(_racer_tags)
 
 	_countdown_label = RaceCallout.new().configure("CountdownLabel", MENU_SKIN.TYPE_COUNTDOWN)

@@ -26,6 +26,7 @@ const ABOVE := -1
 var reserved_rects := Callable()
 ## Returns whether the player asked for reduced motion.
 var reduced_motion_enabled := Callable()
+var minimum_scale := 0.0
 var _tags := {}
 
 
@@ -56,7 +57,7 @@ func _process(delta: float) -> void:
 		for other: VehicleController in cars:
 			if other != vehicle:
 				obstacles.append(cars[other])
-		var tag_scale := 1.0 if reduced else _scale_for(distance)
+		var tag_scale := maxf(minimum_scale, 1.0 if reduced else _scale_for(distance))
 		var rect := tag.place(cars[vehicle], tag_scale, obstacles, get_viewport_rect(), delta, reduced)
 		if tag.visible:
 			placed.append(rect)
