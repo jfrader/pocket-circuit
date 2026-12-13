@@ -499,7 +499,7 @@ func _prepare_race_async() -> void:
 
 func _begin_race_countdown() -> void:
 	_countdown_active = true
-	if _race_hud.touch_mode and OS.has_feature("web"):
+	if _is_touch_race() and OS.has_feature("web"):
 		_browser_orientation = JavaScriptBridge.get_interface("pocketCircuitOrientation")
 		if _browser_orientation != null:
 			_orientation_callback = JavaScriptBridge.create_callback(_on_web_orientation)
@@ -513,7 +513,7 @@ func _on_web_orientation(args: Array) -> void:
 
 
 func _set_race_portrait(portrait: bool) -> void:
-	if not _race_hud.touch_mode or _pause_overlay.orientation_blocked == portrait:
+	if not _is_touch_race() or _pause_overlay.orientation_blocked == portrait:
 		return
 	_pause_overlay.orientation_blocked = portrait
 	if portrait:
@@ -1665,8 +1665,13 @@ func _create_phase_one_ui() -> void:
 	results_actions.add_child(_continue_button)
 
 
+func _is_touch_race() -> bool:
+	return is_instance_valid(_race_hud) and _race_hud.touch_mode
+
+
 func _create_pause_overlay() -> void:
 	var hud := $HUD as CanvasLayer
+	var touch := _is_touch_race()
 	_pause_overlay = RacePauseOverlay.new()
 	_pause_overlay.name = "PauseOverlay"
 	_pause_overlay.z_index = 100
@@ -1687,7 +1692,7 @@ func _create_pause_overlay() -> void:
 	_pause_menu_panel.add_theme_stylebox_override("panel", MENU_SKIN.card_style(MENU_SKIN.CREAM, 0.0))
 	_pause_menu_panel.position = Vector2(370.0, 105.0)
 	_pause_menu_panel.size = Vector2(540.0, 510.0)
-	if _race_hud.touch_mode:
+	if touch:
 		_pause_menu_panel.position.y = 62.0
 		_pause_menu_panel.size.y = 596.0
 	_pause_overlay.add_child(_pause_menu_panel)
@@ -1714,11 +1719,11 @@ func _create_pause_overlay() -> void:
 	var return_label: String = PAUSE_RETURN_LABELS.get(mode, "Return to Championship")
 	_add_pause_button(menu_column, return_label, request_abandon)
 	if mode == "run":
-		_pause_return_warning = MENU_SKIN.style_label(Label.new(), TOUCH_PAUSE_TEXT if _race_hud.touch_mode else 15, MENU_SKIN.INK_SOFT)
+		_pause_return_warning = MENU_SKIN.style_label(Label.new(), TOUCH_PAUSE_TEXT if touch else 15, MENU_SKIN.INK_SOFT)
 		_pause_return_warning.name = "PauseReturnWarning"
 		_pause_return_warning.text = "RETURNING COUNTS THIS RACE AS A LOSS"
 		_pause_return_warning.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		if _race_hud.touch_mode:
+		if touch:
 			_pause_return_warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_pause_return_warning.visible = false
 		menu_column.add_child(_pause_return_warning)
@@ -1728,7 +1733,7 @@ func _create_pause_overlay() -> void:
 	_pause_settings_panel.add_theme_stylebox_override("panel", MENU_SKIN.card_style(MENU_SKIN.CREAM, 0.0))
 	_pause_settings_panel.position = Vector2(320.0, 16.0)
 	_pause_settings_panel.size = Vector2(640.0, 688.0)
-	if _race_hud.touch_mode:
+	if touch:
 		_pause_settings_panel.position = Vector2(100.0, 36.0)
 		_pause_settings_panel.size = Vector2(1080.0, 648.0)
 	_pause_settings_panel.visible = false
@@ -1751,7 +1756,7 @@ func _create_pause_overlay() -> void:
 	var update := Callable(self, "_update_pause_setting")
 	var audio_column := settings_column
 	var comfort_column := settings_column
-	if _race_hud.touch_mode:
+	if touch:
 		var columns := HBoxContainer.new()
 		columns.add_theme_constant_override("separation", MENU_SKIN.SPACE_5)
 		settings_column.add_child(columns)
@@ -1764,18 +1769,18 @@ func _create_pause_overlay() -> void:
 		columns.add_child(comfort_column)
 	_pause_settings_first_control = SETTINGS_CONTROLS.add_audio(audio_column, settings, update, {
 		"color": MENU_SKIN.INK, "label_width": 120.0,
-		"slider_size": Vector2(300, TOUCH_PAUSE_TARGET) if _race_hud.touch_mode else Vector2(360, 38),
-		"font_size": TOUCH_PAUSE_TEXT if _race_hud.touch_mode else 18,
+		"slider_size": Vector2(300, TOUCH_PAUSE_TARGET) if touch else Vector2(360, 38),
+		"font_size": TOUCH_PAUSE_TEXT if touch else 18,
 		"separation": 16, "expand": true, "prefix": "Pause",
 	})[0]
-	var comfort_heading := MENU_SKIN.style_label(Label.new(), TOUCH_PAUSE_TEXT if _race_hud.touch_mode else 18, MENU_SKIN.INK, true)
+	var comfort_heading := MENU_SKIN.style_label(Label.new(), TOUCH_PAUSE_TEXT if touch else 18, MENU_SKIN.INK, true)
 	comfort_heading.text = "COMFORT"
 	comfort_column.add_child(comfort_heading)
 	for definition: Dictionary in SETTINGS_CONTROLS.COMFORT:
-		var toggle := SETTINGS_CONTROLS.add_toggle(comfort_column, settings, definition, update, "Pause", TOUCH_PAUSE_TARGET if _race_hud.touch_mode else 42.0)
-		if _race_hud.touch_mode:
+		var toggle := SETTINGS_CONTROLS.add_toggle(comfort_column, settings, definition, update, "Pause", TOUCH_PAUSE_TARGET if touch else 42.0)
+		if touch:
 			toggle.add_theme_font_size_override("font_size", TOUCH_PAUSE_TEXT)
-	_pause_settings_status = MENU_SKIN.style_label(Label.new(), TOUCH_PAUSE_TEXT if _race_hud.touch_mode else 15, MENU_SKIN.INK_SOFT)
+	_pause_settings_status = MENU_SKIN.style_label(Label.new(), TOUCH_PAUSE_TEXT if touch else 15, MENU_SKIN.INK_SOFT)
 	_pause_settings_status.custom_minimum_size = Vector2(0.0, 42.0)
 	_pause_settings_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	comfort_column.add_child(_pause_settings_status)
@@ -1825,11 +1830,12 @@ func _apply_menu_button_art(button: Button, primary: bool = false) -> void:
 
 
 func _add_pause_button(parent: Control, text: String, callback: Callable, primary: bool = false) -> Button:
+	var touch := _is_touch_race()
 	var button := MENU_BUTTON_SCRIPT.new() as Button
 	button.text = text.to_upper()
-	button.custom_minimum_size = Vector2(400.0, TOUCH_PAUSE_TARGET if _race_hud.touch_mode else 58.0)
+	button.custom_minimum_size = Vector2(400.0, TOUCH_PAUSE_TARGET if touch else 58.0)
 	button.focus_mode = Control.FOCUS_ALL
-	button.add_theme_font_size_override("font_size", TOUCH_PAUSE_TEXT if _race_hud.touch_mode else 18)
+	button.add_theme_font_size_override("font_size", TOUCH_PAUSE_TEXT if touch else 18)
 	_apply_menu_button_art(button, primary)
 	button.focus_entered.connect(_play_sfx.bind(&"ui_move", 0.62))
 	button.pressed.connect(callback)
