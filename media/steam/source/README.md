@@ -8,7 +8,7 @@ set from the repository root with:
 python3 tools/generate_steam_art.py
 ```
 
-The key art uses only original geometric illustration, Pocket Circuit's project
+The key art uses only original geometric illustration, Coffee Touring's project
 palette, and the game name. Rasterized text uses DejaVu Sans, a permissively
 licensed Bitstream Vera derivative installed on the production host. The font
 file itself is not redistributed.

@@ -1,4 +1,4 @@
-# Pocket Circuit audio sources
+# Coffee Touring audio sources
 
 Every shipped sound is generated at runtime by first-party project code and the
 Gamestruments engine: music scores, engine voices, engine loops and all sound

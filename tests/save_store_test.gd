@@ -6,7 +6,7 @@ const CIRCUIT_IDENTITIES := preload("res://scripts/progression/championship_circ
 const MASTERY := preload("res://scripts/progression/mastery_run.gd")
 const PERSONAL_GHOST := preload("res://scripts/race/personal_ghost.gd")
 const RUN_SESSION := preload("res://scripts/progression/run_session.gd")
-const TEST_PATH := "user://tests/pocket_circuit_save_store_test.json"
+const TEST_PATH := "user://tests/coffee_touring_save_store_test.json"
 
 
 func _initialize() -> void:
@@ -144,7 +144,7 @@ func _run_test() -> void:
 		return
 	if not _expect(not store.save_data(store.default_data()), "read-only mode must reject every replacement save"):
 		return
-	if not _expect(store.last_save_error.contains("newer Pocket Circuit version") and int(_read_json(TEST_PATH)["version"]) == 99, "a rejected write must explain and preserve the future save"):
+	if not _expect(store.last_save_error.contains("newer Coffee Touring version") and int(_read_json(TEST_PATH)["version"]) == 99, "a rejected write must explain and preserve the future save"):
 		return
 
 	_write_raw(TEST_PATH, '{"version":1,"championship_started":true,"best_event_finishes":{"office_last_light":1},"best_event_points":{"office_last_light":10},"completed_events":["office_last_light"],"completed_acts":["office"],"unlocked_vehicles":["rustbug","flicker"],"selected_vehicle":"flicker","ending_seen":true,"difficulty":"clockwork","master_volume":0.4,"reduced_camera_shake":true}')

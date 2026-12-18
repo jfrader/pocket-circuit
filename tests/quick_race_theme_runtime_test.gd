@@ -4,7 +4,7 @@ const IDENTITIES := preload("res://scripts/race/generated_circuit_identity.gd")
 const CORE := preload("res://scripts/race/track_builder_core.gd")
 const WAIT_TIMEOUT_MS := 60000
 const RACE_LOAD_WAIT := preload("res://tests/support/race_load_wait.gd")
-var capture_dir := OS.get_environment("PC_QUICK_RACE_CAPTURE_DIR")
+var capture_dir := OS.get_environment("CT_QUICK_RACE_CAPTURE_DIR")
 
 
 func _initialize() -> void:

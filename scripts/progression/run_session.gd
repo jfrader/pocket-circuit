@@ -148,7 +148,7 @@ func _assign_opponents(map: RunMap, node_id: String) -> void:
 		node_opponents[act_key] = {}
 	if node_opponents[act_key].has(node_id):
 		return
-	var seed := ("pocket-circuit|run-opponents|%d|act%d|%s" % [run_seed, map.act, node_id]).hash() & RUN_MAP.HASH_MASK
+	var seed := ("coffee-touring|run-opponents|%d|act%d|%s" % [run_seed, map.act, node_id]).hash() & RUN_MAP.HASH_MASK
 	var count := 1 if map.nodes[node_id]["type"] == "rival" else FIELD_OPPONENTS
 	node_opponents[act_key][node_id] = DRIVER_ROSTER.create(seed, CATALOG.quick_race_vehicle_ids(), count)
 
@@ -214,7 +214,7 @@ func car_stats(vehicle_id: String) -> VehicleStats:
 	return CATALOG.build_vehicle_stats(vehicle)
 
 func _stop_roll(stream: String, stop_id: String) -> int:
-	return ("pocket-circuit|run-circuit|%s|%d|act%d|%s" % [stream, run_seed, current_map.act, stop_id]).hash() & 0x7FFFFFFF
+	return ("coffee-touring|run-circuit|%s|%d|act%d|%s" % [stream, run_seed, current_map.act, stop_id]).hash() & 0x7FFFFFFF
 
 ## A race-type node has to be raced before the run moves past it.
 func is_race_pending() -> bool:

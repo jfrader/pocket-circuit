@@ -6,7 +6,7 @@ const CACHE_VERSION := "strip-debug-overlay-v1"
 
 
 func _get_name() -> String:
-	return "PocketCircuitReleaseExport"
+	return "CoffeeTouringReleaseExport"
 
 
 func _begin_customize_scenes(_platform: EditorExportPlatform, _features: PackedStringArray) -> bool:

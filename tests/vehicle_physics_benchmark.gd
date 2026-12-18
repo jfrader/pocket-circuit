@@ -2,7 +2,7 @@ extends SceneTree
 
 ## Vehicle physics benchmark: spawns real RigidBody2D vehicles with collision
 ## shapes (capsule r=18, h=52) into a PhysicsServer world. Runs all scenarios
-## for all 4 cars at all surfaces. Honors PC_PHYSICS_MODEL_VERSION env to
+## for all 4 cars at all surfaces. Honors CT_PHYSICS_MODEL_VERSION env to
 ## select which model(s) to benchmark (default: both).
 ##
 ## Scenarios: launch, coast, brake, skidpad@300, skidpad@500, handbrake-drift,
@@ -49,20 +49,20 @@ var _brake_distances := {}
 
 func _initialize() -> void:
 	Engine.physics_ticks_per_second = PHYSICS_HZ
-	# Honor PC_PHYSICS_MODEL_VERSION env variable
-	var env_version := OS.get_environment("PC_PHYSICS_MODEL_VERSION")
+	# Honor CT_PHYSICS_MODEL_VERSION env variable
+	var env_version := OS.get_environment("CT_PHYSICS_MODEL_VERSION")
 	if env_version == "0":
 		_requested_versions = [0]
 	elif env_version == "1":
 		_requested_versions = [1]
 	else:
 		_requested_versions = [0, 1]
-	var vehicle_filter := OS.get_environment("PC_BENCH_VEHICLE")
+	var vehicle_filter := OS.get_environment("CT_BENCH_VEHICLE")
 	if vehicle_filter.is_empty():
 		_requested_vehicle_ids.assign(VEHICLE_IDS)
 	else:
 		_requested_vehicle_ids.append(vehicle_filter)
-	var surface_filter := OS.get_environment("PC_BENCH_SURFACE")
+	var surface_filter := OS.get_environment("CT_BENCH_SURFACE")
 	if surface_filter.is_empty():
 		_requested_surfaces.assign(SURFACES)
 	else:

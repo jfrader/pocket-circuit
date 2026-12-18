@@ -12,7 +12,7 @@ class CountingSaveStore extends SaveStore:
 	var should_fail := false
 
 	func _init() -> void:
-		super("user://tests/pocket_circuit_championship_flow_test.json")
+		super("user://tests/coffee_touring_championship_flow_test.json")
 
 	func save_data(data: Dictionary) -> bool:
 		save_count += 1

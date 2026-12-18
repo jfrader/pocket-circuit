@@ -79,7 +79,7 @@ func _run() -> void:
 		await create_timer(0.5).timeout
 		if not _expect(is_instance_valid(repair) and repair.is_visible_in_tree(), "repair acknowledgement persists until the next action"):
 			return
-		var shot := OS.get_environment("PC_ACK_SHOT_PATH")
+		var shot := OS.get_environment("CT_ACK_SHOT_PATH")
 		if not shot.is_empty() and reduced:
 			await RenderingServer.frame_post_draw
 			root.get_texture().get_image().save_png(shot)

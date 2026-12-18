@@ -8,7 +8,7 @@ https://github.com/jfrader/gamestruments/actions/runs/36916839091
 
 It adds, over 1.0.5-rc1, the engine's shared `LivePlayer` (the end-of-blend and
 section-loop glitch fix), the Suspense match phases and Trance style, and the
-documented quit-without-leak recipe. Pocket Circuit vendors it so its release
+documented quit-without-leak recipe. Coffee Touring vendors it so its release
 gate stays credential-free and can load the addon without a Gamestruments
 source checkout.
 

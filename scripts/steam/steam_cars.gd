@@ -28,7 +28,7 @@ const GENERATOR_ID := 1000
 const CAR_ITEM_IDS := {"compact": 1001, "buggy": 1002, "coupe": 1003, "muscle": 1004}
 ## Each type's item name in the Steam inventory.
 const TYPE_NAMES := {"compact": "Compact car", "buggy": "Buggy", "coupe": "Coupe", "muscle": "Muscle car"}
-const DESCRIPTION := "A %s for the Pocket Circuit garage."
+const DESCRIPTION := "A %s for the Coffee Touring garage."
 ## Where each type's item icon is hosted, "%s" being the type; empty leaves
 ## the icons to the partner site.
 const ICON_URL := ""
@@ -48,7 +48,7 @@ const BUCKET_TOKEN := "b%d"
 const DROP_INTERVAL_MINUTES := 30
 const DROP_WINDOW_MINUTES := 1440
 const DROP_MAX_PER_WINDOW := 3
-const LOOK_KEY := "pocket-circuit|steam-car|%s|%d|%d|%d"
+const LOOK_KEY := "coffee-touring|steam-car|%s|%d|%d|%d"
 const SEED_MASK := 0x7FFFFFFF
 
 

@@ -18,7 +18,7 @@ func _initialize() -> void:
 
 
 func _run_test() -> void:
-	var requested_version := OS.get_environment("PC_PHYSICS_MODEL_VERSION")
+	var requested_version := OS.get_environment("CT_PHYSICS_MODEL_VERSION")
 	if requested_version != "1":
 		await _run_v0_smoke_test()
 	if requested_version != "0":

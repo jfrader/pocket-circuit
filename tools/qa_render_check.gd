@@ -1,6 +1,6 @@
 extends SceneTree
 
-## Render QA: loads a captured frame (PC_QA_FRAME) and verifies the projected
+## Render QA: loads a captured frame (CT_QA_FRAME) and verifies the projected
 ## screen pixels show what the scene promises: cars aligned on the grid, the
 ## checker strip alternating, the island prop visible, the painted ribbon dark.
 ## Uses the known camera state at capture time (player parked on the grid,
@@ -20,16 +20,16 @@ var _failures: Array[String] = []
 
 
 func _initialize() -> void:
-	var env := OS.get_environment("PC_THEME")
+	var env := OS.get_environment("CT_THEME")
 	if env in [&"workshop", &"office"]:
 		_theme = StringName(env)
 	call_deferred("_run")
 
 
 func _run() -> void:
-	var frame_path := OS.get_environment("PC_QA_FRAME")
+	var frame_path := OS.get_environment("CT_QA_FRAME")
 	if frame_path.is_empty():
-		push_error("QA_RENDER: PC_QA_FRAME not set")
+		push_error("QA_RENDER: CT_QA_FRAME not set")
 		quit(1)
 		return
 	_image = Image.load_from_file(frame_path)

@@ -14,15 +14,15 @@ func _initialize() -> void:
 
 func _run_test() -> void:
 	Engine.time_scale = 1.0
-	var theme_only := StringName(OS.get_environment("PC_THEME_ONLY"))
-	var direction_only := OS.get_environment("PC_DIRECTION")
+	var theme_only := StringName(OS.get_environment("CT_THEME_ONLY"))
+	var direction_only := OS.get_environment("CT_DIRECTION")
 	for theme: StringName in THEMES:
 		if theme_only != &"" and theme != theme_only:
 			continue
 		if direction_only != "reverse" and not await _run_direction(theme, false):
 			return
-		# reverse only on explicit opt-in (PC_DIRECTION=reverse or PC_SMOKE_REVERSE=1); gate default is forward-only for time
-		if direction_only == "reverse" or OS.get_environment("PC_SMOKE_REVERSE") == "1":
+		# reverse only on explicit opt-in (CT_DIRECTION=reverse or CT_SMOKE_REVERSE=1); gate default is forward-only for time
+		if direction_only == "reverse" or OS.get_environment("CT_SMOKE_REVERSE") == "1":
 			if not await _run_direction(theme, true):
 				return
 	Engine.time_scale = 1.0

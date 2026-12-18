@@ -1,4 +1,4 @@
-# Pocket Circuit Art Direction
+# Coffee Touring Art Direction
 
 ## Visual Thesis
 

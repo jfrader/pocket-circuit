@@ -1,14 +1,14 @@
-class_name PocketCircuitPlaythrough
+class_name CoffeeTouringPlaythrough
 extends SceneTree
 ## Run with a fresh XDG_DATA_HOME, rendered Compatibility backend and fixed FPS.
-## PC_QA_OUT selects the evidence directory; PC_QA_SEED seeds route tie-breaks.
+## CT_QA_OUT selects the evidence directory; CT_QA_SEED seeds route tie-breaks.
 ## PLAY randomizes its own night seed: journal the actual seed, never inject one.
-## Import classes headlessly first, then use --main-loop PocketCircuitPlaythrough.
+## Import classes headlessly first, then use --main-loop CoffeeTouringPlaythrough.
 ## Do not use --script: App intentionally suppresses race transitions in test mode.
 
 const DIRECTOR := preload("res://tools/qa/qa_director.gd")
 const CIRCUIT_CACHE := preload("res://scripts/race/circuit_cache.gd")
-const DEFAULT_OUT := "/tmp/opencode/pocket-circuit-qa/play"
+const DEFAULT_OUT := "/var/tmp/coffee-touring-qa/play"
 const WALL_BUDGET_MSEC := 840000
 const STEP_TIMEOUT := 45.0
 const PREWARM_DRAIN_TIMEOUT_MSEC := 180000
@@ -40,11 +40,11 @@ func _initialize() -> void:
 func _run() -> void:
 	_started = Time.get_ticks_msec()
 	print("QA DISPLAY driver=", DisplayServer.get_name(), " adapter=", RenderingServer.get_video_adapter_name())
-	if not OS.get_environment("PC_QA_MODE").is_empty():
-		_mode = OS.get_environment("PC_QA_MODE")
-	if not OS.get_environment("PC_QA_OUT").is_empty():
-		_out = OS.get_environment("PC_QA_OUT")
-	_rng.seed = int(OS.get_environment("PC_QA_SEED")) if not OS.get_environment("PC_QA_SEED").is_empty() else 2426
+	if not OS.get_environment("CT_QA_MODE").is_empty():
+		_mode = OS.get_environment("CT_QA_MODE")
+	if not OS.get_environment("CT_QA_OUT").is_empty():
+		_out = OS.get_environment("CT_QA_OUT")
+	_rng.seed = int(OS.get_environment("CT_QA_SEED")) if not OS.get_environment("CT_QA_SEED").is_empty() else 2426
 	if DirAccess.make_dir_recursive_absolute(_out) != OK:
 		push_error("PLAYTHROUGH FAIL: cannot create evidence directory " + _out)
 		quit(1)
@@ -55,7 +55,7 @@ func _run() -> void:
 		quit(1)
 		return
 	if "--script" in OS.get_cmdline_args():
-		_record("boot", "refuse test-mode launch", "", "Use --main-loop PocketCircuitPlaythrough: App suppresses races under --script")
+		_record("boot", "refuse test-mode launch", "", "Use --main-loop CoffeeTouringPlaythrough: App suppresses races under --script")
 		_journal.close()
 		quit(1)
 		return
@@ -72,7 +72,7 @@ func _run() -> void:
 		return
 	await _capture("boot", "boot.tscn", "Route policy seed %d; PLAY chooses an independent random night seed; fixed FPS does not make worker completion deterministic" % _rng.seed)
 	if _mode not in ["autopilot", "coverage", "resume_a", "resume_b"]:
-		await _fail("unknown PC_QA_MODE " + _mode)
+		await _fail("unknown CT_QA_MODE " + _mode)
 		return
 	if _mode == "coverage" and not await _title_extras():
 		return
@@ -82,7 +82,7 @@ func _run() -> void:
 		return
 	await _capture("first_board", "PLAY", "First-run board and route instructions")
 	if _mode == "resume_b":
-		var expected: Variant = JSON.parse_string(FileAccess.get_file_as_string(OS.get_environment("PC_QA_RESUME_FILE")))
+		var expected: Variant = JSON.parse_string(FileAccess.get_file_as_string(OS.get_environment("CT_QA_RESUME_FILE")))
 		var actual := _night_identity()
 		var matches: bool = expected is Dictionary and int(expected.get("seed", -1)) == int(actual.get("seed", -2)) and int(expected.get("act", -1)) == int(actual.get("act", -2)) and expected.get("node") == actual.get("node")
 		if not await _expect(matches, "resume_same_night_seed_act_node", {"expected": expected, "actual": actual}):
@@ -393,7 +393,7 @@ func _finish_resume() -> void:
 		return
 	await _capture("resume_board", "one honest autopilot race completed", JSON.stringify(_night_identity()))
 	if _mode == "resume_a":
-		var file := FileAccess.open(OS.get_environment("PC_QA_RESUME_FILE"), FileAccess.WRITE)
+		var file := FileAccess.open(OS.get_environment("CT_QA_RESUME_FILE"), FileAccess.WRITE)
 		if file == null:
 			await _fail("cannot write resume identity")
 			return

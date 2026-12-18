@@ -8,7 +8,7 @@ func _initialize() -> void:
 func _run() -> void:
 	var python := _python_executable()
 	if python.is_empty():
-		if OS.get_environment("PC_RELEASE_GATE") == "1":
+		if OS.get_environment("CT_RELEASE_GATE") == "1":
 			push_error("RUN_OUTCOME_CRASH_TEST FAIL: python3 is required by the release gate")
 			quit(1)
 		else:

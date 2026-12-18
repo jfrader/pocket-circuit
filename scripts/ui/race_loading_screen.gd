@@ -45,7 +45,7 @@ func _ready() -> void:
 	add_child(root)
 	root.add_child(SKIN.workbench_backdrop())
 	var brand := SKIN.style_tape(Label.new(), SKIN.YELLOW, 14)
-	brand.text = "POCKET CIRCUIT"
+	brand.text = "COFFEE TOURING"
 	brand.position = Vector2(COLUMN_X + 4.0, 64.0)
 	root.add_child(brand)
 	var heading := SKIN.style_label(Label.new(), 84, SKIN.CREAM, true)

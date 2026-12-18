@@ -51,12 +51,12 @@ if ! command -v sha256sum >/dev/null 2>&1 || ! command -v ffprobe >/dev/null 2>&
 fi
 
 source "$PROJECT_ROOT/tools/godot_gate.sh"
-export PC_RELEASE_GATE=1
+export CT_RELEASE_GATE=1
 
 # Default 4 (not 6) on an 8-core shared host so the longest serial and parallel
-# tests still have CPU headroom under load; PC_GATE_PARALLELISM overrides.
+# tests still have CPU headroom under load; CT_GATE_PARALLELISM overrides.
 # Checked here so a bad value fails before the slow sync and import steps.
-gate_parallelism="${PC_GATE_PARALLELISM:-4}"
+gate_parallelism="${CT_GATE_PARALLELISM:-4}"
 validate_gate_parallelism "$gate_parallelism" || exit 1
 
 export GAMESTRUMENTS_ADDON_DIR="${GAMESTRUMENTS_ADDON_DIR:-$PROJECT_ROOT/vendor/gamestruments}"
@@ -84,7 +84,7 @@ printf 'Importing project with Godot %s...\n' "$godot_version"
 run_godot_checked timeout 300 "$godot_bin" --path "$PROJECT_ROOT" --headless --editor --import --quit
 
 printf 'Verifying Gamestruments live engine is present and loadable (release gate has no silent-music WAV fallback mode)...\n'
-check_script="$(mktemp "${TMPDIR:-/tmp}/pocket-circuit-check-gamestruments.XXXXXX.gd")"
+check_script="$(mktemp "${TMPDIR:-/tmp}/coffee-touring-check-gamestruments.XXXXXX.gd")"
 cat > "$check_script" << 'EOGD'
 extends SceneTree
 func _initialize() -> void:
@@ -95,7 +95,7 @@ func _initialize() -> void:
 		push_error("LIVE_GAMESTRUMENTS_ENGINE_ABSENT: ClassDB.class_exists(\"GamestrumentsPlayer\") must be true; WAV fallbacks removed")
 		quit(1)
 EOGD
-if ! POCKET_CIRCUIT_EXPECT_OUTPUT="LIVE_GAMESTRUMENTS_ENGINE_PRESENT" run_godot_checked timeout 60 "$godot_bin" --path "$PROJECT_ROOT" --headless --script "$check_script"; then
+if ! COFFEE_TOURING_EXPECT_OUTPUT="LIVE_GAMESTRUMENTS_ENGINE_PRESENT" run_godot_checked timeout 60 "$godot_bin" --path "$PROJECT_ROOT" --headless --script "$check_script"; then
 	printf 'Gamestruments live engine missing or failed to load after sync. The release gate requires the native extension.\n' >&2
 	rm -f -- "$check_script"
 	exit 1
@@ -117,6 +117,8 @@ serial_tests=(
 	"tests/reset_manager_test.gd"
 	"tests/menu_feedback_test.gd"
 	"tests/track_outer_cut_map_test.gd"
+	"tests/office_road_contrast_render_test.gd"
+	"tests/strip_start_warmup_test.gd"
 	"tests/progressive_freeze_native_harness.gd"
 	"tests/web_race_loading_test.gd"
 )
@@ -130,7 +132,7 @@ if (( gate_status != 0 )); then
 fi
 
 printf 'Smoke-testing the boot scene...\n'
-POCKET_CIRCUIT_EXPECT_OUTPUT="RELEASE_RACE_SMOKE PASS" \
+COFFEE_TOURING_EXPECT_OUTPUT="RELEASE_RACE_SMOKE PASS" \
 	run_godot_checked timeout 180 "$godot_bin" --path "$PROJECT_ROOT" --headless --scene res://scenes/boot/boot.tscn -- --release-smoke
 
 data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
@@ -149,11 +151,11 @@ if (( ${#missing_templates[@]} > 0 )); then
   exit 1
 fi
 
-linux_binary="$linux_dir/pocket-circuit.x86_64"
-linux_pck="$linux_dir/pocket-circuit.pck"
+linux_binary="$linux_dir/coffee-touring.x86_64"
+linux_pck="$linux_dir/coffee-touring.pck"
 linux_library="$linux_dir/libgamestruments_godot.so"
-windows_binary="$windows_dir/pocket-circuit.exe"
-windows_pck="$windows_dir/pocket-circuit.pck"
+windows_binary="$windows_dir/coffee-touring.exe"
+windows_pck="$windows_dir/coffee-touring.pck"
 windows_library="$windows_dir/gamestruments_godot.dll"
 
 # Remove only the known outputs inside the selected output root. Other files
@@ -189,12 +191,12 @@ chmod +x -- "$linux_binary"
 printf 'Smoke-testing the packaged Linux release...\n'
 (
 	cd -- "$linux_dir"
-	POCKET_CIRCUIT_EXPECT_OUTPUT="RELEASE_RACE_SMOKE PASS" \
-		run_godot_checked timeout 180 ./pocket-circuit.x86_64 --headless -- --release-smoke
+	COFFEE_TOURING_EXPECT_OUTPUT="RELEASE_RACE_SMOKE PASS" \
+		run_godot_checked timeout 180 ./coffee-touring.x86_64 --headless -- --release-smoke
 )
 
 printf 'Inspecting packaged release contents...\n'
-pack_check_dir="$(mktemp -d "${TMPDIR:-/tmp}/pocket-circuit-pack-check.XXXXXX")"
+pack_check_dir="$(mktemp -d "${TMPDIR:-/tmp}/coffee-touring-pack-check.XXXXXX")"
 pack_check_library_dir="$pack_check_dir/addons/gamestruments/bin"
 cleanup_pack_check() {
 	rm -f -- "$pack_check_library_dir/libgamestruments_godot.so"
@@ -205,25 +207,25 @@ mkdir -p -- "$pack_check_library_dir"
 cp -f -- "$linux_library" "$pack_check_library_dir/libgamestruments_godot.so"
 (
 	cd -- "$pack_check_dir"
-	POCKET_CIRCUIT_EXPECT_OUTPUT="PACKAGED_CONTENT_TEST PASS" run_godot_checked timeout 120 "$godot_bin" --headless --main-pack "$linux_pck" --script "$PROJECT_ROOT/tools/inspect_release_pack.gd"
-	POCKET_CIRCUIT_EXPECT_OUTPUT="PACKAGED_CONTENT_TEST PASS" run_godot_checked timeout 120 "$godot_bin" --headless --main-pack "$windows_pck" --script "$PROJECT_ROOT/tools/inspect_release_pack.gd"
+	COFFEE_TOURING_EXPECT_OUTPUT="PACKAGED_CONTENT_TEST PASS" run_godot_checked timeout 120 "$godot_bin" --headless --main-pack "$linux_pck" --script "$PROJECT_ROOT/tools/inspect_release_pack.gd"
+	COFFEE_TOURING_EXPECT_OUTPUT="PACKAGED_CONTENT_TEST PASS" run_godot_checked timeout 120 "$godot_bin" --headless --main-pack "$windows_pck" --script "$PROJECT_ROOT/tools/inspect_release_pack.gd"
 )
 cleanup_pack_check
 trap - EXIT
 
 (
   cd -- "$linux_dir"
-  LC_ALL=C sha256sum -- pocket-circuit.x86_64 pocket-circuit.pck libgamestruments_godot.so > SHA256SUMS
+  LC_ALL=C sha256sum -- coffee-touring.x86_64 coffee-touring.pck libgamestruments_godot.so > SHA256SUMS
 )
 (
   cd -- "$windows_dir"
-  LC_ALL=C sha256sum -- pocket-circuit.exe pocket-circuit.pck gamestruments_godot.dll > SHA256SUMS
+  LC_ALL=C sha256sum -- coffee-touring.exe coffee-touring.pck gamestruments_godot.dll > SHA256SUMS
 )
 (
 	cd -- "$output_root"
   LC_ALL=C sha256sum -- \
-    linux/pocket-circuit.x86_64 linux/pocket-circuit.pck linux/libgamestruments_godot.so \
-		windows/pocket-circuit.exe windows/pocket-circuit.pck windows/gamestruments_godot.dll > SHA256SUMS
+    linux/coffee-touring.x86_64 linux/coffee-touring.pck linux/libgamestruments_godot.so \
+		windows/coffee-touring.exe windows/coffee-touring.pck windows/gamestruments_godot.dll > SHA256SUMS
 )
 
 for platform_dir in "$linux_dir" "$windows_dir"; do

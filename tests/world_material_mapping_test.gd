@@ -29,7 +29,7 @@ func _run_test() -> void:
 	if DisplayServer.get_name() != "headless":
 		await RenderingServer.frame_post_draw
 		rendered = root.get_texture().get_image()
-		var output := OS.get_environment("PC_MAPPING_SCREENSHOT")
+		var output := OS.get_environment("CT_MAPPING_SCREENSHOT")
 		if not output.is_empty() and not _expect(rendered.save_png(output) == OK, "diagnostic checker capture should be saved"):
 			return
 	var uv_span := ground.uv[1] - ground.uv[0]

@@ -396,7 +396,7 @@ func _button(node_name: String) -> Button:
 
 
 func _capture(screen: String) -> void:
-	var directory := OS.get_environment("PC_QA_SHOT_DIR")
+	var directory := OS.get_environment("CT_QA_SHOT_DIR")
 	if directory.is_empty():
 		return
 	await RenderingServer.frame_post_draw

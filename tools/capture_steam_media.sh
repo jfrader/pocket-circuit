@@ -42,7 +42,7 @@ if [[ "${1:-}" == "--xvfb-session" ]]; then
 		sleep 0.1
 	done
 	if (( ${#windows[@]} == 0 )); then
-		printf 'Pocket Circuit window did not appear.\n' >&2
+		printf 'Coffee Touring window did not appear.\n' >&2
 		exit 1
 	fi
 	window_id="${windows[0]}"
@@ -66,13 +66,13 @@ if [[ "${1:-}" == "--xvfb-session" ]]; then
 				return 0
 			fi
 			if ! kill -0 "$game_pid" 2>/dev/null; then
-				printf 'Pocket Circuit exited before runtime marker: %s\n' "$marker" >&2
+				printf 'Coffee Touring exited before runtime marker: %s\n' "$marker" >&2
 				grep -E '(SCRIPT ERROR|ERROR:|MEDIA_)' "$log_path" >&2 || true
 				exit 1
 			fi
 			sleep 0.1
 		done
-		printf 'Timed out waiting for Pocket Circuit runtime marker: %s\n' "$marker" >&2
+		printf 'Timed out waiting for Coffee Touring runtime marker: %s\n' "$marker" >&2
 		grep -E '(SCRIPT ERROR|ERROR:|MEDIA_)' "$log_path" >&2 || true
 		exit 1
 	}
@@ -80,8 +80,11 @@ if [[ "${1:-}" == "--xvfb-session" ]]; then
 	wait_for_marker "MEDIA_SCREEN_READY title"
 
 	if [[ "$mode" != "title" ]]; then
+		# Title focus opens on PLAY (the Run). Championship is the next action.
+		send_key Tab
 		send_key Return
-		wait_for_marker "MEDIA_SCREEN_READY map"
+		# The route map has no media-ready marker; let its entrance settle.
+		sleep 2
 	fi
 	if [[ "$mode" != "title" && "$mode" != "map" ]]; then
 		for (( tab_index=0; tab_index<map_tabs; tab_index++ )); do
@@ -91,13 +94,22 @@ if [[ "${1:-}" == "--xvfb-session" ]]; then
 		wait_for_marker "MEDIA_SCREEN_READY briefing"
 	fi
 	if [[ "$mode" == "vehicle" || "$mode" == "race" || "$mode" == "clip" ]]; then
+		# Briefing focus opens on PLAY; step past the mastery action to CHOOSE VEHICLE.
+		send_key Down
+		send_key Down
 		send_key Return
 		wait_for_marker "MEDIA_SCREEN_READY vehicle_select"
 	fi
 	if [[ "$mode" == "race" || "$mode" == "clip" ]]; then
+		# Garage focus opens on the selected car tile; move across the row, then
+		# straight down to the primary PLAY action.
 		for (( tab_index=0; tab_index<vehicle_tabs; tab_index++ )); do
-			send_key Tab
+			send_key Right
+			sleep 0.15
 		done
+		sleep 0.2
+		send_key Down
+		sleep 0.2
 		send_key Return
 		wait_for_marker "MEDIA_RACE_READY $expected_event $expected_vehicle"
 	fi
@@ -136,15 +148,15 @@ if [[ "${1:-}" == "--xvfb-session" ]]; then
 	game_pid=""
 	trap - EXIT
 	if grep -Eq '(SCRIPT ERROR|ERROR:)' "$log_path"; then
-		printf 'Pocket Circuit reported a runtime error during media capture.\n' >&2
+		printf 'Coffee Touring reported a runtime error during media capture.\n' >&2
 		grep -E '(SCRIPT ERROR|ERROR:)' "$log_path" >&2 || true
 		exit 1
 	fi
 	exit 0
 fi
 
-build_root="${1:-/tmp/opencode/pocket-circuit-release-candidate}"
-binary="$build_root/linux/pocket-circuit.x86_64"
+build_root="${1:-${TMPDIR:-/var/tmp}/coffee-touring-release-candidate}"
+binary="$build_root/linux/coffee-touring.x86_64"
 if [[ ! -x "$binary" ]]; then
 	printf 'Packaged Linux release is missing or not executable: %s\n' "$binary" >&2
 	exit 1
@@ -169,7 +181,7 @@ screenshots_root="$media_root/screenshots"
 trailer_root="$media_root/trailer"
 mkdir -p -- "$screenshots_root" "$trailer_root"
 cp -- "$build_root/SHA256SUMS" "$media_root/BUILD_SHA256SUMS"
-temporary_root="$(mktemp -d /tmp/opencode/pocket-circuit-media.XXXXXX)"
+temporary_root="$(mktemp -d "${TMPDIR:-/var/tmp}/coffee-touring-media.XXXXXX")"
 cleanup_outer() {
 	rm -rf -- "$temporary_root"
 }
@@ -214,7 +226,7 @@ ffmpeg -nostdin -y -loglevel error \
 	-map "[v]" -map 6:a:0 -t 25 -c:v libx264 -preset slow -b:v 6M -minrate 6M -maxrate 6M -bufsize 12M \
 	-x264-params "nal-hrd=cbr:force-cfr=1" \
 	-c:a aac -b:a 192k -ar 48000 -ac 2 -pix_fmt yuv420p -movflags +faststart \
-	"$trailer_root/pocket_circuit_gameplay_trailer.mp4"
+	"$trailer_root/coffee_touring_gameplay_trailer.mp4"
 
 for screenshot in "$screenshots_root"/*.png; do
 	dimensions="$(identify -format '%wx%h' "$screenshot")"
@@ -223,10 +235,10 @@ for screenshot in "$screenshots_root"/*.png; do
 		exit 1
 	fi
 done
-video_summary="$(ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height,pix_fmt,r_frame_rate -of csv=p=0 "$trailer_root/pocket_circuit_gameplay_trailer.mp4")"
-audio_summary="$(ffprobe -v error -select_streams a:0 -show_entries stream=codec_name,sample_rate,channels -of csv=p=0 "$trailer_root/pocket_circuit_gameplay_trailer.mp4")"
-video_bitrate="$(ffprobe -v error -select_streams v:0 -show_entries stream=bit_rate -of csv=p=0 "$trailer_root/pocket_circuit_gameplay_trailer.mp4")"
-audio_bitrate="$(ffprobe -v error -select_streams a:0 -show_entries stream=bit_rate -of csv=p=0 "$trailer_root/pocket_circuit_gameplay_trailer.mp4")"
+video_summary="$(ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height,pix_fmt,r_frame_rate -of csv=p=0 "$trailer_root/coffee_touring_gameplay_trailer.mp4")"
+audio_summary="$(ffprobe -v error -select_streams a:0 -show_entries stream=codec_name,sample_rate,channels -of csv=p=0 "$trailer_root/coffee_touring_gameplay_trailer.mp4")"
+video_bitrate="$(ffprobe -v error -select_streams v:0 -show_entries stream=bit_rate -of csv=p=0 "$trailer_root/coffee_touring_gameplay_trailer.mp4")"
+audio_bitrate="$(ffprobe -v error -select_streams a:0 -show_entries stream=bit_rate -of csv=p=0 "$trailer_root/coffee_touring_gameplay_trailer.mp4")"
 if [[ "$video_summary" != "h264,1920,1080,yuv420p,30/1" || "$audio_summary" != "aac,48000,2" || ! "$video_bitrate" =~ ^[0-9]+$ || ! "$audio_bitrate" =~ ^[0-9]+$ || "$video_bitrate" -lt 5000000 || "$audio_bitrate" -lt 160000 ]]; then
 	printf 'Trailer encoding is unexpected: video=%s at %s bps, audio=%s at %s bps\n' "$video_summary" "$video_bitrate" "$audio_summary" "$audio_bitrate" >&2
 	exit 1
@@ -242,6 +254,6 @@ fi
 		screenshots/03_kitchen_briefing.png screenshots/04_vehicle_select.png \
 		screenshots/05_kitchen_race.png screenshots/06_workshop_race.png \
 		screenshots/07_office_race.png trailer/opening_card.png trailer/ending_card.png \
-		trailer/pocket_circuit_gameplay_trailer.mp4 > SHA256SUMS
+		trailer/coffee_touring_gameplay_trailer.mp4 > SHA256SUMS
 )
 printf 'STEAM_MEDIA PASS: 7 screenshots and H.264/AAC gameplay trailer under %s\n' "$media_root"

@@ -57,7 +57,7 @@ static func _hash_unit(seed: int, salt: int) -> float:
 
 static func _derive(map_seed: int, row: int, label: String) -> int:
 	var value: int = HASH_INITIAL
-	var key: String = "pocket-circuit|run-map|v%d|seed=%d|row=%d|%s" % [SCHEMA_VERSION, map_seed, row, label]
+	var key: String = "coffee-touring|run-map|v%d|seed=%d|row=%d|%s" % [SCHEMA_VERSION, map_seed, row, label]
 	for b: int in key.to_utf8_buffer():
 		value = (value * HASH_MULTIPLIER + b + HASH_ADD) & HASH_MASK
 		value = (value ^ (value >> 11)) & HASH_MASK
@@ -83,7 +83,7 @@ static func _unique_sorted(a: Array) -> Array[int]:
 
 static func _derive_map_seed(run_seed: int, act: int, jitter: int) -> int:
 	var value: int = HASH_INITIAL
-	var key: String = "pocket-circuit|run-map|mapseed|v%d|run=%d|act=%d|j=%d" % [SCHEMA_VERSION, run_seed, act, jitter]
+	var key: String = "coffee-touring|run-map|mapseed|v%d|run=%d|act=%d|j=%d" % [SCHEMA_VERSION, run_seed, act, jitter]
 	for b: int in key.to_utf8_buffer():
 		value = (value * HASH_MULTIPLIER + b + HASH_ADD) & HASH_MASK
 		value = (value ^ (value >> 11)) & HASH_MASK

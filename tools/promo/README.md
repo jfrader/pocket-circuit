@@ -1,6 +1,6 @@
 # Promo video kit
 
-Makes a gameplay promo like `pocket_circuit_public_alpha_promo.mp4`
+Makes a gameplay promo like `coffee_touring_public_alpha_promo.mp4`
 (2026-10-06, 58.9 s, 1080p30, about -14 LUFS): real game footage recorded with
 Godot Movie Maker, cut on the beat of a score the game generated, with title
 cards, a wall of 108 generated circuits and a wall of 104 generated cars.
@@ -42,7 +42,7 @@ node render_cards.js
 python3 build.py
 ```
 
-The video lands at `$PROMO_OUT/pocket_circuit_public_alpha_promo.mp4`. Remove
+The video lands at `$PROMO_OUT/coffee_touring_public_alpha_promo.mp4`. Remove
 the capture worktree afterwards (`setup_capture_worktree.sh` prints the
 command).
 

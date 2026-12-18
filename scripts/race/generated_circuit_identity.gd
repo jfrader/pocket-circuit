@@ -10,7 +10,7 @@ const DEFAULT_ROAD_WIDTH: StringName = TRACK_WIDTH_PROFILE.MODE_FLAT
 const SCHEMA_VERSION := 1
 const GENERATOR_VERSION := 12
 const MAX_SEED := 0x7FFFFFFF
-const SHARE_PREFIX := "PC1"
+const SHARE_PREFIX := "CT1"
 const SHARE_ALPHABET := "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 const MAX_EXPLICIT_ID_LENGTH := 24
 const DOMAINS: Array[String] = [
@@ -214,8 +214,8 @@ static func encode_share_code(identity_value: Variant) -> Dictionary:
 
 static func decode_share_code(code: String) -> Dictionary:
 	var entered := code.strip_edges().to_upper().replace(" ", "")
-	if entered.length() < 4 or not entered.begins_with("PC"):
-		return _error("format", "Enter a Pocket Circuit code beginning with PC1.")
+	if entered.length() < 4 or not entered.begins_with("CT"):
+		return _error("format", "Enter a Coffee Touring code beginning with CT1.")
 	var first_dash := entered.find("-")
 	var schema_text := entered.substr(2, first_dash - 2) if first_dash >= 0 else entered.substr(2, 1)
 	var payload_text := entered.substr(first_dash + 1).replace("-", "") if first_dash >= 0 else entered.substr(3)
@@ -223,9 +223,9 @@ static func decode_share_code(code: String) -> Dictionary:
 		return _error("format", "The share code is missing its schema version.")
 	var schema := int(schema_text)
 	if schema_text != str(schema):
-		return _error("format", "Use the canonical share-code schema spelling PC%d." % schema)
+		return _error("format", "Use the canonical share-code schema spelling CT%d." % schema)
 	if schema != SCHEMA_VERSION:
-		return _error("unsupported_schema", "Share-code version PC%d is not supported by this build." % schema)
+		return _error("unsupported_schema", "Share-code version CT%d is not supported by this build." % schema)
 	var decoded := _base32_decode(payload_text)
 	if not bool(decoded.get("ok", false)):
 		return decoded

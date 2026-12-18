@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate Pocket Circuit's completed SteamPipe KeyValues files."""
+"""Validate Coffee Touring's completed SteamPipe KeyValues files."""
 
 from __future__ import annotations
 

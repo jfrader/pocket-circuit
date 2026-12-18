@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pocket Circuit 'Public Alpha Testing' promo: beat-locked edit of Movie Maker captures.
+"""Coffee Touring 'Public Alpha Testing' promo: beat-locked edit of Movie Maker captures.
 
 Reads takes from $PROMO_OUT/shots, card frames from $PROMO_OUT/cards and the
 timings analyze.py wrote to $PROMO_OUT/analysis.json. The cut list below holds
@@ -135,7 +135,7 @@ fc.append("[bodyv][nextv][endv]concat=n=3:v=1:a=0,fade=t=in:st=0:d=0.25[vout]")
 fc.append(f"[0:a]apad=whole_dur={TOTAL:.3f},volume=0.7[sfx]")
 fc.append(f"[{e + 2}:a]aformat=sample_rates=48000:channel_layouts=stereo,afade=t=in:st=0:d=0.3,afade=t=out:st={TOTAL - 2.2:.3f}:d=2.2[mus]")
 fc.append(f"[mus][sfx]amix=inputs=2:normalize=0,volume={MASTER_GAIN}dB,alimiter=limit=0.84[aout]")
-out = f"{ROOT}/pocket_circuit_public_alpha_promo.mp4"
+out = f"{ROOT}/coffee_touring_public_alpha_promo.mp4"
 run(["ffmpeg", "-y", "-loglevel", "error", *inputs, "-filter_complex", ";".join(fc),
      "-map", "[vout]", "-map", "[aout]", "-t", f"{TOTAL:.3f}",
      "-c:v", "libx264", "-preset", "slow", "-crf", "16", "-pix_fmt", "yuv420p", "-r", str(FPS),

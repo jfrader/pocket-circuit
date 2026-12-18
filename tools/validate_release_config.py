@@ -34,11 +34,11 @@ REQUIRED_EXCLUSIONS = {
 EXPECTED_PRESETS = {
     "Linux x86_64": {
         "platform": "Linux",
-        "export_path": "builds/linux/pocket-circuit.x86_64",
+        "export_path": "builds/linux/coffee-touring.x86_64",
     },
     "Windows Desktop x86_64": {
         "platform": "Windows Desktop",
-        "export_path": "builds/windows/pocket-circuit.exe",
+        "export_path": "builds/windows/coffee-touring.exe",
     },
 }
 WEB_PRESET_THREAD_SUPPORT = {"Web": "false", "Web (threads)": "true"}
@@ -134,7 +134,7 @@ def test_source_violations(sources: dict[str, str]) -> list[str]:
 
 
 def validate_upload_wrapper(upload_wrapper: Path, errors: list[str]) -> None:
-    with tempfile.TemporaryDirectory(prefix="pocket-circuit-steam-wrapper-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="coffee-touring-steam-wrapper-") as temporary:
         temporary_path = Path(temporary)
         fake_steamcmd = temporary_path / "steamcmd"
         fake_steamcmd.write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
@@ -285,7 +285,7 @@ def validate_png_decoder(errors: list[str]) -> None:
         + chunk(b"IDAT", zlib.compress(b"not pixel scanlines"))
         + chunk(b"IEND", b"")
     )
-    with tempfile.TemporaryDirectory(prefix="pocket-circuit-png-validation-") as temporary_dir:
+    with tempfile.TemporaryDirectory(prefix="coffee-touring-png-validation-") as temporary_dir:
         malformed_path = Path(temporary_dir) / "malformed.png"
         malformed_path.write_bytes(malformed)
         if png_decodes(malformed_path):
@@ -304,7 +304,7 @@ def validate_media_integrity(media_root: Path, errors: list[str]) -> None:
         if result.returncode != 0:
             errors.append(f"Steam media checksum verification failed: {(result.stderr or result.stdout).strip()}")
 
-    trailer_path = media_root / "trailer" / "pocket_circuit_gameplay_trailer.mp4"
+    trailer_path = media_root / "trailer" / "coffee_touring_gameplay_trailer.mp4"
     if not trailer_path.is_file():
         return
     try:
@@ -397,9 +397,9 @@ def main() -> int:
     project_text = (ROOT / "project.godot").read_text(encoding="utf-8")
     if not re.search(r'^config/version="1\.0\.0"$', project_text, re.MULTILINE):
         errors.append("project.godot must set config/version to 1.0.0")
-    icon_path = ROOT / "assets/branding/pocket_circuit_icon.svg"
-    if not re.search(r'^config/icon="res://assets/branding/pocket_circuit_icon\.svg"$', project_text, re.MULTILINE):
-        errors.append("project.godot must use the Pocket Circuit branding icon")
+    icon_path = ROOT / "assets/branding/coffee_touring_icon.svg"
+    if not re.search(r'^config/icon="res://assets/branding/coffee_touring_icon\.svg"$', project_text, re.MULTILINE):
+        errors.append("project.godot must use the Coffee Touring branding icon")
     if not icon_path.is_file():
         errors.append("project icon file is missing")
     else:
@@ -491,7 +491,7 @@ def main() -> int:
             "application/file_version": "1.0.0.0",
             "application/product_version": "1.0.0.0",
             "application/company_name": "Gurisitos Games",
-            "application/product_name": "Pocket Circuit",
+            "application/product_name": "Coffee Touring",
         }
         for field, expected_value in expected_metadata.items():
             if unquote(options.get(field, "")) != expected_value:
@@ -567,7 +567,7 @@ def main() -> int:
     for relative_path in ("BUILD_SHA256SUMS", "MANIFEST.md", "SHA256SUMS"):
         if not (media_root / relative_path).is_file():
             errors.append(f"missing Steam media evidence: media/steam/{relative_path}")
-    trailer_path = media_root / "trailer" / "pocket_circuit_gameplay_trailer.mp4"
+    trailer_path = media_root / "trailer" / "coffee_touring_gameplay_trailer.mp4"
     if not trailer_path.is_file() or trailer_path.stat().st_size < 1_000_000:
         errors.append("Steam gameplay trailer is missing or unexpectedly small")
     elif b"ftyp" not in trailer_path.read_bytes()[:64]:

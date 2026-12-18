@@ -378,7 +378,7 @@
     const primaryCoarse = matchMedia("(pointer: coarse)");
     const anyFine = matchMedia("(any-pointer: fine)");
     const portrait = matchMedia("(orientation: portrait)");
-    const gameOrientation = window.pocketCircuitOrientation = { portrait: portrait.matches, onChange: null };
+    const gameOrientation = window.coffeeTouringOrientation = { portrait: portrait.matches, onChange: null };
     const ROTATE_MESSAGE = "Rotate your phone to landscape";
     const formatPercent = new Intl.NumberFormat(document.documentElement.lang, {
       style: "percent", maximumFractionDigits: 1,
@@ -391,7 +391,7 @@
     const MAX_TOUCH_CANVAS_PIXELS = 1_300_000;
     const DOWNLOAD_STALL_MS = 15_000;
     const SAVE_TIMEOUT_MS = 20_000;
-    const SETTINGS_JOURNAL_KEY = "pocket-circuit-pending-settings";
+    const SETTINGS_JOURNAL_KEY = "coffee-touring-pending-settings";
     const LOCK_UNAVAILABLE_MESSAGE = "This browser cannot lock saves. Open the HTTPS page in Chrome, Edge, Firefox or Safari.";
     let downloading = false;
     let lastDownloadedBytes = 0;
@@ -404,13 +404,13 @@
       } catch (reason) {
         if (reason.name !== "SecurityError") throw reason;
       }
-      window.pocketCircuitTouchOnly = navigator.maxTouchPoints > 0 && primaryCoarse.matches
+      window.coffeeTouringTouchOnly = navigator.maxTouchPoints > 0 && primaryCoarse.matches
         && !anyFine.matches && !connectedPad;
       resizeCanvas();
     }
 
     function resizeCanvas() {
-      const touch = window.pocketCircuitTouchOnly;
+      const touch = window.coffeeTouringTouchOnly;
       if (touch && portrait.matches && shell.classList.contains("is-running")) return;
       const { width, height } = canvas.getBoundingClientRect();
       if (width <= 0 || height <= 0) return;
@@ -496,7 +496,7 @@
       const storeName = "saves";
       const key = "profile";
       const database = await new Promise((resolve, reject) => {
-        const request = indexedDB.open("pocket-circuit", 1);
+        const request = indexedDB.open("coffee-touring", 1);
         request.onupgradeneeded = () => request.result.createObjectStore(storeName);
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
@@ -537,7 +537,7 @@
         }
       }
 
-      window.pocketCircuitStorage = {
+      window.coffeeTouringStorage = {
         snapshot,
         pendingSettings: JSON.stringify(pendingSettings),
         stageSetting(name, value) {
@@ -623,7 +623,7 @@
       const update = () => {
         if (error.textContent) return;
         updateTouchMode();
-        const rotate = window.pocketCircuitTouchOnly && portrait.matches;
+        const rotate = window.coffeeTouringTouchOnly && portrait.matches;
         controlsNotice.textContent = rotate ? ROTATE_MESSAGE : "";
         if (rotate) {
           loading.hidden = true;
@@ -643,7 +643,7 @@
 
     function syncRunningOrientation() {
       gameOrientation.portrait = portrait.matches;
-      if (!shell.classList.contains("is-running") || !window.pocketCircuitTouchOnly) return;
+      if (!shell.classList.contains("is-running") || !window.coffeeTouringTouchOnly) return;
       const rotate = gameOrientation.portrait;
       gameOrientation.onChange?.(rotate);
       shell.classList.toggle("is-rotating", rotate);
@@ -708,7 +708,7 @@
         // Start the initialized runtime from the trusted button activation for Web Audio.
         if (start.hidden) return;
         updateTouchMode();
-        if (window.pocketCircuitTouchOnly && portrait.matches) return;
+        if (window.coffeeTouringTouchOnly && portrait.matches) return;
         orientationListeners.abort();
         try {
           const started = engine.start({ args: ["--main-pack", pack, ...(config.args || [])] });
@@ -727,7 +727,7 @@
           canvas.classList.add("is-running");
           canvas.inert = false;
           canvas.focus({ preventScroll: true });
-          if (window.pocketCircuitTouchOnly && portrait.matches) syncRunningOrientation();
+          if (window.coffeeTouringTouchOnly && portrait.matches) syncRunningOrientation();
         } catch (reason) {
           startupFailed(reason);
         }
@@ -774,9 +774,9 @@
           blockGame(LOCK_UNAVAILABLE_MESSAGE);
           return;
         }
-        await navigator.locks.request("pocket-circuit-save", { ifAvailable: true }, async (lock) => {
+        await navigator.locks.request("coffee-touring-save", { ifAvailable: true }, async (lock) => {
           if (!lock) {
-            blockGame("Pocket Circuit is already open. Close the other tab and reload.");
+            blockGame("Coffee Touring is already open. Close the other tab and reload.");
             return;
           }
           try {

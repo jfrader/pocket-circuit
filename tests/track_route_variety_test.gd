@@ -41,7 +41,7 @@ func _initialize() -> void:
 
 
 func _run_test() -> void:
-	if OS.get_environment("PC_TRACK_LENGTH_ONLY") == "1":
+	if OS.get_environment("CT_TRACK_LENGTH_ONLY") == "1":
 		_run_high_length_test()
 		return
 	if not _verify_directional_fixtures():
@@ -57,9 +57,9 @@ func _run_test() -> void:
 	var minimum_control_count := 999
 	var maximum_control_count := 0
 	var sample_seed_count := 6
-	var seed_offset := int(OS.get_environment("PC_ROUTE_SEED_OFFSET"))
-	if OS.get_environment("PC_ROUTE_SAMPLE_SEEDS").is_valid_int():
-		sample_seed_count = clampi(int(OS.get_environment("PC_ROUTE_SAMPLE_SEEDS")), 3, 24)
+	var seed_offset := int(OS.get_environment("CT_ROUTE_SEED_OFFSET"))
+	if OS.get_environment("CT_ROUTE_SAMPLE_SEEDS").is_valid_int():
+		sample_seed_count = clampi(int(OS.get_environment("CT_ROUTE_SAMPLE_SEEDS")), 3, 24)
 	for sample in sample_seed_count:
 		var seed := seed_offset + sample
 		var result := TRACK_SEED_GEN.generate_with_retries(seed, ROOM_RECT, _room_params("classic"))
@@ -194,7 +194,7 @@ func _run_test() -> void:
 				return
 			matrix_count += 1
 
-	var svg_path := OS.get_environment("PC_ROUTE_SVG")
+	var svg_path := OS.get_environment("CT_ROUTE_SVG")
 	if not svg_path.is_empty():
 		_write_svg(svg_path, svg_representatives)
 	print("TRACK_ROUTE_DIAGNOSTICS " + " ".join(diagnostic_evidence))
@@ -359,7 +359,7 @@ func _write_svg(path: String, representatives: Dictionary) -> void:
 	var rows := ceili(float(names.size()) / 4.0)
 	var height := rows * 280 + 110
 	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="%d" viewBox="0 0 1440 %d"><rect width="100%%" height="100%%" fill="#111316"/>' % [height, height]
-	svg += '<text x="30" y="42" fill="#f3f1ea" font-family="sans-serif" font-size="28">Pocket Circuit — actual generated routes</text>'
+	svg += '<text x="30" y="42" fill="#f3f1ea" font-family="sans-serif" font-size="28">Coffee Touring — actual generated routes</text>'
 	svg += '<text x="30" y="76" fill="#b8bec9" font-family="sans-serif" font-size="17">Consecutive seeds · classic room · same world scale · full racing width · dot = start</text>'
 	var room: PackedVector2Array = ROOM_SHAPES["classic"]
 	var bounds := Rect2(room[0], Vector2.ZERO)

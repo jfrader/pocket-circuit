@@ -9,7 +9,7 @@ class CalibrationStore extends SaveStore:
 	var should_fail := false
 
 	func _init() -> void:
-		super("user://tests/pocket_circuit_mastery_calibration_async_test.json")
+		super("user://tests/coffee_touring_mastery_calibration_async_test.json")
 
 	func save_data(data: Dictionary) -> bool:
 		save_count += 1

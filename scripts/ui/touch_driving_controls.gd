@@ -32,7 +32,7 @@ var _touch_device: bool
 static func is_touch_device() -> bool:
 	if OS.has_feature("web"):
 		var browser := JavaScriptBridge.get_interface("window")
-		return browser != null and browser.pocketCircuitTouchOnly == true
+		return browser != null and browser.coffeeTouringTouchOnly == true
 	return DisplayServer.is_touchscreen_available()
 
 

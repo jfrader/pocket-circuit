@@ -24,7 +24,7 @@ platform/input pass. Leave blocked or failed checks unticked and link the defect
   candidate Git SHA and package SHA-256 above, and match the Steamworks candidate
   when assigned. Record the check, OS, input and outcome with every evidence item.
 - [ ] Use a disposable OS profile; copy its save directory before fault tests.
-  Locate `pocket_circuit_save.json` and `.bak` using
+  Locate `coffee_touring_save.json` and `.bak` using
   [Steam Cloud save paths](steam-release.md#steam-cloud-save). Close the game
   before editing or restoring save fixtures; retain originals outside that directory.
 - [ ] Record the full source/export/package gate result for this exact candidate;
@@ -203,7 +203,7 @@ points/items before and after, and persistence after restart for each choice.
 ## Run failed writes
 
 In the disposable profile's save directory, create a directory named
-`pocket_circuit_save.json.tmp` to block temporary-file creation. Remove that
+`coffee_touring_save.json.tmp` to block temporary-file creation. Remove that
 directory to restore writes. Do not replace or delete the primary or backup for
 these checks. Record the exact injection point and save hashes for each attempt.
 

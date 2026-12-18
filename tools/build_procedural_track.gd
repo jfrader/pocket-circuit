@@ -1,8 +1,8 @@
 extends SceneTree
 
 ## CLI wrapper for TrackBuilderCore — builds and SAVES a track scene to disk.
-## Headless: PC_THEME=workshop|office, PC_SEED=N, PC_ROOM=classic|wide|tall|el,
-## PC_SCENE_OUT=res://path.tscn (defaults to the theme's canonical scene).
+## Headless: CT_THEME=workshop|office, CT_SEED=N, CT_ROOM=classic|wide|tall|el,
+## CT_SCENE_OUT=res://path.tscn (defaults to the theme's canonical scene).
 
 var _theme: StringName = &"workshop"
 var _seed: int = -1
@@ -10,13 +10,13 @@ var _room_shape: StringName = &"classic"
 
 
 func _init() -> void:
-	var env := OS.get_environment("PC_THEME")
+	var env := OS.get_environment("CT_THEME")
 	if env in [&"kitchen", &"workshop", &"office"]:
 		_theme = StringName(env)
-	var seed_env := OS.get_environment("PC_SEED")
+	var seed_env := OS.get_environment("CT_SEED")
 	if not seed_env.is_empty():
 		_seed = int(seed_env)
-	var room_env := OS.get_environment("PC_ROOM")
+	var room_env := OS.get_environment("CT_ROOM")
 	if room_env in GeneratedCircuitRules.ROOMS:
 		_room_shape = StringName(room_env)
 	call_deferred("_run")
@@ -29,7 +29,7 @@ func _run() -> void:
 		return
 	if _seed >= 0:
 		print("SEED_USED ", result["seed"])
-	var out_path := OS.get_environment("PC_SCENE_OUT")
+	var out_path := OS.get_environment("CT_SCENE_OUT")
 	if out_path.is_empty():
 		out_path = String(TrackBuilderCore.LAYOUTS[_theme]["scene"])
 	var uid := ResourceLoader.get_resource_uid(out_path) if FileAccess.file_exists(out_path) else ResourceUID.INVALID_ID

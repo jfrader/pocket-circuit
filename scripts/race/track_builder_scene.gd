@@ -265,7 +265,7 @@ static func build(root: Node2D, spec: Dictionary, centerline: PackedVector2Array
 	else:
 		# Canonical/static tracks retain their authored legacy dressing.
 		TrackBuilderCore._fill_island(root, spec, inner_loop, centerline)
-		if not OS.get_environment("PC_NO_BOUNDARY") == "1":
+		if not OS.get_environment("CT_NO_BOUNDARY") == "1":
 			TrackBuilderCore._line_boundary_props(root, spec, centerline, outer_loop, clipped, room_polygon)
 		TrackBuilderCore._add_paperclip_line(root, spec, centerline, outer_loop, room_polygon)
 		var decal_rng := RandomNumberGenerator.new()

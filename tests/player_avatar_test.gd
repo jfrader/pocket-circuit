@@ -29,7 +29,7 @@ class RecordingSaveStore extends SaveStore:
 	var fail_write := false
 
 	func _init() -> void:
-		super("user://tests/pocket_circuit_player_avatar_test.json")
+		super("user://tests/coffee_touring_player_avatar_test.json")
 
 	func save_data(_data: Dictionary) -> bool:
 		if fail_write:
@@ -122,7 +122,7 @@ func _run_test() -> void:
 
 	# Out-of-range or malformed seeds fall back to the shipped seed, matching the
 	# save store's existing bounded-int convention rather than clamping.
-	var round_trip := SaveStore.new("user://tests/pocket_circuit_player_avatar_normalize.json")
+	var round_trip := SaveStore.new("user://tests/coffee_touring_player_avatar_normalize.json")
 	round_trip.remove_save()
 	var candidates := [
 		{"value": -5, "expected": cast_seed},

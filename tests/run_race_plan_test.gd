@@ -98,13 +98,17 @@ func _run() -> void:
 		return
 	for racer: Node2D in racers:
 		for lap in manager.laps_to_finish:
-			for checkpoint_index in manager.get_checkpoint_count():
+			var passed := 0
+			while not manager.is_racer_finished(racer):
 				var expected := manager.get_expected_checkpoint(racer)
 				var checkpoint: Node = null
 				for candidate: Node in manager.checkpoints:
 					if int(candidate.get("checkpoint_index")) == expected:
 						checkpoint = candidate
 				if not _expect(manager.report_checkpoint(checkpoint, racer), "each racer passes its required sensor"):
+					return
+				passed += 1
+				if not _expect(passed <= manager.get_checkpoint_count() + 1, "a lap finishes within one pass of its checkpoints"):
 					return
 	var results := manager.get_results()
 	if not _expect(results.size() == 6 and int(results[5]["position"]) == 6 and bool(results[5]["finished"]), "all six racers finish in six result positions"):

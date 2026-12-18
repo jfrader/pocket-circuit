@@ -38,7 +38,7 @@ func _run_test() -> void:
 	var keep := strip.find_child("ActionKeepDriving", true, false) as Button
 	if not _expect(keep != null and keep.text == "KEEP DRIVING" and keep.has_focus(), "the safe choice receives focus"):
 		return
-	var shot_path := OS.get_environment("PC_SHOT_PATH")
+	var shot_path := OS.get_environment("CT_SHOT_PATH")
 	if not shot_path.is_empty():
 		await RenderingServer.frame_post_draw
 		if not _expect(root.get_texture().get_image().save_png(shot_path) == OK, "confirmation capture saves"):
