@@ -26,11 +26,11 @@ func _run_test() -> void:
 	Engine.physics_ticks_per_second = 240
 	Engine.time_scale = 4.0
 	var cases := _seed_cases()
-	var requested_limit := int(OS.get_environment("PC_SEED_LIMIT"))
+	var requested_limit := int(OS.get_environment("CT_SEED_LIMIT"))
 	if requested_limit > 0:
 		cases = cases.slice(0, mini(requested_limit, cases.size()))
 	var opponent_count := FIELD_SIZE - 1
-	var requested_opponents := OS.get_environment("PC_OPPONENT_COUNT")
+	var requested_opponents := OS.get_environment("CT_OPPONENT_COUNT")
 	if requested_opponents.is_valid_int():
 		opponent_count = clampi(int(requested_opponents), 0, FIELD_SIZE - 1)
 	var dnf_slots := 0
@@ -65,23 +65,23 @@ func _run_test() -> void:
 
 
 func _seed_cases() -> Array[Dictionary]:
-	# Opt-in large-tier QA: when PC_LENGTH_TIER is set, run a single wide-room case
+	# Opt-in large-tier QA: when CT_LENGTH_TIER is set, run a single wide-room case
 	# at that tier instead of the 50-seed standard sweep. Legacy mean/max gates are
 	# only asserted on the full standard sweep, never on this single large case.
-	var length_tier := OS.get_environment("PC_LENGTH_TIER")
+	var length_tier := OS.get_environment("CT_LENGTH_TIER")
 	if not length_tier.is_empty():
 		return [{
 			&"theme": &"kitchen",
 			&"room": &"wide",
-			&"seed": int(OS.get_environment("PC_SEED")) if OS.get_environment("PC_SEED").is_valid_int() else 0,
+			&"seed": int(OS.get_environment("CT_SEED")) if OS.get_environment("CT_SEED").is_valid_int() else 0,
 			&"repro": false,
 			&"length_tier": StringName(length_tier),
 		}]
-	var requested_seed := OS.get_environment("PC_SEED")
+	var requested_seed := OS.get_environment("CT_SEED")
 	if requested_seed.is_valid_int():
 		return [{
-			&"theme": StringName(OS.get_environment("PC_THEME")) if not OS.get_environment("PC_THEME").is_empty() else &"kitchen",
-			&"room": StringName(OS.get_environment("PC_ROOM")) if not OS.get_environment("PC_ROOM").is_empty() else &"classic",
+			&"theme": StringName(OS.get_environment("CT_THEME")) if not OS.get_environment("CT_THEME").is_empty() else &"kitchen",
+			&"room": StringName(OS.get_environment("CT_ROOM")) if not OS.get_environment("CT_ROOM").is_empty() else &"classic",
 			&"seed": int(requested_seed),
 			&"repro": false,
 			&"length_tier": StringName("standard"),
@@ -175,8 +175,8 @@ func _run_race(case: Dictionary, difficulty: String, laps: int, opponent_count: 
 	if not _expect(manager.is_running, "%s/%s/%d should finish its countdown" % [case[&"theme"], case[&"room"], case[&"seed"]]):
 		return {}
 	var frame := 0
-	var diagnostics := not OS.get_environment("PC_AI_DIAGNOSTICS").is_empty()
-	var trace_racer := OS.get_environment("PC_AI_TRACE_RACER")
+	var diagnostics := not OS.get_environment("CT_AI_DIAGNOSTICS").is_empty()
+	var trace_racer := OS.get_environment("CT_AI_TRACE_RACER")
 	var prior_recoveries: Array[int] = []
 	var captured: Array[bool] = []
 	var trace_left: Array[int] = []
@@ -220,7 +220,7 @@ func _run_race(case: Dictionary, difficulty: String, laps: int, opponent_count: 
 				if not trace_racer.is_empty() and racers[index].name == trace_racer and frame % 4 == 0:
 					_print_ai_trace(manager, racers[index], controller)
 	for racer_name: String in ledger:
-		print("PC_AI_LEDGER %s %s" % [racer_name, str(ledger[racer_name])])
+		print("CT_AI_LEDGER %s %s" % [racer_name, str(ledger[racer_name])])
 	var dnf_slots := 0
 	var finish_times: Array[float] = []
 	var racer_results: Array[String] = []
@@ -256,7 +256,7 @@ func _print_ai_finalization(manager: RaceManager, racer: Node2D, controller: AIV
 	var cp_pos := cp.global_position if cp != null else Vector2.ZERO
 	var finish := checkpoints.get(0) as Node2D
 	var finish_pos := finish.global_position if finish != null else Vector2.ZERO
-	print("PC_AI_DNF racer=%s lap=%d expected=%d pos=(%.1f,%.1f) speed=%.1f vel=(%.1f,%.1f) dist_cp=%.1f dist_finish=%.1f arc=%.1f no_prog=%.2f recovers=%d reasons=%s" % [
+	print("CT_AI_DNF racer=%s lap=%d expected=%d pos=(%.1f,%.1f) speed=%.1f vel=(%.1f,%.1f) dist_cp=%.1f dist_finish=%.1f arc=%.1f no_prog=%.2f recovers=%d reasons=%s" % [
 		racer.name, int(state.get("lap", 0)), expected,
 		vehicle.global_position.x, vehicle.global_position.y, vehicle.speed,
 		vehicle.linear_velocity.x, vehicle.linear_velocity.y,
@@ -272,7 +272,7 @@ func _print_ai_geometry(manager: RaceManager, track: Node2D) -> void:
 	var seals := track.get_node_or_null("PocketSeals") as Node2D
 	var seal_count := seals.get_child_count() if seals != null else -1
 	var room_polygon: PackedVector2Array = track.get_meta("room_polygon", PackedVector2Array())
-	print("PC_AI_GEO family=%s story=%s checkpoints=%d seals=%d room_pts=%d room_area=%.0f generated=%s route_ref=%s" % [
+	print("CT_AI_GEO family=%s story=%s checkpoints=%d seals=%d room_pts=%d room_area=%.0f generated=%s route_ref=%s" % [
 		track.get_meta("family", &"unknown"),
 		track.get_meta("story_id", &"unknown"),
 		manager.get_checkpoint_count(),
@@ -285,7 +285,7 @@ func _print_ai_geometry(manager: RaceManager, track: Node2D) -> void:
 	var cp_parts: Array[String] = []
 	for checkpoint: Node in manager.get_ordered_checkpoints():
 		cp_parts.append("%d=(%.0f,%.0f)fin=%s" % [int(checkpoint.get("checkpoint_index")), (checkpoint as Node2D).global_position.x, (checkpoint as Node2D).global_position.y, str(bool(checkpoint.get("is_finish_line")))])
-	print("PC_AI_CHECKPOINTS %s" % str(cp_parts))
+	print("CT_AI_CHECKPOINTS %s" % str(cp_parts))
 
 
 func _polygon_area_2d(points: PackedVector2Array) -> float:
@@ -320,7 +320,7 @@ func _print_ai_diagnostic(manager: RaceManager, racer: Node2D, controller: AIVeh
 	var solids := _nearby_solid_bodies(vehicle, 64.0)
 	var line_window := _line_window(racing_line, nearest_index, 24)
 	var cp_line_index := int(controller.call("_nearest_line_index", cp_pos)) if not racing_line.is_empty() else -1
-	print("PC_AI_DIAG racer=%s stagnant=%s recovered=%s frame_sec=%.2f pos=(%.1f,%.1f) rot=%.3f speed=%.1f vel=(%.1f,%.1f) slip=%.1f expected=%d next=%d cp=(%.1f,%.1f) next_cp=(%.1f,%.1f) dist_cp=%.1f dist_target=%.1f guide=%s target=(%.1f,%.1f) cp_line_idx=%d nearest_line=%d@(%.1f,%.1f) goal=(%.1f,%.1f) sample={arc=%.1f,len=%.1f,dist=%.1f,closed=%s} ref=%d line=%d shortcut=%s no_progress=%.2f off_route=%.2f wrong_way=%.2f stuck=%.2f static=%s normal=(%.2f,%.2f) layer=%d mask=%d solids=%s line_window=%s" % [
+	print("CT_AI_DIAG racer=%s stagnant=%s recovered=%s frame_sec=%.2f pos=(%.1f,%.1f) rot=%.3f speed=%.1f vel=(%.1f,%.1f) slip=%.1f expected=%d next=%d cp=(%.1f,%.1f) next_cp=(%.1f,%.1f) dist_cp=%.1f dist_target=%.1f guide=%s target=(%.1f,%.1f) cp_line_idx=%d nearest_line=%d@(%.1f,%.1f) goal=(%.1f,%.1f) sample={arc=%.1f,len=%.1f,dist=%.1f,closed=%s} ref=%d line=%d shortcut=%s no_progress=%.2f off_route=%.2f wrong_way=%.2f stuck=%.2f static=%s normal=(%.2f,%.2f) layer=%d mask=%d solids=%s line_window=%s" % [
 		racer.name, stagnant, recovered, float(manager.race_time),
 		vehicle.global_position.x, vehicle.global_position.y, vehicle.rotation,
 		vehicle.speed, vehicle.linear_velocity.x, vehicle.linear_velocity.y, vehicle.slip_angle,
@@ -363,7 +363,7 @@ func _print_ai_arc_trace(manager: RaceManager, racer: Node2D, controller: AIVehi
 	var checkpoints: Dictionary = controller.get("_checkpoints_by_index")
 	var checkpoint := checkpoints.get(expected_index) as Node2D
 	var cp_pos := checkpoint.global_position if checkpoint != null else Vector2.ZERO
-	print("PC_AI_ARC frame=%d racer=%s arc=%.1f dist_cp=%.1f pos=(%.1f,%.1f) speed=%.1f no_prog=%.2f accum=%.1f tkey=%s room_cut=%d last_arc=%.1f angvel=%.2f wrongway=%s wwt=%.2f" % [
+	print("CT_AI_ARC frame=%d racer=%s arc=%.1f dist_cp=%.1f pos=(%.1f,%.1f) speed=%.1f no_prog=%.2f accum=%.1f tkey=%s room_cut=%d last_arc=%.1f angvel=%.2f wrongway=%s wwt=%.2f" % [
 		frame, racer.name,
 		float(sample.get("arc", 0.0)),
 		vehicle.global_position.distance_to(cp_pos),
@@ -384,7 +384,7 @@ func _print_ai_trace(manager: RaceManager, racer: Node2D, controller: AIVehicleC
 	var vehicle := racer as VehicleController
 	var expected_index := manager.get_expected_checkpoint(racer)
 	var line_radius := controller.call("_racing_line_radius", vehicle.global_position) as float
-	print("PC_AI_TRACE t=%.2f %s exp=%d speed=%.1f slip=%.1f vel=(%.1f,%.1f) pos=(%.1f,%.1f) radius=%.1f" % [
+	print("CT_AI_TRACE t=%.2f %s exp=%d speed=%.1f slip=%.1f vel=(%.1f,%.1f) pos=(%.1f,%.1f) radius=%.1f" % [
 		float(manager.race_time), racer.name, expected_index,
 		vehicle.speed, vehicle.slip_angle,
 		vehicle.linear_velocity.x, vehicle.linear_velocity.y,

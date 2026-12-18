@@ -103,9 +103,9 @@ func _run() -> void:
 
 
 func _find_errand(app: Node) -> RunSession:
-	for attempt in 8:
+	for attempt in 80:
 		var session: RunSession = app.call("start_run", 900004 + attempt)
-		if RUN_WALK.walk_to(app, session, "errand"):
+		if RUN_WALK.walk_to(app, session, "errand") and session.errand_tune_steps() == 2:
 			return session
 	return null
 

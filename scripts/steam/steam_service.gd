@@ -17,7 +17,7 @@ signal car_dropped(car: Dictionary)
 const SINGLETON := "Steam"
 ## A development app id for runs outside the Steam client; Steam itself
 ## supplies the id when it launches the game.
-const APP_ID_ENV := "POCKET_CIRCUIT_STEAM_APP_ID"
+const APP_ID_ENV := "COFFEE_TOURING_STEAM_APP_ID"
 const INIT_OK := 0
 const RESULT_OK := 1
 const TAGS_PROPERTY := "tags"

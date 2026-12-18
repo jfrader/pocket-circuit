@@ -1,4 +1,4 @@
-# Pocket Circuit web shell
+# Coffee Touring web shell
 
 In the Web preset’s `[preset.N.options]` in `export_presets.cfg`:
 `html/custom_html_shell="res://web/shell.html"`
@@ -20,7 +20,7 @@ To check the canvas backing size and loader against a freshly exported
 `build/web` (requires Node.js, Playwright and its Chromium browser):
 
 ```sh
-POCKET_CIRCUIT_WEB_DIR=build/web node --test tests/web_loader_test.cjs
+COFFEE_TOURING_WEB_DIR=build/web node --test tests/web_loader_test.cjs
 ```
 
 The test starts its own loopback HTTP server. It stalls an unknown-size

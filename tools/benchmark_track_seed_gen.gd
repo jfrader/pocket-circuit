@@ -6,9 +6,9 @@ extends SceneTree
 ## diffs.
 ##
 ## Knobs:
-##   PC_BENCH_SEEDS   seed count per room (default 60, min 1)
-##   PC_BENCH_MATRIX  0 to skip the room-shape matrix (default: run it)
-##   PC_SEEDGEN_FP    1 to dump fingerprints instead of timing
+##   CT_BENCH_SEEDS   seed count per room (default 60, min 1)
+##   CT_BENCH_MATRIX  0 to skip the room-shape matrix (default: run it)
+##   CT_SEEDGEN_FP    1 to dump fingerprints instead of timing
 ##
 ## Outputs SEEDGEN_BENCH rows plus medians (timing mode), or SEEDGEN_FP rows
 ## (fingerprint mode). Both quit 0.
@@ -26,10 +26,10 @@ func _initialize() -> void:
 
 func _run_benchmark() -> void:
 	var seed_count := 60
-	if OS.get_environment("PC_BENCH_SEEDS").is_valid_int():
-		seed_count = clampi(int(OS.get_environment("PC_BENCH_SEEDS")), 1, 1000)
-	var run_matrix := OS.get_environment("PC_BENCH_MATRIX") != "0"
-	var fingerprint_mode := OS.get_environment("PC_SEEDGEN_FP") == "1"
+	if OS.get_environment("CT_BENCH_SEEDS").is_valid_int():
+		seed_count = clampi(int(OS.get_environment("CT_BENCH_SEEDS")), 1, 1000)
+	var run_matrix := OS.get_environment("CT_BENCH_MATRIX") != "0"
+	var fingerprint_mode := OS.get_environment("CT_SEEDGEN_FP") == "1"
 
 	var rooms: Array[String] = ["classic"]
 	if run_matrix:

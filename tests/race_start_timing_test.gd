@@ -11,7 +11,7 @@ func _initialize() -> void:
 
 
 func _run_test() -> void:
-	if OS.get_environment("PC_PROFILE_BASELINE") == "1":
+	if OS.get_environment("CT_PROFILE_BASELINE") == "1":
 		_profile_baseline()
 		return
 	change_scene_to_file("res://scenes/boot/boot.tscn")
@@ -27,9 +27,9 @@ func _run_test() -> void:
 			app.call("start_circuit_race", &"kitchen", &"long", 24469, "rustbug")
 		if not _expect(app.call("is_race_loading") and (app.get("_loading_screen") as CanvasLayer).visible, "loading must be visible as soon as Play returns"):
 			return
-		if not retry and DisplayServer.get_name() != "headless" and not OS.get_environment("PC_LOADING_SCREENSHOT").is_empty():
+		if not retry and DisplayServer.get_name() != "headless" and not OS.get_environment("CT_LOADING_SCREENSHOT").is_empty():
 			await RenderingServer.frame_post_draw
-			if not _expect(root.get_texture().get_image().save_png(OS.get_environment("PC_LOADING_SCREENSHOT")) == OK, "the first visible loading frame should be captured"):
+			if not _expect(root.get_texture().get_image().save_png(OS.get_environment("CT_LOADING_SCREENSHOT")) == OK, "the first visible loading frame should be captured"):
 				return
 		var session: Dictionary = app.call("get_current_race_session")
 		app.call("start_circuit_race", &"office", &"classic", 42, "rustbug")
@@ -80,9 +80,9 @@ func _run_test() -> void:
 			return
 		if not _expect(IDENTITIES.motion_image_generations == generated_before, "first gameplay movement must not generate more wheel-animation images"):
 			return
-		if not retry and DisplayServer.get_name() != "headless" and not OS.get_environment("PC_HUD_SCREENSHOT").is_empty():
+		if not retry and DisplayServer.get_name() != "headless" and not OS.get_environment("CT_HUD_SCREENSHOT").is_empty():
 			await RenderingServer.frame_post_draw
-			if not _expect(root.get_texture().get_image().save_png(OS.get_environment("PC_HUD_SCREENSHOT")) == OK, "the live HUD should be captured"):
+			if not _expect(root.get_texture().get_image().save_png(OS.get_environment("CT_HUD_SCREENSHOT")) == OK, "the live HUD should be captured"):
 				return
 	app.call("retry_race")
 	var previous := current_scene

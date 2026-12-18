@@ -85,8 +85,8 @@ func clear() -> void:
 func show_title(has_progress: bool, read_only: bool, vehicle_id: String = "rustbug", unlocked: Array = ["rustbug"], recovery_message: String = "", has_run: bool = false) -> void:
 	_begin()
 	_add_stage(TITLE_STAGE).configure(&"title", vehicle_id, "rae", "kitchen", TITLE_RIVAL, unlocked)
-	_label("POCKET", Rect2(COLUMN_X - 4, 40, 560, 104), 88, SKIN.CREAM)
-	_label("CIRCUIT", Rect2(COLUMN_X - 4, 124, 580, 116), 100, SKIN.YELLOW)
+	_label("COFFEE", Rect2(COLUMN_X - 4, 40, 560, 104), 88, SKIN.CREAM)
+	_label("TOURING", Rect2(COLUMN_X - 4, 124, 580, 116), 100, SKIN.YELLOW)
 	_tape("GRAND HOUSEHOLD CIRCUIT", Vector2(COLUMN_X + 6, 246), SKIN.ORANGE, 17)
 	var status := "CONTINUE YOUR RUN" if has_run else "TINY RACING. BIG STAKES."
 	if has_progress and not has_run:

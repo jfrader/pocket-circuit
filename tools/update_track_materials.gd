@@ -1,6 +1,6 @@
 extends SceneTree
 ## Refresh only a saved track's materials, preserving authored geometry and UID.
-## PC_SCENE_OUT=res://scenes/tracks/example.tscn godot --headless --path . --script res://tools/update_track_materials.gd
+## CT_SCENE_OUT=res://scenes/tracks/example.tscn godot --headless --path . --script res://tools/update_track_materials.gd
 
 const MATERIALS := preload("res://scripts/race/household_surface_materials.gd")
 const WORLD_MATERIALS := preload("res://scripts/race/generated_world_materials.gd")
@@ -9,9 +9,9 @@ func _initialize() -> void:
 	call_deferred("_run")
 
 func _run() -> void:
-	var path := OS.get_environment("PC_SCENE_OUT")
+	var path := OS.get_environment("CT_SCENE_OUT")
 	if path.is_empty() or not ResourceLoader.exists(path):
-		push_error("PC_SCENE_OUT must name an existing saved track")
+		push_error("CT_SCENE_OUT must name an existing saved track")
 		quit(1)
 		return
 	var uid := ResourceLoader.get_resource_uid(path)

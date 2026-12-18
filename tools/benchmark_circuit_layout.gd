@@ -15,7 +15,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	CACHE.enabled = false
-	var limit := 1 if OS.get_environment("PC_LAYOUT_SINGLE_SEED") == "1" else SEED_COUNT
+	var limit := 1 if OS.get_environment("CT_LAYOUT_SINGLE_SEED") == "1" else SEED_COUNT
 	for index in limit:
 		var theme: StringName = [&"kitchen", &"workshop", &"office"][index % 3]
 		var room: StringName = [&"classic", &"long", &"square", &"el", &"tall"][index % 5]

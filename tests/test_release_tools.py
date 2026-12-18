@@ -141,7 +141,7 @@ class PillowRequirementTests(unittest.TestCase):
             with self.subTest(release=release):
                 result = subprocess.run(
                     [sys.executable, "-c", code, str(ROOT / "tests/test_environment_art.py")],
-                    env={**os.environ, "PC_RELEASE_GATE": "1" if release else "0"},
+                    env={**os.environ, "CT_RELEASE_GATE": "1" if release else "0"},
                     capture_output=True, text=True, timeout=10,
                 )
                 self.assertEqual(result.returncode, 1 if release else 0, result.stderr)
@@ -179,7 +179,7 @@ class GodotGateTests(unittest.TestCase):
             return subprocess.run(
                 ["bash", "-c", 'source "$1"; export -f run_godot_checked run_godot_rendered run_godot_test_checked; shift; bash -c \'run_godot_test_checked "$@"\' worker "$@"',
                  "gate-test", str(ROOT / "tools/godot_gate.sh"), str(root), str(fake_godot), "tests/fixture.gd"],
-                env={**os.environ, "PC_RELEASE_GATE": "1" if release else "0"},
+                env={**os.environ, "CT_RELEASE_GATE": "1" if release else "0"},
                 capture_output=True, text=True, timeout=10,
             )
 
@@ -235,7 +235,7 @@ class GodotGateTests(unittest.TestCase):
         return subprocess.run(
             ["bash", "-c", 'source "$1"; export -f run_godot_checked; shift; bash -c \'run_godot_checked "$@"\' worker "$@"',
              "gate-test", str(ROOT / "tools/godot_gate.sh"), sys.executable, "-c", code],
-            env={**os.environ, "POCKET_CIRCUIT_EXPECT_OUTPUT": "FIXTURE PASS", "PC_RELEASE_GATE": "1" if release else "0"},
+            env={**os.environ, "COFFEE_TOURING_EXPECT_OUTPUT": "FIXTURE PASS", "CT_RELEASE_GATE": "1" if release else "0"},
             capture_output=True, text=True, timeout=10,
         )
 

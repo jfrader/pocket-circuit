@@ -6,8 +6,8 @@ GODOT_GATE_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 run_godot_checked() (
 	set -o pipefail
 	local command_log
-	local expected_output="${POCKET_CIRCUIT_EXPECT_OUTPUT:-}"
-	command_log="$(mktemp "${TMPDIR:-/tmp}/pocket-circuit-godot.XXXXXX")" || return 1
+	local expected_output="${COFFEE_TOURING_EXPECT_OUTPUT:-}"
+	command_log="$(mktemp "${TMPDIR:-/tmp}/coffee-touring-godot.XXXXXX")" || return 1
 	if ! "$@" 2>&1 | tee "$command_log"; then
 		rm -f -- "$command_log"
 		return 1
@@ -17,7 +17,7 @@ run_godot_checked() (
 		rm -f -- "$command_log"
 		return 1
 	fi
-	if [[ "${PC_RELEASE_GATE:-0}" == 1 ]] && grep -Eq '^SKIP ' "$command_log"; then
+	if [[ "${CT_RELEASE_GATE:-0}" == 1 ]] && grep -Eq '^SKIP ' "$command_log"; then
 		printf 'Release gate requires rendered evidence; a test reported SKIP.\n' >&2
 		rm -f -- "$command_log"
 		return 1
@@ -46,7 +46,7 @@ run_godot_checked() (
 # sends TERM without waiting, which correctly trips the gate's leftover guard.
 run_godot_rendered() (
 	local server_pid= test_pid= native_dir display result=0
-	native_dir="$(mktemp -d "${TMPDIR:-/tmp}/pocket-circuit-render.XXXXXX")" || return 1
+	native_dir="$(mktemp -d "${TMPDIR:-/tmp}/coffee-touring-render.XXXXXX")" || return 1
 	cleanup_rendering() {
 		trap '' HUP INT TERM
 		if [[ -n "$test_pid" ]]; then
@@ -90,7 +90,7 @@ run_godot_test_checked() (
 	if [[ -n "$fixed_fps" ]]; then
 		clock_args=(--fixed-fps "$fixed_fps")
 	fi
-	if [[ "${PC_RELEASE_GATE:-0}" == 1 && "$requires_rendering" == true ]]; then
+	if [[ "${CT_RELEASE_GATE:-0}" == 1 && "$requires_rendering" == true ]]; then
 		context_args=(--rendering-method gl_compatibility)
 		# An isolated X server avoids opening windows on the operator's display.
 		if ! command -v Xvfb >/dev/null 2>&1; then
@@ -99,14 +99,14 @@ run_godot_test_checked() (
 		fi
 		launcher=(run_godot_rendered)
 	fi
-	# PC_TEST_TIMEOUT (default 1800s) gives headroom on loaded/shared hosts;
+	# CT_TEST_TIMEOUT (default 1800s) gives headroom on loaded/shared hosts;
 	# a real hang is still killed. Serial tests now share this budget.
-	local test_timeout="${PC_TEST_TIMEOUT:-1800}"
-	POCKET_CIRCUIT_EXPECT_OUTPUT="$expected_marker" run_godot_checked "${launcher[@]}" timeout "$test_timeout" "$godot_bin" \
+	local test_timeout="${CT_TEST_TIMEOUT:-1800}"
+	COFFEE_TOURING_EXPECT_OUTPUT="$expected_marker" run_godot_checked "${launcher[@]}" timeout "$test_timeout" "$godot_bin" \
 		--path "$project_root" "${context_args[@]}" "${clock_args[@]}" --script "res://$test_relative"
 )
 
-# PC_GATE_PARALLELISM must be a plain positive integer; xargs -P 0 would mean
+# CT_GATE_PARALLELISM must be a plain positive integer; xargs -P 0 would mean
 # unlimited and anything else would launch no workers at all.
 validate_gate_parallelism() {
 	if [[ ! "$1" =~ ^[1-9][0-9]*$ ]]; then
@@ -252,7 +252,7 @@ run_gate_tests_worker() {
 	done
 
 	local scratch results_file gate_owner_pid=
-	scratch="$(mktemp -d "${TMPDIR:-/tmp}/pocket-circuit-gate.XXXXXX")" || return 1
+	scratch="$(mktemp -d "${TMPDIR:-/tmp}/coffee-touring-gate.XXXXXX")" || return 1
 	# EXIT can run after this worker function's local scope has unwound.
 	trap "$(printf 'rm -rf -- %q' "$scratch")" EXIT
 	trap 'stop_gate_owner 129' HUP

@@ -6,7 +6,7 @@ class FailingSaveStore extends SaveStore:
 	var save_count := 0
 
 	func _init() -> void:
-		super("user://tests/pocket_circuit_quick_history_best_effort_test.json")
+		super("user://tests/coffee_touring_quick_history_best_effort_test.json")
 
 	func save_data(_data: Dictionary) -> bool:
 		save_count += 1

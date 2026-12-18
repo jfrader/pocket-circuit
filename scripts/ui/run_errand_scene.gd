@@ -35,7 +35,7 @@ var _message: Label
 
 
 static func request_for_node(session: RunSession, node_id: String) -> Dictionary:
-	var request_seed := ("pocket-circuit|errand|%d|act%d|%s" % [session.run_seed, session.current_map.act, node_id]).hash() & 0x7FFFFFFF
+	var request_seed := ("coffee-touring|errand|%d|act%d|%s" % [session.run_seed, session.current_map.act, node_id]).hash() & 0x7FFFFFFF
 	var rng := RandomNumberGenerator.new()
 	rng.seed = request_seed
 	var node_ids := session.current_map.nodes.keys()

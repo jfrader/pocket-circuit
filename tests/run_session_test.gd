@@ -237,8 +237,14 @@ func _check_errand() -> void:
 		return
 	if not _expect(pay.resolve_errand(1).has("error"), "an errand is settled once"):
 		return
-	var tune = RUN_SESSION.create(44444)
-	_walk_to(tune, "errand")
+	var tune = null
+	for offset in range(200):
+		var candidate = RUN_SESSION.create(44444 + offset)
+		if _walk_to(candidate, "errand") and candidate.errand_tune_steps() == 1:
+			tune = candidate
+			break
+	if not _expect(tune != null, "a run reaches a one-step tune-up errand"):
+		return
 	tune.run_state.set_car_wear(tune.current_car_id, "rusty")
 	var tune_out: Dictionary = tune.resolve_errand(1)
 	if not _expect(String(tune_out.get("effect", "")) == "restore" and tune.run_state.get_car_wear(tune.current_car_id) == "dusty", "the tune-up steps wear back one level"):

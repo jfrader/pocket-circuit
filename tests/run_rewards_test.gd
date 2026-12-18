@@ -116,6 +116,8 @@ func _run_test() -> void:
 	RUN_WALK.settle(app, swapped)
 	if not _expect(not swapped.won_cars().is_empty(), "the second duel wins a car"):
 		return
+	if not _expect(swapped.take_offer(), "taking the second duel's won car clears its pending offer"):
+		return
 	var swapped_car := String(swapped.won_cars()[0]["id"])
 	app.call("start_new_run")
 	if not _expect(swapped_car in (app.call("garage_car_ids") as Array), "starting a new run keeps the cars the old one won"):
@@ -201,15 +203,21 @@ func _run_test() -> void:
 
 
 ## Each call walks fresh seeds, so every car it wins has its own id.
-var _next_seed := 1741000
+var _next_seed := 1741031
 
 
 func _run_to_rival(app: Object) -> RunSession:
-	for attempt in 12:
+	var garage_ids: Array = app.call("garage_car_ids")
+	for attempt in 200:
 		_next_seed += 31
 		var sess: RunSession = app.call("start_run", _next_seed) as RunSession
-		if RUN_WALK.walk_to(app, sess, "rival"):
-			return sess
+		if not RUN_WALK.walk_to(app, sess, "rival") or not sess.won_cars().is_empty():
+			continue
+		var roster: Dictionary = sess.opponents_for_node(sess.current_node_id)
+		var opponents: Array = roster.get("opponents", [])
+		if opponents.is_empty() or String(opponents[0].get("vehicle_id", "")) in garage_ids:
+			continue
+		return sess
 	return null
 
 

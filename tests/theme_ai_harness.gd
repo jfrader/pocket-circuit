@@ -26,26 +26,26 @@ var _road_width: Variant = TrackWidthProfile.MODE_FLAT
 
 
 func _initialize() -> void:
-	var env_theme := OS.get_environment("PC_THEME")
+	var env_theme := OS.get_environment("CT_THEME")
 	if env_theme in [&"workshop", &"office", &"kitchen"]:
 		_theme = StringName(env_theme)
-	var env_room := OS.get_environment("PC_ROOM")
+	var env_room := OS.get_environment("CT_ROOM")
 	if env_room in [&"classic", &"wide", &"tall", &"long", &"square", &"el"]:
 		_room = StringName(env_room)
-	var env_seed := OS.get_environment("PC_SEED")
+	var env_seed := OS.get_environment("CT_SEED")
 	if env_seed.is_valid_int():
 		_seed = int(env_seed)
-	var env_direction := OS.get_environment("PC_DIRECTION")
+	var env_direction := OS.get_environment("CT_DIRECTION")
 	if env_direction in [&"forward", &"reverse", &"both"]:
 		_direction = StringName(env_direction)
-	var env_difficulty := OS.get_environment("PC_DIFFICULTY")
+	var env_difficulty := OS.get_environment("CT_DIFFICULTY")
 	if MAX_LAP_SECONDS.has(env_difficulty):
 		_difficulty = env_difficulty
-	_road_width = _road_width_option(OS.get_environment("PC_ROAD_WIDTH"))
+	_road_width = _road_width_option(OS.get_environment("CT_ROAD_WIDTH"))
 	call_deferred("_run_test")
 
 
-## PC_ROAD_WIDTH: empty (flat, today's road), "seeded", or a numeric amplitude.
+## CT_ROAD_WIDTH: empty (flat, today's road), "seeded", or a numeric amplitude.
 static func _road_width_option(value: String) -> Variant:
 	if value.is_valid_float():
 		return float(value)
@@ -65,7 +65,7 @@ func _run_test() -> void:
 
 
 func _verify_scene_contract() -> bool:
-	var override := OS.get_environment("PC_TRACK_SCENE")
+	var override := OS.get_environment("CT_TRACK_SCENE")
 	var packed: PackedScene
 	if _seed >= 0:
 		var built: Dictionary = TRACK_BUILDER.build_packed(_theme, _room, _seed, {"road_width": _road_width})

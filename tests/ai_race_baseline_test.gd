@@ -1,8 +1,8 @@
 extends SceneTree
 
 ## Functional four-car race gate at the project's real 60 Hz clock.
-## PC_BASELINE_FULL, PC_BASELINE_SEED/THEME/ROOM and PC_BASELINE_DIFFICULTY
-## select cases; PC_BASELINE_RECORD is retired (no snapshot writes).
+## CT_BASELINE_FULL, CT_BASELINE_SEED/THEME/ROOM and CT_BASELINE_DIFFICULTY
+## select cases; CT_BASELINE_RECORD is retired (no snapshot writes).
 ## Direct invocations must pass --fixed-fps 60.
 
 const PROTOTYPE_SCENE := preload("res://scenes/race/prototype_race.tscn")
@@ -100,7 +100,7 @@ func _run() -> void:
 
 
 func _baseline_difficulty() -> String:
-	var difficulty := OS.get_environment("PC_BASELINE_DIFFICULTY")
+	var difficulty := OS.get_environment("CT_BASELINE_DIFFICULTY")
 	if difficulty in VALID_DIFFICULTIES:
 		return difficulty
 	return DEFAULT_DIFFICULTY
@@ -108,17 +108,17 @@ func _baseline_difficulty() -> String:
 
 func _seed_cases() -> Array[Dictionary]:
 	var cases: Array[Dictionary] = []
-	var single := OS.get_environment("PC_BASELINE_SEED")
+	var single := OS.get_environment("CT_BASELINE_SEED")
 	if single.is_valid_int():
-		var theme := OS.get_environment("PC_BASELINE_THEME")
-		var room := OS.get_environment("PC_BASELINE_ROOM")
+		var theme := OS.get_environment("CT_BASELINE_THEME")
+		var room := OS.get_environment("CT_BASELINE_ROOM")
 		cases.append({
 			"theme": StringName(theme) if not theme.is_empty() else &"kitchen",
 			"room": StringName(room) if not room.is_empty() else &"classic",
 			"seed": int(single),
 		})
 		return cases
-	var source: Array = FULL_SEEDS if not OS.get_environment("PC_BASELINE_FULL").is_empty() else GATE_SEEDS
+	var source: Array = FULL_SEEDS if not OS.get_environment("CT_BASELINE_FULL").is_empty() else GATE_SEEDS
 	for entry: Dictionary in source:
 		cases.append(entry)
 	return cases
@@ -219,7 +219,7 @@ func _run_race(case: Dictionary, difficulty: String) -> Dictionary:
 			"gates": (histories[racer] as Array).duplicate(),
 		})
 	results.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["position"]) < int(b["position"]))
-	if not OS.get_environment("PC_MISTAKE_TRACE").is_empty():
+	if not OS.get_environment("CT_MISTAKE_TRACE").is_empty():
 		for racer: Node2D in racers:
 			for child: Node in racer.get_children():
 				if child is AIVehicleController:

@@ -51,7 +51,7 @@ const RUN_STATE_GAP := 104
 const NIGHT_HERO_WIDTH := 420.0
 const NIGHT_STAGE_HEIGHT := 440.0
 const TRANSITION_KICKERS := {
-	"title": "POCKET CIRCUIT", "vehicle_select": "THE GARAGE",
+	"title": "COFFEE TOURING", "vehicle_select": "THE GARAGE",
 	"run_bench": "THE BENCH", "run_parts_van": "PARTS VAN",
 	"run_lockup": "THE LOCKUP", "run_errand": "THE ERRAND",
 	"run_offer": "THE OFFER", "ending": "CHAMPIONSHIP COMPLETE",
@@ -1633,7 +1633,7 @@ func show_credits() -> void:
 	_clear_content()
 	_configure_stage(&"credits")
 	_add_kicker("CREDITS & NOTICES")
-	_add_heading("Pocket Circuit")
+	_add_heading("Coffee Touring")
 	_add_section("CREATED & PUBLISHED", "GURISITOS GAMES")
 	_add_section("ENGINE", "GODOT · MIT")
 	_add_section("PROCEDURAL ART", "PROCEDURAL 2D · MIT")
@@ -1653,7 +1653,7 @@ func show_save_error(title: String, detail: String, retry_action: Callable, back
 	_save_error_back_action = back_action
 	_add_kicker("SAVE ERROR", SKIN.ORANGE)
 	_add_heading(title)
-	_add_copy("Pocket Circuit could not write the requested change. Existing progress remains unchanged.", SKIN.ORANGE)
+	_add_copy("Coffee Touring could not write the requested change. Existing progress remains unchanged.", SKIN.ORANGE)
 	_add_quote(detail if not detail.is_empty() else "The save file could not be written. Check available disk space and folder permissions.")
 	_add_button("TRY AGAIN", retry_action, true)
 	_add_button("BACK", Callable(self, "_leave_save_error"))
@@ -1807,7 +1807,7 @@ func _build_base() -> void:
 	footer_row.add_theme_constant_override("separation", 16)
 	page.add_child(footer_row)
 	var brand := SKIN.style_tape(Label.new(), SKIN.YELLOW, 12)
-	brand.text = "POCKET CIRCUIT"
+	brand.text = "COFFEE TOURING"
 	brand.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	footer_row.add_child(brand)
 	_footer = _label("", 12, SKIN.CREAM_DIM, true)

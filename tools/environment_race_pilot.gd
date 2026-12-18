@@ -18,10 +18,10 @@ var _pilot_phase := "Initializing"
 
 
 func _ready() -> void:
-	var requested := OS.get_environment("PC_THEME")
+	var requested := OS.get_environment("CT_THEME")
 	if requested in ["kitchen", "workshop", "office"]:
 		pilot_theme = requested
-	for option: Dictionary in [{"env":"PC_SEED", "property":"layout_seed"}, {"env":"PC_MATERIAL_SEED", "property":"material_seed"}]:
+	for option: Dictionary in [{"env":"CT_SEED", "property":"layout_seed"}, {"env":"CT_MATERIAL_SEED", "property":"material_seed"}]:
 		var value := OS.get_environment(option["env"])
 		if not value.is_empty():
 			if not value.is_valid_int() or int(value) < 0:
@@ -29,7 +29,7 @@ func _ready() -> void:
 				get_tree().quit(1)
 				return
 			set(option["property"], int(value))
-	capture_mode = capture_mode or OS.get_environment("PC_PILOT_CAPTURE") == "1"
+	capture_mode = capture_mode or OS.get_environment("CT_PILOT_CAPTURE") == "1"
 	if auto_drive:
 		capture_mode = false
 	is_preparing = true

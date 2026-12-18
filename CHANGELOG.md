@@ -37,6 +37,7 @@
 - Quick Strip: a one-off strip battle from the title screen. Sweepers and chicanes run north along a four-lane printed fabric runner between two household rooms. Civilian toy cars share the northbound lanes; sparser oncoming cars and delivery trucks approach on the left, with headlights and amber truck markers. Traffic yields before merging and recovers after bumps. One rival chases from behind, with a capture arc when it closes in. Reach the finish to win; get caught or run past the time limit and the attempt ends. Results do not save.
 
 ### Changed
+- The game is now **Coffee Touring** (*Turismo Cafetera* in Spanish). Title, window, executable, save folder and file (`coffee_touring_save.json`), web storage, and circuit share codes (`CT1-…`) use the new name; `Pocket Circuit` saves and `PC1-…` codes are not migrated.
 - The browser edition downloads about 18 MB less on the first load.
 - The threaded browser build starts preparing the selected race while you browse the Run board or Quick Race screen.
 - The countdown is a big cream digit high on screen, and GO! and FINAL LAP land on yellow tape; none of them cover your car. Driver name tags are small cream chips (yours yellow) that shrink with distance and fade out instead of covering a car, a HUD card or another tag. With reduced motion on, tags keep one size and appear without fading in. Nitro shows as pips inside the speed card, and the speed no longer pads with zeros.

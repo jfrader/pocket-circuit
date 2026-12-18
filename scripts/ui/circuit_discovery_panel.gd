@@ -47,7 +47,7 @@ func show_browser() -> void:
 	_add_label("Share an offline circuit", 34, SKIN.CREAM, true)
 	var code_edit := LineEdit.new()
 	code_edit.name = "DiscoveryCode"
-	code_edit.placeholder_text = "PC1-…"
+	code_edit.placeholder_text = "CT1-…"
 	code_edit.custom_minimum_size = Vector2(0.0, 48.0)
 	code_edit.focus_mode = Control.FOCUS_ALL
 	code_edit.select_all_on_focus = true

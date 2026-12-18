@@ -103,7 +103,7 @@ func _run_test() -> void:
 	shell.call("show_discovery")
 	await _wait_frames(2)
 	code_edit = shell.find_child("DiscoveryCode", true, false) as LineEdit
-	code_edit.text = "PC1-BROKEN*"
+	code_edit.text = "CT1-BROKEN*"
 	code_edit.text_submitted.emit(code_edit.text)
 	await process_frame
 	var panel := shell.find_child("CircuitDiscoveryPanel", true, false) as CircuitDiscoveryPanel

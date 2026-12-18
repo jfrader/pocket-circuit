@@ -1,7 +1,7 @@
 "appbuild"
 {
     "appid"        "<STEAM_APP_ID>"
-    "desc"         "Pocket Circuit 1.0.0 release candidate"
+    "desc"         "Coffee Touring 1.0.0 release candidate"
     "buildoutput"  "<CONTENT_ROOT>/steam-output"
     "contentroot"  "<CONTENT_ROOT>"
     "setlive"      ""

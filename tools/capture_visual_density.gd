@@ -8,13 +8,13 @@ func _initialize() -> void:
 
 
 func _capture() -> void:
-	var theme := StringName(OS.get_environment("PC_THEME"))
-	var room := StringName(OS.get_environment("PC_ROOM"))
-	var seed_text := OS.get_environment("PC_SEED")
-	var output_path := OS.get_environment("PC_CAPTURE_PATH")
-	var focus := StringName(OS.get_environment("PC_CAPTURE_FOCUS"))
+	var theme := StringName(OS.get_environment("CT_THEME"))
+	var room := StringName(OS.get_environment("CT_ROOM"))
+	var seed_text := OS.get_environment("CT_SEED")
+	var output_path := OS.get_environment("CT_CAPTURE_PATH")
+	var focus := StringName(OS.get_environment("CT_CAPTURE_FOCUS"))
 	if theme not in [&"kitchen", &"workshop", &"office"] or room not in [&"classic", &"wide", &"tall", &"long", &"square", &"el"] or not seed_text.is_valid_int() or output_path.is_empty():
-		push_error("VISUAL_DENSITY_CAPTURE FAIL: set PC_THEME, PC_ROOM, PC_SEED, and PC_CAPTURE_PATH")
+		push_error("VISUAL_DENSITY_CAPTURE FAIL: set CT_THEME, CT_ROOM, CT_SEED, and CT_CAPTURE_PATH")
 		quit(1)
 		return
 	var app := root.get_node_or_null("App")
@@ -22,11 +22,11 @@ func _capture() -> void:
 		push_error("VISUAL_DENSITY_CAPTURE FAIL: App autoload is unavailable")
 		quit(1)
 		return
-	var frozen := OS.get_environment("PC_CAPTURE_FROZEN") == "1"
+	var frozen := OS.get_environment("CT_CAPTURE_FROZEN") == "1"
 	if frozen:
 		var packed := load(RACE_SCENE) as PackedScene
 		var fixture := packed.instantiate()
-		var road_width := OS.get_environment("PC_ROAD_WIDTH")
+		var road_width := OS.get_environment("CT_ROAD_WIDTH")
 		var event := {"circuit": "generated", "theme": theme, "room": room, "seed": int(seed_text), "laps": 3}
 		if not road_width.is_empty():
 			event["road_width"] = float(road_width) if road_width.is_valid_float() else StringName(road_width)

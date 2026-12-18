@@ -120,7 +120,7 @@ scripts/race/prototype_race.gd   builds the requested circuit at race startup
   seeds stay flat), or a numeric amplitude. Race events pass `road_width`
   through, and the mode travels in the circuit identity and share code
   (`GENERATOR_VERSION` 12; older share codes reject rather than silently
-  flattening). The AI harness and capture tool read `PC_ROAD_WIDTH`.
+  flattening). The AI harness and capture tool read `CT_ROAD_WIDTH`.
 - Width changes are sporadic: most of every lap keeps 125. Each lap gets one or
   two swells (700–1400 units, at most 15% of the lap each) and one pinch
   (400–700 units, at most 8%), each a smooth rise and fall, 300 units apart.
@@ -208,7 +208,7 @@ their original unscaled canvases.
   Generation is bounded by the configured texture size and a yielded loading stage.
   The grain cache is bounded by `course_settings.grain_cache_limit`.
 - Material-only changes to saved tracks use `tools/update_track_materials.gd`
-  with `PC_SCENE_OUT`, preserving the existing scene UID and physical nodes.
+  with `CT_SCENE_OUT`, preserving the existing scene UID and physical nodes.
   Full geometry regeneration can recompute alpha hulls from differently imported
   textures and must not be used for a cosmetic-only refresh.
 - `data/world_prop_art.json` owns sources, style, themes, roles, dimensions, zones,
@@ -450,8 +450,8 @@ Run after generator, builder, surface, collision, or AI changes:
    after width, builder or collision changes
 4. `godot --headless --path . --script res://tests/generated_race_runtime_test.gd`
 5. Representative family/room seeds through `tests/theme_ai_harness.gd` in
-   both directions using `PC_THEME`, `PC_ROOM`, `PC_SEED`, and
-   `PC_DIRECTION=both`; set `PC_DIFFICULTY` to `sunday_drive`, `club_circuit`,
+   both directions using `CT_THEME`, `CT_ROOM`, `CT_SEED`, and
+   `CT_DIRECTION=both`; set `CT_DIFFICULTY` to `sunday_drive`, `club_circuit`,
    or `clockwork` when comparing presets.
 6. `godot --headless --path . --script res://tests/ai_race_smoke_test.gd` for
    the three authored regression tracks.

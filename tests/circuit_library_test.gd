@@ -3,7 +3,7 @@ extends SceneTree
 const IDENTITIES := preload("res://scripts/race/generated_circuit_identity.gd")
 const LIBRARY := preload("res://scripts/persistence/circuit_library.gd")
 const SAVE_STORE := preload("res://scripts/persistence/save_store.gd")
-const TEST_PATH := "user://tests/pocket_circuit_library_test.json"
+const TEST_PATH := "user://tests/coffee_touring_library_test.json"
 
 
 func _initialize() -> void:

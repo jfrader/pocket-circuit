@@ -33,7 +33,7 @@ const REQUIRES_RENDERING := true
 const MAX_WARM_OBJECT_GROWTH := 256
 const MIN_WARM_FPS_RATIO := 0.5
 
-## Long single-race trace (PC_LONG_TRACE=1): drive one race for a minute+ and
+## Long single-race trace (CT_LONG_TRACE=1): drive one race for a minute+ and
 ## sample ~once per second so we can see exactly what grows (or does not) over a
 ## long driving session instead of the ~5s window every prior harness used.
 const LONG_TRACE_SECONDS := 90.0
@@ -64,7 +64,7 @@ func _run_test() -> void:
 		await process_frame
 		await process_frame
 
-	if OS.get_environment("PC_LONG_TRACE") == "1":
+	if OS.get_environment("CT_LONG_TRACE") == "1":
 		await _run_long_trace(app)
 		return
 
@@ -121,7 +121,7 @@ func _run_long_trace(app: Node) -> void:
 	Engine.time_scale = 1.0
 	Engine.max_fps = 60
 
-	var seed := int(OS.get_environment("PC_LONG_TRACE_SEED")) if OS.get_environment("PC_LONG_TRACE_SEED").is_valid_int() else BASE_SEED
+	var seed := int(OS.get_environment("CT_LONG_TRACE_SEED")) if OS.get_environment("CT_LONG_TRACE_SEED").is_valid_int() else BASE_SEED
 	var ok: bool = app.call("start_circuit_race", &"kitchen", &"classic", seed, "rustbug")
 	if not _expect(ok, "start_circuit_race must succeed for long trace seed %d" % seed):
 		return
@@ -153,7 +153,7 @@ func _run_long_trace(app: Node) -> void:
 	var race_time_prev := float(race_manager.get("race_time"))
 	var wall_prev := Time.get_ticks_msec()
 	var duration_seconds := LONG_TRACE_SECONDS
-	var requested_seconds := OS.get_environment("PC_LONG_TRACE_SECONDS")
+	var requested_seconds := OS.get_environment("CT_LONG_TRACE_SECONDS")
 	if requested_seconds.is_valid_float():
 		duration_seconds = clampf(float(requested_seconds), 1.0, 600.0)
 	var duration_ms := int(duration_seconds * 1000.0)

@@ -173,8 +173,8 @@ The benchmark environment variable below selects a test model; it does not
 change the normal game's selected resources.
 
 ```bash
-PC_PHYSICS_MODEL_VERSION=1 godot --path . --headless --script res://tests/vehicle_physics_benchmark.gd
-PC_PHYSICS_MODEL_VERSION=0 godot --path . --headless --script res://tests/vehicle_physics_benchmark.gd
+CT_PHYSICS_MODEL_VERSION=1 godot --path . --headless --script res://tests/vehicle_physics_benchmark.gd
+CT_PHYSICS_MODEL_VERSION=0 godot --path . --headless --script res://tests/vehicle_physics_benchmark.gd
 godot --path . --headless --script res://tests/vehicle_controllability_test.gd
 ```
 

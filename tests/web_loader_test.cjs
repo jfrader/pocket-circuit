@@ -15,8 +15,8 @@ const SLOW_3G = {
 const FIRST_CHUNK_BYTES = 128_000;
 
 async function serveExport(t, { stalled = false, unknownSize = false } = {}) {
-  const directory = process.env.POCKET_CIRCUIT_WEB_DIR;
-  assert.ok(directory, "Set POCKET_CIRCUIT_WEB_DIR to a Web export directory");
+  const directory = process.env.COFFEE_TOURING_WEB_DIR;
+  assert.ok(directory, "Set COFFEE_TOURING_WEB_DIR to a Web export directory");
   const html = readFileSync(join(directory, "index.html"), "utf8");
   const pages = {
     "/": ["text/html", null],

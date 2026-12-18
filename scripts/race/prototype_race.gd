@@ -500,7 +500,7 @@ func _prepare_race_async() -> void:
 func _begin_race_countdown() -> void:
 	_countdown_active = true
 	if _is_touch_race() and OS.has_feature("web"):
-		_browser_orientation = JavaScriptBridge.get_interface("pocketCircuitOrientation")
+		_browser_orientation = JavaScriptBridge.get_interface("coffeeTouringOrientation")
 		if _browser_orientation != null:
 			_orientation_callback = JavaScriptBridge.create_callback(_on_web_orientation)
 			_browser_orientation.onChange = _orientation_callback
@@ -946,7 +946,7 @@ func _configure_track_variant() -> bool:
 			return false
 	else:
 		scene_path = String(TRACK_SCENES.get(requested_theme, ""))
-		var track_override := OS.get_environment("PC_TRACK_SCENE")
+		var track_override := OS.get_environment("CT_TRACK_SCENE")
 		if not track_override.is_empty():
 			scene_path = track_override
 		packed = load(scene_path) as PackedScene

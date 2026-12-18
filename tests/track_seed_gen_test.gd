@@ -30,8 +30,8 @@ func _run_test() -> void:
 	var maximum_length := 0.0
 	var classic_params := _room_params("classic")
 	var sample_seed_count := SAMPLE_SEEDS
-	if OS.get_environment("PC_TRACK_SAMPLE_SEEDS").is_valid_int():
-		sample_seed_count = clampi(int(OS.get_environment("PC_TRACK_SAMPLE_SEEDS")), 12, SAMPLE_SEEDS)
+	if OS.get_environment("CT_TRACK_SAMPLE_SEEDS").is_valid_int():
+		sample_seed_count = clampi(int(OS.get_environment("CT_TRACK_SAMPLE_SEEDS")), 12, SAMPLE_SEEDS)
 	for seed in sample_seed_count:
 		var result: Dictionary = TRACK_SEED_GEN.generate_with_retries(seed, ROOM_RECT, classic_params)
 		if not _expect(int(result["seed"]) == seed, "seed %d must not walk to a neighboring seed" % seed):
@@ -138,8 +138,8 @@ func _run_test() -> void:
 	var minimum_setup_straight_regions := 999
 	var maximum_setup_straight_regions := 0
 	var matrix_seed_count := sample_seed_count
-	if OS.get_environment("PC_TRACK_MATRIX_SEEDS").is_valid_int():
-		matrix_seed_count = clampi(int(OS.get_environment("PC_TRACK_MATRIX_SEEDS")), 1, sample_seed_count)
+	if OS.get_environment("CT_TRACK_MATRIX_SEEDS").is_valid_int():
+		matrix_seed_count = clampi(int(OS.get_environment("CT_TRACK_MATRIX_SEEDS")), 1, sample_seed_count)
 	for room_name: String in ROOM_SHAPES:
 		var params := _room_params(room_name)
 		for seed in matrix_seed_count:

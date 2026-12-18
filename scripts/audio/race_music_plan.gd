@@ -1,6 +1,6 @@
 extends RefCounted
 
-## Deterministic music direction for Pocket Circuit.
+## Deterministic music direction for Coffee Touring.
 ##
 ## The live Gamestruments score is regenerated per circuit from a seed derived
 ## from the track identity, so the same circuit always produces the same music

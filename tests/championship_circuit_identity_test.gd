@@ -16,7 +16,7 @@ func _run_test() -> void:
 		return
 	if not _expect(int(championship["schema_version"]) == 1 and int(championship["generator_version"]) == 12, "championship identity should carry schema and generator versions"):
 		return
-	if not _expect(String(championship["fingerprint"]) == "3814f66108efb1ed", "the deterministic championship fingerprint must stay regression-pinned"):
+	if not _expect(String(championship["fingerprint"]) == "fc66c9286e12afb7", "the deterministic championship fingerprint must stay regression-pinned"):
 		return
 	var events: Dictionary = championship["events"]
 	if not _expect(events.size() == CATALOG.EVENTS.size(), "every catalog event should receive one stable identity"):
@@ -45,16 +45,16 @@ func _run_test() -> void:
 
 	var crumb_rush: Dictionary = events["kitchen_crumb_rush"]
 	if not _expect(
-			crumb_rush["room"] == "tall"
+			crumb_rush["room"] == "classic"
 			and crumb_rush["sub_seeds"] == {
-				"route": 721039,
-				"room_composition": 710912,
-				"material": 763768,
-				"dressing": 852422,
-				"obstacle": 308711,
-				"hazard": 806213,
+				"route": 74982,
+				"room_composition": 596016,
+				"material": 541824,
+				"dressing": 711961,
+				"obstacle": 760678,
+				"hazard": 65619,
 			}
-			and String(crumb_rush["fingerprints"]["circuit"]) == "048cbf5b8ad19dd9",
+			and String(crumb_rush["fingerprints"]["circuit"]) == "c5e45a89976f396d",
 			"a representative event should keep its pinned route, room, future-system seeds, and fingerprint"
 	):
 		return
@@ -118,9 +118,9 @@ func _run_test() -> void:
 	if not _expect(
 			String(session.get("mode", "")) == "championship"
 			and session_event.get("circuit_identity", {}) == crumb_rush
-			and int(session_event.get("seed", -1)) == 721039
-			and String(session_event.get("room", "")) == "tall"
-			and String(session_event.get("circuit_fingerprint", "")) == "048cbf5b8ad19dd9",
+			and int(session_event.get("seed", -1)) == 74982
+			and String(session_event.get("room", "")) == "classic"
+			and String(session_event.get("circuit_fingerprint", "")) == "c5e45a89976f396d",
 			"starting a championship race should resolve the persisted identity instead of drawing a new circuit"
 	):
 		return

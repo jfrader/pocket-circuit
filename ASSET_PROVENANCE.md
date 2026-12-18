@@ -1,12 +1,12 @@
-# Pocket Circuit Asset Provenance
+# Coffee Touring Asset Provenance
 
-This document covers the content shipped in Pocket Circuit 1.0.0. It records
+This document covers the content shipped in Coffee Touring 1.0.0. It records
 production methods for release review and the Steam pre-generated-content
 disclosure. It is not a substitute for `THIRD_PARTY_NOTICES.md`.
 
 ## Ownership and source material
 
-Pocket Circuit's story, characters, vehicles, tracks, user interface, graphics,
+Coffee Touring's story, characters, vehicles, tracks, user interface, graphics,
 music, and branding are original project material produced for Gurisitos Games.
 It contains no third-party source images, characters, vehicle or track designs,
 logos, branding, or borrowed melodies.
@@ -84,12 +84,12 @@ HUD artwork are unchanged.
 | `assets/textures/edge_dressing/*.png` | Manifest-listed painted micro objects and decals from the new sources; grain aliases use the new material sources. White-alpha shadow utilities are generated locally with Pillow and tinted at runtime. | Native environment result approved |
 | Other `assets/models/**/*.png`, `assets/textures/**/*.png`, `assets/ui/**/*.png`, and `assets/vfx/**/*.png` | Developer-directed, AI-assisted original graphic generation followed by project-specific selection, conversion, sizing, composition, and revision. Designs are fictional and use no third-party source media. | Cleared for this release |
 | Legacy `assets/textures/imagine/*.png`, `assets/ui/imagine/*.png` not covered above | Mixed provenance: developer-directed Grok artwork and original SVG outputs from `tools/gen_prop_assets.gd` / `gen_prop_assets2.gd` share these folders. Folder naming alone does not identify generation method. | Per-file source and mix/scale audit remains pending |
-| `assets/branding/pocket_circuit_icon.svg` | Original project vector artwork assembled from simple geometric shapes and the game's palette. | Cleared for this release |
+| `assets/branding/coffee_touring_icon.svg` | Original project vector artwork assembled from simple geometric shapes and the game's palette. | Cleared for this release |
 | Runtime music, engine voices and sound effects | Generated locally by first-party project code and the Gamestruments engine from deterministic seeds; no recorded music ships. | Cleared for this release |
 | `data/music/*.json` | First-party source catalogs for the Gamestruments engine's built-in songs (Tiny Torque `level-004` Grid and Cruise takes). Authoring source only: the game generates its music at runtime from a seed and ships no score file. | Cleared for this release |
-| Kitchen, Workshop, and Office track variants not represented by image files | Original runtime presentation drawn by project GDScript with Godot primitives, project-authored text, and the Pocket Circuit palette, including the raised island side-face/top-lip construction and invisible corridor checkpoint sensors. | Cleared for this release |
-| Championship driver portraits and machine sprites in `scripts/vendor/procedural_2d/`, `data/vendor/procedural_2d/`, and `scripts/presentation/procedural_identity_library.gd` | Deterministic local pixel rendering from explicit Pocket Circuit cast and vehicle mappings. Adapted from the first-party Procedural 2D project at the pinned revision above; no source images, network service, player prompt, or third-party design is used. | Cleared for this release |
-| Route boards and supporting garage presentation in `scripts/ui/app_shell_stage.gd` | Original runtime vector illustration drawn from project-authored geometric primitives and Pocket Circuit data. | Cleared for this release |
+| Kitchen, Workshop, and Office track variants not represented by image files | Original runtime presentation drawn by project GDScript with Godot primitives, project-authored text, and the Coffee Touring palette, including the raised island side-face/top-lip construction and invisible corridor checkpoint sensors. | Cleared for this release |
+| Championship driver portraits and machine sprites in `scripts/vendor/procedural_2d/`, `data/vendor/procedural_2d/`, and `scripts/presentation/procedural_identity_library.gd` | Deterministic local pixel rendering from explicit Coffee Touring cast and vehicle mappings. Adapted from the first-party Procedural 2D project at the pinned revision above; no source images, network service, player prompt, or third-party design is used. | Cleared for this release |
+| Route boards and supporting garage presentation in `scripts/ui/app_shell_stage.gd` | Original runtime vector illustration drawn from project-authored geometric primitives and Coffee Touring data. | Cleared for this release |
 | Story, dialogue, event names, vehicle names, rules, and interface copy | Developer-directed, AI-assisted original writing and implementation, edited for this game. | Cleared for this release |
 
 Unused original prototype images under `assets/models/` and `assets/textures/`
@@ -110,7 +110,7 @@ Do not include these flattened mockups in a release package.
 
 ## Steam AI-content disclosure draft
 
-Pocket Circuit contains pre-generated AI-assisted content. AI-assisted tools
+Coffee Touring contains pre-generated AI-assisted content. AI-assisted tools
 supported developer-directed creation of original code, writing, 2D graphics,
 and sound integration. All included output was selected, edited, integrated,
 and reviewed by the developer. The build contains no third-party audio, characters,

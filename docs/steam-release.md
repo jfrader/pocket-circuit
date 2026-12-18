@@ -1,5 +1,7 @@
 # Steam Release Runbook
 
+Store title: **Coffee Touring**; Spanish title: **Turismo Cafetera**.
+
 All Steam IDs, account details, pricing, and release actions are owner-controlled
 external inputs. Repository VDF files are examples with placeholders only.
 
@@ -16,14 +18,14 @@ external inputs. Repository VDF files are examples with placeholders only.
 
 ## Steam Cloud save
 
-The game writes `user://pocket_circuit_save.json` and its `.bak` backup. With
+The game writes `user://coffee_touring_save.json` and its `.bak` backup. With
 the current Godot project name, the native locations are:
 
-- Windows: `%APPDATA%\Godot\app_userdata\Pocket Circuit\`
-- Linux/Steam Deck: `${XDG_DATA_HOME:-$HOME/.local/share}/godot/app_userdata/Pocket Circuit/`
+- Windows: `%APPDATA%\Godot\app_userdata\Coffee Touring\`
+- Linux/Steam Deck: `${XDG_DATA_HOME:-$HOME/.local/share}/godot/app_userdata/Coffee Touring/`
 
 Create Steam Auto-Cloud entries for both roots and include
-`pocket_circuit_save.json` plus `pocket_circuit_save.json.bak`. Test a save made
+`coffee_touring_save.json` plus `coffee_touring_save.json.bak`. Test a save made
 on each OS, a cross-device download, offline play, and conflict handling before
 enabling Cloud for customers.
 
@@ -40,7 +42,7 @@ live in `scripts/steam/steam_cars.gd`.
 2. Generate the item definitions for the app:
 
    ```bash
-   PC_STEAM_APP_ID='<STEAM_APP_ID>' PC_ITEMDEFS_PATH=/tmp/itemdefs.json \
+   CT_STEAM_APP_ID='<STEAM_APP_ID>' CT_ITEMDEFS_PATH=/tmp/itemdefs.json \
      godot --headless --path . --script res://tools/export_steam_itemdefs.gd
    ```
 
@@ -65,7 +67,7 @@ live in `scripts/steam/steam_cars.gd`.
    Community Market, ask Valve first; it also needs `marketable` set and a new
    upload.
 
-For local runs outside the Steam client, set `POCKET_CIRCUIT_STEAM_APP_ID` to
+For local runs outside the Steam client, set `COFFEE_TOURING_STEAM_APP_ID` to
 the app id. Never ship `steam_appid.txt`.
 
 ## Build and depot upload

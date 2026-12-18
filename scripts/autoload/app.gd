@@ -198,7 +198,7 @@ func _ready() -> void:
 	_race_asset_preloader.name = "RaceAssetPreloader"
 	add_child(_race_asset_preloader)
 	_race_asset_preloader.call("start", self)
-	var active_save_path: String = "user://tests/pocket_circuit_app_autoload_test.json" if _test_mode else SaveStore.DEFAULT_PATH
+	var active_save_path: String = "user://tests/coffee_touring_app_autoload_test.json" if _test_mode else SaveStore.DEFAULT_PATH
 	_save_store = SAVE_STORE_SCRIPT.new(active_save_path)
 	if OS.has_feature("web"):
 		set_process(false)

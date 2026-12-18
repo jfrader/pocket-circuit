@@ -1,6 +1,6 @@
 extends SceneTree
 
-## World-space track QA: run headless with PC_THEME=workshop|office.
+## World-space track QA: run headless with CT_THEME=workshop|office.
 ## Verifies the geometry contracts the visual layer can't see: grid placement,
 ## collision coverage, prop/corridor separation, checker alignment, gate
 ## placement. Prints PASS or the first failing check.
@@ -15,7 +15,7 @@ var _failures: Array[String] = []
 
 
 func _initialize() -> void:
-	var env := OS.get_environment("PC_THEME")
+	var env := OS.get_environment("CT_THEME")
 	if env in [&"workshop", &"office"]:
 		_theme = StringName(env)
 	call_deferred("_run")

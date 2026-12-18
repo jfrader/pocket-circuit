@@ -7,9 +7,9 @@ const CURRENT_VERSION := 6
 ## save keeps rendering the original player portrait.
 const PLAYER_AVATAR_DEFAULT_SEED := 91001
 const PLAYER_AVATAR_MAX_SEED := 0x7FFFFFFF
-const DEFAULT_PATH := "user://pocket_circuit_save.json"
+const DEFAULT_PATH := "user://coffee_touring_save.json"
 const SAVE_SUFFIXES := ["", ".tmp", ".bak", ".bak.tmp"]
-const WEB_STAGING_DIRECTORY := "/pocket-circuit-save/"
+const WEB_STAGING_DIRECTORY := "/coffee-touring-save/"
 const VALID_DIFFICULTIES := ["sunday_drive", "club_circuit", "clockwork"]
 const CATALOG := preload("res://data/championship/catalog.gd")
 const CIRCUIT_IDENTITIES := preload("res://scripts/progression/championship_circuit_identity.gd")
@@ -43,7 +43,7 @@ func _init(injected_path: String = DEFAULT_PATH) -> void:
 ## The legacy IDBFS mount is read only. All browser writes stay in memory until
 ## the shell commits the same validated files in one IndexedDB transaction.
 func open_browser_storage() -> bool:
-	_browser_storage = JavaScriptBridge.get_interface("pocketCircuitStorage")
+	_browser_storage = JavaScriptBridge.get_interface("coffeeTouringStorage")
 	if _browser_storage == null:
 		push_error("Browser save bridge is unavailable")
 		return false
@@ -222,7 +222,7 @@ func load_data() -> Dictionary:
 func save_data(data: Dictionary) -> bool:
 	last_save_error = ""
 	if is_read_only:
-		last_save_error = "Saving is disabled because this file was created by a newer Pocket Circuit version"
+		last_save_error = "Saving is disabled because this file was created by a newer Coffee Touring version"
 		return false
 	var normalized := _canonicalize_for_disk(data)
 	if normalized.is_empty():

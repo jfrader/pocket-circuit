@@ -1,4 +1,4 @@
-# Pocket Circuit Phase 1 Release
+# Coffee Touring Phase 1 Release
 
 ## Product
 
@@ -327,8 +327,8 @@ GitHub-hosted runner with read-only repository permissions. It builds
 candidates, not published releases.
 
 ```bash
-./tools/build_release.sh /absolute/path/to/pocket-circuit-release
-(cd /absolute/path/to/pocket-circuit-release && sha256sum --check SHA256SUMS)
+./tools/build_release.sh /absolute/path/to/coffee-touring-release
+(cd /absolute/path/to/coffee-touring-release && sha256sum --check SHA256SUMS)
 ```
 
 The script performs configuration checks, imports, every Godot test, source

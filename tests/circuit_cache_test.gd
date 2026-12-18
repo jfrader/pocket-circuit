@@ -13,8 +13,8 @@ func _initialize() -> void:
 
 func _run() -> void:
 	CACHE.directory = "user://circuit_cache_test"
-	if not OS.get_environment("PC_CIRCUIT_CACHE_BENCH").is_empty():
-		var seed := int(OS.get_environment("PC_CIRCUIT_CACHE_BENCH"))
+	if not OS.get_environment("CT_CIRCUIT_CACHE_BENCH").is_empty():
+		var seed := int(OS.get_environment("CT_CIRCUIT_CACHE_BENCH"))
 		var started := Time.get_ticks_usec()
 		var prepared := BUILDER.prepare_layout(&"kitchen", &"long", seed)
 		print("CIRCUIT_CACHE_BENCH seed=%d elapsed_ms=%.3f hits=%d misses=%d generations=%d hash=%d" % [seed, (Time.get_ticks_usec() - started) / 1000.0, CACHE.hits, CACHE.misses, BUILDER.prepared_layout_generations, hash(prepared)])

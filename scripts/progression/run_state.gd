@@ -29,7 +29,7 @@ extends RefCounted
 ##   Preferred: add a versioned "current_run" field to the main save
 ##   (save_store.gd CURRENT_VERSION 4 -> 5 with a migration path that can
 ##   default an empty run or reconstruct from championship seed if needed).
-##   Alternative considered: separate "user://pocket_circuit_active_run.json"
+##   Alternative considered: separate "user://coffee_touring_active_run.json"
 ##   (or run-specific file per championship seed) so the heavy write path
 ##   (crash wear updates mid-race) does not touch the meta-progression save.
 ##   We recommend the main-save field for simplicity of atomicity and
@@ -80,7 +80,7 @@ const HASH_MULTIPLIER := 1103515245
 const HASH_ADD := 12345
 const HASH_MASK := 0x7FFFFFFF
 
-const ROLL_KEY_PREFIX := "pocket-circuit|run|car-roll|v%d" % SCHEMA_VERSION
+const ROLL_KEY_PREFIX := "coffee-touring|run|car-roll|v%d" % SCHEMA_VERSION
 const SPEED_SALT := 0x53504544  # SPEE D
 const GRIP_SALT := 0x47524950   # GRIP
 const ACCEL_SALT := 0x41434345  # ACCE L

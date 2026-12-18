@@ -3,8 +3,8 @@ const { test } = require("node:test");
 const { chromium } = require("playwright");
 
 async function webPage(t, device = {}) {
-  const url = process.env.POCKET_CIRCUIT_WEB_URL;
-  assert.ok(url, "Set POCKET_CIRCUIT_WEB_URL to a served Pocket Circuit Web export");
+  const url = process.env.COFFEE_TOURING_WEB_URL;
+  assert.ok(url, "Set COFFEE_TOURING_WEB_URL to a served Coffee Touring Web export");
   const browser = await chromium.launch({
     executablePath: process.env.CHROMIUM_EXECUTABLE,
     args: ["--enable-webgl", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
@@ -38,7 +38,7 @@ async function pointAtGame(page, x, y) {
 
 async function readProfile(expectedReducedMotion) {
   const database = await new Promise((resolve, reject) => {
-    const request = indexedDB.open("pocket-circuit");
+    const request = indexedDB.open("coffee-touring");
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
@@ -50,7 +50,7 @@ async function readProfile(expectedReducedMotion) {
   });
   if (typeof expectedReducedMotion !== "boolean") return profile;
   return profile && JSON.parse(JSON.parse(profile)[""]).reduced_motion === expectedReducedMotion
-    && localStorage.getItem("pocket-circuit-pending-settings") === null;
+    && localStorage.getItem("coffee-touring-pending-settings") === null;
 }
 
 function delayProfileWrites() {
@@ -83,7 +83,7 @@ test("phone rotation, render cap and menu hits work during a delayed save and su
   const rotate = page.getByRole("status").filter({ hasText: "Rotate your phone to landscape" });
   await rotate.waitFor({ timeout: 60_000 });
   assert.equal(await startButton(page).isVisible(), false);
-  assert.equal(await page.evaluate(() => window.pocketCircuitTouchOnly), true);
+  assert.equal(await page.evaluate(() => window.coffeeTouringTouchOnly), true);
   await page.setViewportSize({ width: 844, height: 390 });
   await startButton(page).tap();
   assert.equal(await rotate.isVisible(), false);
@@ -105,7 +105,7 @@ test("phone rotation, render cap and menu hits work during a delayed save and su
   // Options on the title screen, then the Reduced motion row.
   await page.mouse.click(...await pointAtGame(page, 124, 524));
   await page.touchscreen.tap(...await pointAtGame(page, 622, 565));
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem("pocket-circuit-pending-settings"))?.reduced_motion === true);
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem("coffee-touring-pending-settings"))?.reduced_motion === true);
   await page.waitForFunction(() => performance.now() - window.heldProfileWrite.since > 6_000);
   await status.filter({ hasText: "Saving…" }).waitFor();
   assert.equal(await page.evaluate(() => window.heldProfileWrite.aborted), false);
@@ -128,7 +128,7 @@ test("phone rotation, render cap and menu hits work during a delayed save and su
   await page.evaluate(() => { window.holdNextProfileWrite = true; });
   await page.mouse.click(...await pointAtGame(page, 622, 565));
   await page.waitForFunction(() =>
-    JSON.parse(localStorage.getItem("pocket-circuit-pending-settings"))?.reduced_motion === false
+    JSON.parse(localStorage.getItem("coffee-touring-pending-settings"))?.reduced_motion === false
       && !window.heldProfileWrite.committed && !window.heldProfileWrite.released
   );
   await page.reload();
@@ -158,7 +158,7 @@ test("a portrait hybrid or a phone with a gamepad can start without touch drivin
     window.dispatchEvent(new Event("gamepadconnected"));
   });
   await startButton(page).waitFor();
-  assert.equal(await page.evaluate(() => window.pocketCircuitTouchOnly), false);
+  assert.equal(await page.evaluate(() => window.coffeeTouringTouchOnly), false);
   await page.evaluate(() => {
     window.connectedPad = false;
     window.dispatchEvent(new Event("gamepaddisconnected"));
@@ -172,7 +172,7 @@ test("a portrait hybrid or a phone with a gamepad can start without touch drivin
   await startButton(page).tap();
   const canvas = page.locator("#game.is-running");
   await canvas.waitFor();
-  assert.equal(await page.evaluate(() => window.pocketCircuitTouchOnly), false);
+  assert.equal(await page.evaluate(() => window.coffeeTouringTouchOnly), false);
   assert.ok(await canvas.evaluate(node => node.width * node.height > 1_300_000),
     "gamepad mode keeps the desktop render budget");
 
@@ -182,7 +182,7 @@ test("a portrait hybrid or a phone with a gamepad can start without touch drivin
   });
   await page.reload();
   await startButton(page).waitFor({ timeout: 60_000 });
-  assert.equal(await page.evaluate(() => window.pocketCircuitTouchOnly), false);
+  assert.equal(await page.evaluate(() => window.coffeeTouringTouchOnly), false);
   assert.equal(await rotate.isVisible(), false);
 });
 
@@ -202,7 +202,7 @@ test("a stalled outcome write times out and preserves the previous save", { time
     const candidate = JSON.parse(files[""]);
     candidate.reduced_motion = !candidate.reduced_motion;
     files[""] = JSON.stringify(candidate);
-    window.pocketCircuitStorage.commit(JSON.stringify(files), message => window.saveAcknowledgements.push(message));
+    window.coffeeTouringStorage.commit(JSON.stringify(files), message => window.saveAcknowledgements.push(message));
   }, previous);
 
   const alert = page.getByRole("alert").filter({ hasText: "Save timed out. Reload the game." });

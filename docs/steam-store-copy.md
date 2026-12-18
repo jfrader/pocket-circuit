@@ -3,6 +3,8 @@
 This draft describes the complete offline Phase 1 game only. It makes no online,
 multiplayer, live-service, or future-content promise.
 
+**English title:** Coffee Touring · **Spanish title:** Turismo Cafetera.
+
 ## Short description
 
 Race tiny machines across the house in an offline night-by-night Run. Pick your
@@ -20,7 +22,7 @@ In the secondary Grand Household Circuit championship, rookie Rae Sparks has one
 repaired Rustbug, one night, and one chance to prove that the household's biggest
 race belongs to every driver—not only the reigning champion.
 
-Pocket Circuit is a top-down arcade racer built around immediate handling and
+Coffee Touring is a top-down arcade racer built around immediate handling and
 miniature spectacle. Thread between oversized mugs, tools, papers and spills in
 two-to-five-minute championship races. In the championship, earn points without
 a lives system, unlock side-grade vehicles, and replay completed events with any
@@ -114,7 +116,7 @@ Steamworks submission.
 
 - Support site: `https://gurisitos.games`
 - Support email: `hola@gurisitos.games`
-- Pocket Circuit requires no account or network connection and contains no
+- Coffee Touring requires no account or network connection and contains no
   advertising, analytics, telemetry, live AI, voice chat, or user-generated
   content upload.
 - The game stores Run and championship progress, the garage and settings locally.
@@ -126,7 +128,7 @@ privacy-policy URL in Steamworks.
 
 ## Content survey draft
 
-Pocket Circuit depicts fictional toy-scale racing and non-realistic vehicle
+Coffee Touring depicts fictional toy-scale racing and non-realistic vehicle
 collisions without injury, gore, weapons, gambling, drugs, sexual content, or
 strong language. Review the exact final build during Steam's content survey.
 Use the pre-generated AI-assisted-content wording in `ASSET_PROVENANCE.md`; the

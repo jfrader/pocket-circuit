@@ -4,7 +4,7 @@ extends SceneTree
 ## not by feel. It is a probe, not a gate: it reports and exits 0 even on a
 ## slow host, because loaded and shared machines are expected.
 ##
-##   PC_PROBE_SECONDS=60 xvfb-run -a godot --path . --script res://tools/race_frame_probe.gd
+##   CT_PROBE_SECONDS=60 xvfb-run -a godot --path . --script res://tools/race_frame_probe.gd
 ##
 ## The player holds the throttle; the probe prints 10 s windows and the worst
 ## frames, including car-pose uploads and draw calls at the time of a stall.
@@ -20,7 +20,7 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	var seconds := int(OS.get_environment("PC_PROBE_SECONDS"))
+	var seconds := int(OS.get_environment("CT_PROBE_SECONDS"))
 	if seconds <= 0:
 		seconds = DEFAULT_SECONDS
 	var boot := (preload("res://scenes/boot/boot.tscn") as PackedScene).instantiate()

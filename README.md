@@ -1,6 +1,8 @@
-# Pocket Circuit
+# Coffee Touring
 
 Tiny racing. Big stakes.
+
+**Spanish title:** *Turismo Cafetera*.
 
 A premium offline top-down arcade racer where tiny vehicles compete across
 oversized kitchens, workshops, offices and a basement. PLAY starts or resumes
@@ -21,7 +23,7 @@ camera, miniature scale) is the guide.
 ## Download
 
 Windows tester builds are published on the [Releases](../../releases) page.
-Unpack the zip and run `pocket-circuit.exe`.
+Unpack the zip and run `coffee-touring.exe`.
 
 ## Web builds
 
@@ -116,7 +118,7 @@ engine version without a decision in Linear and matching export templates.
 
 ## Workflow
 
-- **Work tracking:** Linear, project **Pocket Circuit** — see the repo
+- **Work tracking:** Linear, project **Coffee Touring** — see the repo
   `AGENTS.md` `## Linear workflow` section.
 - **Assets:** original project art and audio live under `assets/`; shipped
   notices and production provenance live in `THIRD_PARTY_NOTICES.md`,
@@ -128,7 +130,7 @@ engine version without a decision in Linear and matching export templates.
 
 ## Related
 
-- [Pocket Circuit project (Linear)](https://linear.app/gurisitosgames/project/pocket-circuit-78cd5b0a6db2)
+- Coffee Touring project (Linear): P-GURI-18
 - Gurisitos Games studio: [gurisitos.games](https://gurisitos.games)
 
 ## License

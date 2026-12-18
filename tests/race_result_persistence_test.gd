@@ -3,7 +3,7 @@ extends SceneTree
 const APP_PATH := "/root/App"
 const CATALOG := preload("res://data/championship/catalog.gd")
 const SAVE_STORE_SCRIPT := preload("res://scripts/persistence/save_store.gd")
-const TEST_PATH := "user://tests/pocket_circuit_race_result_persistence_test.json"
+const TEST_PATH := "user://tests/coffee_touring_race_result_persistence_test.json"
 
 
 func _initialize() -> void:

@@ -15,7 +15,7 @@ func _initialize() -> void:
 
 
 func _run_test() -> void:
-	_captures = OS.get_environment("PC_UI_CAPTURE_DIR")
+	_captures = OS.get_environment("CT_UI_CAPTURE_DIR")
 	var canvas := Control.new()
 	root.add_child(canvas)
 	canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

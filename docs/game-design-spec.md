@@ -1,11 +1,12 @@
-# Project Pocket Circuit Online
+# Project Coffee Touring Online
 ## Full Game Design + Technical Specification
 
 **Document status:** Pre-production specification  
 **Engine:** Godot 4.7+  
 **Primary language:** GDScript for gameplay/client, with backend services implemented independently as needed  
 **Genre:** Online arcade racing / persistent multiplayer / light RPG / vehicle progression  
-**Working title:** **Pocket Circuit Online**  
+**Working title:** **Coffee Touring Online**  
+**Spanish title:** **Turismo Cafetera**  
 **Core inspiration:** the readable miniature chaos and same-screen pressure of *Micro Machines 2: Turbo Tournament*, combined with the race-to-earn-to-upgrade economy and vehicle-part progression associated with classic *Road Rash* games.
 
 > **Important:** This is an original game design inspired by the *structure and feel* of classic arcade racers. It should not reuse copyrighted names, tracks, art, characters, music, UI, vehicle designs, or other protected content from *Micro Machines*, *Road Rash*, or any other game.
@@ -14,7 +15,7 @@
 
 # 1. Executive Summary
 
-**Pocket Circuit Online** is a fast, top-down 3D arcade racing game where tiny vehicles race through oversized everyday environments: kitchen counters, workshops, offices, supermarkets, rooftops, gardens, arcades, warehouses, toy stores, garages, construction sites, and other spaces that become enormous obstacle courses at miniature scale.
+**Coffee Touring Online** is a fast, top-down 3D arcade racing game where tiny vehicles race through oversized everyday environments: kitchen counters, workshops, offices, supermarkets, rooftops, gardens, arcades, warehouses, toy stores, garages, construction sites, and other spaces that become enormous obstacle courses at miniature scale.
 
 The moment-to-moment game should feel immediate and chaotic:
 
@@ -4207,7 +4208,7 @@ A beautiful MMO garage attached to mediocre racing is a dead project.
 Create a project called:
 
 ```text
-pocket-circuit-prototype
+coffee-touring-prototype
 ```
 
 Build only:

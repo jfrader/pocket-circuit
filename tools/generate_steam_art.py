@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the original Pocket Circuit Steam capsule set from SVG source."""
+"""Generate the original Coffee Touring Steam capsule set from SVG source."""
 
 from __future__ import annotations
 
@@ -68,14 +68,14 @@ def logo(x: float, y: float, size: float, horizontal: bool = False, dark: bool =
         return f"""
         <g transform="translate({x:.1f} {y:.1f})">
           <rect x="0" y="{-size * 0.72:.1f}" width="{size * 0.18:.1f}" height="{size * 0.18:.1f}" rx="{size * 0.035:.1f}" fill="{accent}" transform="rotate(45 {size * 0.09:.1f} {-size * 0.63:.1f})"/>
-          <text x="{size * 0.27:.1f}" y="0" fill="{fill}" stroke="{INK}" stroke-width="{size * 0.035:.1f}" paint-order="stroke" font-family="DejaVu Sans, sans-serif" font-size="{size:.1f}" font-weight="900" letter-spacing="{size * 0.018:.1f}">POCKET / CIRCUIT</text>
+          <text x="{size * 0.27:.1f}" y="0" fill="{fill}" stroke="{INK}" stroke-width="{size * 0.035:.1f}" paint-order="stroke" font-family="DejaVu Sans, sans-serif" font-size="{size:.1f}" font-weight="900" letter-spacing="{size * 0.018:.1f}">COFFEE / TOURING</text>
         </g>
         """
     return f"""
     <g transform="translate({x:.1f} {y:.1f})">
       <rect x="0" y="{-size * 0.77:.1f}" width="{size * 0.2:.1f}" height="{size * 0.2:.1f}" rx="{size * 0.04:.1f}" fill="{accent}" transform="rotate(45 {size * 0.1:.1f} {-size * 0.67:.1f})"/>
-      <text x="{size * 0.3:.1f}" y="0" fill="{fill}" stroke="{INK}" stroke-width="{size * 0.035:.1f}" paint-order="stroke" font-family="DejaVu Sans, sans-serif" font-size="{size:.1f}" font-weight="900" letter-spacing="{size * 0.025:.1f}">POCKET</text>
-      <text x="0" y="{size * 0.94:.1f}" fill="{accent}" stroke="{INK}" stroke-width="{size * 0.035:.1f}" paint-order="stroke" font-family="DejaVu Sans, sans-serif" font-size="{size:.1f}" font-weight="900" letter-spacing="{size * 0.018:.1f}">CIRCUIT</text>
+      <text x="{size * 0.3:.1f}" y="0" fill="{fill}" stroke="{INK}" stroke-width="{size * 0.035:.1f}" paint-order="stroke" font-family="DejaVu Sans, sans-serif" font-size="{size:.1f}" font-weight="900" letter-spacing="{size * 0.025:.1f}">COFFEE</text>
+      <text x="0" y="{size * 0.94:.1f}" fill="{accent}" stroke="{INK}" stroke-width="{size * 0.035:.1f}" paint-order="stroke" font-family="DejaVu Sans, sans-serif" font-size="{size:.1f}" font-weight="900" letter-spacing="{size * 0.018:.1f}">TOURING</text>
     </g>
     """
 
@@ -178,7 +178,7 @@ def community_icon(size: int) -> str:
     <rect width="{size}" height="{size}" rx="{size * 0.18:.1f}" fill="url(#night)"/>
     <path d="M {-size * 0.1:.1f} {size * 0.78:.1f} C {size * 0.22:.1f} {size * 0.35:.1f}, {size * 0.55:.1f} {size * 0.9:.1f}, {size * 1.1:.1f} {size * 0.28:.1f}" fill="none" stroke="{PAPER}" stroke-width="{size * 0.22:.1f}" stroke-linecap="round"/>
     {car(size * 0.53, size * 0.57, size / 720, -52)}
-    <text x="{size * 0.1:.1f}" y="{size * 0.24:.1f}" fill="{CREAM}" font-family="DejaVu Sans, sans-serif" font-size="{size * 0.19:.1f}" font-weight="900">P / C</text>
+    <text x="{size * 0.1:.1f}" y="{size * 0.24:.1f}" fill="{CREAM}" font-family="DejaVu Sans, sans-serif" font-size="{size * 0.19:.1f}" font-weight="900">C / T</text>
     <rect x="3" y="3" width="{size - 6}" height="{size - 6}" rx="{size * 0.16:.1f}" fill="none" stroke="{AMBER}" stroke-width="6"/>
     </svg>"""
 

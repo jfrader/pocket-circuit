@@ -2,15 +2,15 @@ extends SceneTree
 
 ## Renders a shell screen to a PNG so UI changes can be reviewed by eye.
 ## Usage:
-##   PC_SHOT_SCREEN=board PC_SHOT_PATH=/tmp/shot.png \
+##   CT_SHOT_SCREEN=board CT_SHOT_PATH=/tmp/shot.png \
 ##     xvfb-run -a godot --path . --script res://tools/capture_ui.gd
 ## Screens: title, title_run, garage, garage_won, offer, board, bench, van, lockup, errand,
 ## discovery, quick_race, quick_strip, settings, driver, map, briefing, ending,
 ## save_error, loading, hud, results, results_unsaved, night_won, night_lost,
 ## driving_intro.
 ## State fixtures: offer_no_spare, board_hauling, board_towed, board_tapes.
-## Optional PC_SHOT_CROP="x,y,w,h" crops the capture for close review.
-## PC_SHOT_TRANSITION=1 freezes the screen wipe or results stamp at its midpoint.
+## Optional CT_SHOT_CROP="x,y,w,h" crops the capture for close review.
+## CT_SHOT_TRANSITION=1 freezes the screen wipe or results stamp at its midpoint.
 
 const RUN_WALK := preload("res://tests/support/run_walk.gd")
 const CATALOG := preload("res://data/championship/catalog.gd")
@@ -36,10 +36,10 @@ func _initialize() -> void:
 	call_deferred("_run")
 
 func _run() -> void:
-	var shot := OS.get_environment("PC_SHOT_SCREEN")
-	var out := OS.get_environment("PC_SHOT_PATH")
+	var shot := OS.get_environment("CT_SHOT_SCREEN")
+	var out := OS.get_environment("CT_SHOT_PATH")
 	if out.is_empty():
-		_fail("PC_SHOT_PATH is required")
+		_fail("CT_SHOT_PATH is required")
 		return
 	var boot := (preload("res://scenes/boot/boot.tscn") as PackedScene).instantiate()
 	root.add_child(boot)
@@ -137,7 +137,7 @@ func _run() -> void:
 			await process_frame
 		var won: Array[String] = app.call("garage_car_ids")
 		var menu := shell.get("_art_menu") as Control
-		var focus_id := OS.get_environment("PC_SHOT_CAR")
+		var focus_id := OS.get_environment("CT_SHOT_CAR")
 		((menu.get("_vehicle_buttons") as Dictionary)[focus_id if not focus_id.is_empty() else won[won.size() - 1]] as Button).grab_focus()
 	elif shot == "driving_intro":
 		if bool((app.call("get_save_data") as Dictionary).get("run_intro_seen", true)):
@@ -150,9 +150,9 @@ func _run() -> void:
 			_fail("driving controls screen did not open")
 			return
 	elif shot in ["board", "board_towed"]:
-		if OS.get_environment("PC_SHOT_FRESH") == "1":
+		if OS.get_environment("CT_SHOT_FRESH") == "1":
 			if bool((app.call("get_save_data") as Dictionary).get("run_intro_seen", true)) or app.call("current_run_session") != null:
-				_fail("PC_SHOT_FRESH requires a new profile without an active run")
+				_fail("CT_SHOT_FRESH requires a new profile without an active run")
 				return
 			shell.call("_on_art_action", &"new_run")
 		else:
@@ -194,7 +194,7 @@ func _run() -> void:
 	# The route lands as a redraw; let it reach the screen.
 	await process_frame
 	await process_frame
-	if OS.get_environment("PC_SHOT_TRANSITION") == "1":
+	if OS.get_environment("CT_SHOT_TRANSITION") == "1":
 		app.set("_test_mode", false)
 		var tween: Tween
 		if shot in ["results", "results_unsaved"]:
@@ -211,7 +211,7 @@ func _run() -> void:
 			tween.custom_step(0.16 if shot not in RACE_SCREENS else 0.1)
 		await process_frame
 	var img := root.get_texture().get_image()
-	var crop := OS.get_environment("PC_SHOT_CROP")
+	var crop := OS.get_environment("CT_SHOT_CROP")
 	if not crop.is_empty():
 		var parts := crop.split(",")
 		if parts.size() == 4:

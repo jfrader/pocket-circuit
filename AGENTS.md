@@ -1,8 +1,8 @@
-# Pocket Circuit — Agent Notes
+# Coffee Touring — Agent Notes
 
 ## Project
 
-- **Pocket Circuit**: a top-down **2D** arcade racer. Tiny vehicles race
+- **Coffee Touring**: a top-down **2D** arcade racer. **Spanish title:** *Turismo Cafetera*. Tiny vehicles race
   through oversized everyday environments (kitchen counters, workshops,
   offices); 2–5 min races feed a persistent garage/progression system.
 - **Engine:** Godot 4.7.2 (GDScript), editor at `/usr/bin/godot`. Server-side
@@ -25,8 +25,8 @@ looked at rendered. Not optional:
 
 - **Look at it.** No UI change is finished until its author has captured every
   changed screen and reviewed the image. The loop is
-  `PC_SHOT_SCREEN=board PC_SHOT_PATH=/tmp/shot.png xvfb-run -a godot --path . --script res://tools/capture_ui.gd`
-  (crop with `PC_SHOT_CROP=x,y,w,h`). Never hand a screen to the operator unseen.
+  `CT_SHOT_SCREEN=board CT_SHOT_PATH=/tmp/shot.png xvfb-run -a godot --path . --script res://tools/capture_ui.gd`
+  (crop with `CT_SHOT_CROP=x,y,w,h`). Never hand a screen to the operator unseen.
 - **One front at a time.** Do not open a new workstream while an unreviewed
   change is in flight: finish it, review it, then start the next.
 - **Evidence, not claims.** A "PASS" quotes the marker line and the command that
@@ -55,7 +55,7 @@ any MMO scaffolding. §124: testers voluntarily replay laps with no rewards.
 
 **Session closeout:** after finishing a work or QA session, hand the game to the
 operator — never launch it yourself. Print the exact command and let Fran run
-it, e.g. `godot --path ~/Workspace/Worktrees/pocket-circuit-GURI-1036` (run the
+it, e.g. `godot --path ~/Workspace/Worktrees/coffee-touring-GURI-1036` (run the
 main scene, not `--editor`). A plain game run does not dirty the working tree;
 still verify `git status` is clean first.
 
@@ -143,8 +143,7 @@ Godot MCP.
 
 ## Linear workflow
 
-- Track project work in Linear, project **Pocket Circuit**:
-  https://linear.app/gurisitosgames/project/pocket-circuit-78cd5b0a6db2
+- Track project work in Linear, project **Coffee Touring** (P-GURI-18).
 - Phase milestones map to spec §114: Phase 0 handling prototype → Phase 1
   local race → Phase 2 network race → Phase 3 persistent garage → Phase 4
   matchmaking → Phase 5 progression → Phase 6 social/MMO → Phase 7 scale.
@@ -152,7 +151,7 @@ Godot MCP.
   comment progress, move `Done` with a closing comment once merged into the
   shipping branch.
 - Phase 0 epic: **GURI-113** (children GURI-114…GURI-121). Feature-branch work
-  on a tracked issue uses a worktree `pocket-circuit-GURI-N` beside this
+  on a tracked issue uses a worktree `coffee-touring-GURI-N` beside this
   checkout.
 - Read the `linear-workflow` skill before creating or updating any issue.
 

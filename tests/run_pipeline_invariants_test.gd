@@ -18,7 +18,7 @@ func _initialize() -> void:
 	call_deferred("_run_test")
 
 func _run_test() -> void:
-	_test_assigned_races()
+	await _test_assigned_races()
 	if _failed: quit(1); return
 	_test_map_invariants()
 	if _failed: quit(1); return
@@ -26,7 +26,7 @@ func _run_test() -> void:
 	_test_double_resolutions()
 	if _failed: quit(1); return
 	
-	_test_save_failures()
+	await _test_save_failures()
 	if _failed: quit(1); return
 	
 	_test_deserialize_mismatch()
@@ -49,7 +49,11 @@ func _test_assigned_races() -> void:
 			_move_to_type(session, kind)
 			var assigned: Dictionary = app.run_stop_opponents(session.current_node_id)
 			var expected: Array = APP._roster_ids(assigned)
-			var launched: bool = app.start_run_rival() if kind == "rival" else app.start_run_race()
+			var launched: bool
+			if kind == "rival":
+				launched = await app.start_run_rival()
+			else:
+				launched = await app.start_run_race()
 			_expect(launched and app.current_race_session["event"]["opponents"] == expected, "launch consumes board's assigned " + kind)
 			if kind == "act_rival":
 				session.resolve_race(session.current_node_id, 1, expected.size() + 1)
@@ -119,20 +123,20 @@ func _test_save_failures() -> void:
 	app._current_run_session.run_points = 60
 	
 	# Test refused node (wrong type)
-	var ok = app.run_buy_part("short_gears", "")
+	var ok = await app.run_buy_part("short_gears", "")
 	if not _expect(not ok, "seam refused due to wrong type"): return
 	if not _expect(app.last_run_error != "", "last_run_error is non-empty on refusal: " + app.last_run_error): return
 	
 	_move_to_type(app._current_run_session, "parts_van")
 	var van_part := String(app._current_run_session.van_stock()[0]["part"])
-	ok = app.run_buy_part(van_part, "")
+	ok = await app.run_buy_part(van_part, "")
 	if not _expect(ok, "seam accepted"): return
 	if not _expect(app.last_run_error == "", "last_run_error cleared on success"): return
 	
 	# Test read-only save
 	store.is_read_only = true
 	app._current_run_session.resolved_nodes.clear()
-	ok = app.run_buy_part(van_part, "")
+	ok = await app.run_buy_part(van_part, "")
 	if not _expect(ok, "seam accepted logically"): return
 	if not _expect(app.last_run_error != "", "last_run_error is non-empty on read-only save: " + app.last_run_error): return
 	

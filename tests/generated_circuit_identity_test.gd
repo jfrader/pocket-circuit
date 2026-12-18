@@ -30,7 +30,7 @@ func _run_test() -> void:
 		return
 
 	var code_result := IDENTITIES.encode_share_code(identity)
-	if not _expect(bool(code_result.get("ok", false)) and String(code_result["code"]).begins_with("PC1-") and String(code_result["code"]).length() < 80, "a compatible identity should produce a compact versioned human-enterable code"):
+	if not _expect(bool(code_result.get("ok", false)) and String(code_result["code"]).begins_with("CT1-") and String(code_result["code"]).length() < 80, "a compatible identity should produce a compact versioned human-enterable code"):
 		return
 	var decoded := IDENTITIES.decode_share_code(String(code_result["code"]))
 	if not _expect(bool(decoded.get("ok", false)) and decoded["identity"] == identity, "share codes should round-trip the complete canonical identity exactly"):
@@ -46,16 +46,16 @@ func _run_test() -> void:
 	var tampered_result := IDENTITIES.decode_share_code(tampered)
 	if not _expect(not bool(tampered_result.get("ok", false)) and String(tampered_result.get("error", "")).length() > 10, "a one-character corruption should fail with an actionable integrity error"):
 		return
-	var schema_result := IDENTITIES.decode_share_code(String(code_result["code"]).replace("PC1", "PC9"))
-	if not _expect(not bool(schema_result.get("ok", false)) and schema_result.get("kind") == "unsupported_schema" and String(schema_result["error"]).contains("PC9"), "unknown schema versions should be rejected explicitly"):
+	var schema_result := IDENTITIES.decode_share_code(String(code_result["code"]).replace("CT1", "CT9"))
+	if not _expect(not bool(schema_result.get("ok", false)) and schema_result.get("kind") == "unsupported_schema" and String(schema_result["error"]).contains("CT9"), "unknown schema versions should be rejected explicitly"):
 		return
-	var multi_schema_result := IDENTITIES.decode_share_code(String(code_result["code"]).replace("PC1-", "PC10-"))
-	if not _expect(multi_schema_result.get("kind") == "unsupported_schema" and String(multi_schema_result.get("error", "")).contains("PC10"), "multi-digit future schema versions should not be mistaken for payload data"):
+	var multi_schema_result := IDENTITIES.decode_share_code(String(code_result["code"]).replace("CT1-", "CT10-"))
+	if not _expect(multi_schema_result.get("kind") == "unsupported_schema" and String(multi_schema_result.get("error", "")).contains("CT10"), "multi-digit future schema versions should not be mistaken for payload data"):
 		return
-	var padded_schema_result := IDENTITIES.decode_share_code(String(code_result["code"]).replace("PC1-", "PC01-"))
+	var padded_schema_result := IDENTITIES.decode_share_code(String(code_result["code"]).replace("CT1-", "CT01-"))
 	if not _expect(padded_schema_result.get("kind") == "format" and String(padded_schema_result.get("error", "")).contains("canonical"), "non-canonical padded schema spellings should be rejected"):
 		return
-	if not _expect(not bool(IDENTITIES.decode_share_code("PC1-NOT*A-CODE").get("ok", false)), "invalid alphabet input should never partially decode"):
+	if not _expect(not bool(IDENTITIES.decode_share_code("CT1-NOT*A-CODE").get("ok", false)), "invalid alphabet input should never partially decode"):
 		return
 
 	var payload_result := IDENTITIES._base32_decode(compact.substr(3))
@@ -64,7 +64,7 @@ func _run_test() -> void:
 	body[0] = IDENTITIES.GENERATOR_VERSION + 1
 	var unsupported_payload := body.duplicate()
 	unsupported_payload.append_array(IDENTITIES._checksum(body))
-	var generator_code := "PC1" + IDENTITIES._base32_encode(unsupported_payload)
+	var generator_code := "CT1" + IDENTITIES._base32_encode(unsupported_payload)
 	var generator_result := IDENTITIES.decode_share_code(generator_code)
 	if not _expect(not bool(generator_result.get("ok", false)) and generator_result.get("kind") == "unsupported_generator", "unknown generator versions should be rejected after checksum validation"):
 		return
@@ -73,7 +73,7 @@ func _run_test() -> void:
 	previous_body[0] = 10
 	var previous_payload := previous_body.duplicate()
 	previous_payload.append_array(IDENTITIES._checksum(previous_body))
-	var previous_code := "PC1" + IDENTITIES._base32_encode(previous_payload)
+	var previous_code := "CT1" + IDENTITIES._base32_encode(previous_payload)
 	var previous_result := IDENTITIES.decode_share_code(previous_code)
 	if not _expect(not bool(previous_result.get("ok", false)) and previous_result.get("kind") == "unsupported_generator", "the previous generator version should be rejected honestly as unsupported"):
 		return
@@ -87,7 +87,7 @@ func _run_test() -> void:
 	bad_tier_body[5] = 9
 	var bad_tier_payload := bad_tier_body.duplicate()
 	bad_tier_payload.append_array(IDENTITIES._checksum(bad_tier_body))
-	var bad_tier_code := "PC1" + IDENTITIES._base32_encode(bad_tier_payload)
+	var bad_tier_code := "CT1" + IDENTITIES._base32_encode(bad_tier_payload)
 	var bad_tier_result := IDENTITIES.decode_share_code(bad_tier_code)
 	if not _expect(not bool(bad_tier_result.get("ok", false)) and bad_tier_result.get("kind") == "invalid_fields", "an out-of-range length profile index should be rejected after checksum validation"):
 		return
@@ -195,11 +195,11 @@ func _run_test() -> void:
 		return
 
 	# version mismatch path still works (old codes rejected on generator)
-	var v11_body := (IDENTITIES._base32_decode(String(seeded_code["code"]).replace("PC1", "").replace("-", ""))["bytes"] as PackedByteArray).slice(0, -4)
+	var v11_body := (IDENTITIES._base32_decode(String(seeded_code["code"]).replace("CT1", "").replace("-", ""))["bytes"] as PackedByteArray).slice(0, -4)
 	v11_body[0] = 11
 	var v11_payload := v11_body.duplicate()
 	v11_payload.append_array(IDENTITIES._checksum(v11_body))
-	var v11_code := "PC1" + IDENTITIES._base32_encode(v11_payload)
+	var v11_code := "CT1" + IDENTITIES._base32_encode(v11_payload)
 	var v11_res := IDENTITIES.decode_share_code(v11_code)
 	if not _expect(not bool(v11_res.get("ok", false)) and v11_res.get("kind") == "unsupported_generator", "a v11 code must still be rejected as unsupported_generator after the v12 bump"):
 		return
